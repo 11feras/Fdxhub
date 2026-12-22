@@ -1,0 +1,53 @@
+-- OATHSTEEL emblems: our own signs, drawn once as strokes and used on banners, on the arena floor, in
+-- the menu and in the published icon. Each stroke is { x1, y1, x2, y2, weight } inside a -1..1 square.
+local function path(out, w, ...)
+	local p = { ... }
+	for i = 1, #p - 3, 2 do out[#out + 1] = { p[i], p[i + 1], p[i + 2], p[i + 3], w } end
+	return out
+end
+local E = {}
+
+-- the oath: three blades, one for each guard, bound together by a single band
+E.Oath = path({}, 1.1, 0, 0.98, 0, -0.9)
+path(E.Oath, 1.1, -0.74, 0.62, 0.3, -0.84)
+path(E.Oath, 1.1, 0.74, 0.62, -0.3, -0.84)
+path(E.Oath, 1.5, -0.3, -0.34, 0, -0.44, 0.3, -0.34)
+
+-- Ashen Crown: a five-point crown over a bar
+E.Crown = path({}, 1, -0.7, -0.38, -0.86, 0.42, -0.36, 0, 0, 0.74, 0.36, 0, 0.86, 0.42, 0.7, -0.38)
+path(E.Crown, 1.3, -0.72, -0.66, 0.72, -0.66)
+
+-- Children of Rime: a six-armed ice star, barbed like a harpoon on every second arm
+E.Rime = {}
+for i = 0, 2 do
+	local a = math.rad(90 + i * 60)
+	path(E.Rime, 1, math.cos(a) * 0.9, math.sin(a) * 0.9, -math.cos(a) * 0.9, -math.sin(a) * 0.9)
+end
+for i = 0, 2 do
+	local a = math.rad(90 + i * 120)
+	for s = -1, 1, 2 do
+		local b = a + s * 0.52
+		path(E.Rime, 0.85, math.cos(a) * 0.42, math.sin(a) * 0.42, math.cos(b) * 0.82, math.sin(b) * 0.82)
+	end
+end
+
+-- Crimson Lantern Isles: a paper lantern with its flame
+E.Lantern = path({}, 1.2, -0.32, 0.78, 0.32, 0.78)
+path(E.Lantern, 0.9, -0.3, 0.74, -0.62, 0.26, -0.62, -0.2, -0.3, -0.62)
+path(E.Lantern, 0.9, 0.3, 0.74, 0.62, 0.26, 0.62, -0.2, 0.3, -0.62)
+path(E.Lantern, 1.2, -0.32, -0.66, 0.32, -0.66)
+path(E.Lantern, 1.7, 0, 0.3, 0, -0.22)
+path(E.Lantern, 0.7, 0, -0.66, 0, -1)
+
+-- Jade Summit: twin peaks under the sun
+E.Jade = path({}, 1, -0.95, -0.55, -0.3, 0.46, 0.08, -0.12, 0.36, 0.24, 0.95, -0.55)
+path(E.Jade, 1.2, -0.95, -0.62, 0.95, -0.62)
+path(E.Jade, 2.4, 0.48, 0.76, 0.74, 0.76)
+
+-- Free Tide: an anchor
+E.Tide = path({}, 1.1, 0, 0.5, 0, -0.8)
+path(E.Tide, 0.8, 0, 0.94, 0.2, 0.72, 0, 0.5, -0.2, 0.72, 0, 0.94)
+path(E.Tide, 1, -0.42, 0.26, 0.42, 0.26)
+path(E.Tide, 1.05, -0.78, -0.12, -0.52, -0.62, 0, -0.86, 0.52, -0.62, 0.78, -0.12)
+
+return E

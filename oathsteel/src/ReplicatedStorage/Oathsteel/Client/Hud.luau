@@ -167,10 +167,11 @@ function Hud:legend(text, time)
 	task.delay(time, function() Ui.tween(self.keysLine, 0.8, { TextTransparency = 1 }) end)
 end
 
-function Hud:subtitle(who, line, time)
+-- native: the words as spoken, shown small above the Arabic line
+function Hud:subtitle(who, line, time, native)
 	self.subs = self.subs + 1
 	local id = self.subs
-	self.sub.Text = '<font color="#e2ac5c">' .. who .. ":</font> " .. line
+	self.sub.Text = (native and native ~= line and '<font size="15" color="#b0a496">' .. native .. "</font>\n" or "") .. '<font color="#e2ac5c">' .. who .. ":</font> " .. line
 	Ui.tween(self.sub, 0.15, { TextTransparency = 0 })
 	task.delay(time or 3, function() if self.subs == id then Ui.tween(self.sub, 0.4, { TextTransparency = 1 }) end end)
 end

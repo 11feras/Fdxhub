@@ -18,3 +18,17 @@ player whose data failed to load is never saved over. Saving needs a published p
 Build with Rojo: `rojo build oathsteel/default.project.json -o Oathsteel.rbxl`.
 Procedural armour needs "Enable Mesh / Image APIs" in the experience settings; without it the game
 falls back to simpler parts. The 4v4 mode is not built yet.
+
+## Voices
+
+`Client/Voices.luau` holds every line in the language of its people: Latin, Old Norse, Japanese, Chinese,
+Arabic and English, each with an Arabic subtitle. Paste ids of recordings you own into `Voices.Recorded`
+and they are used first. Otherwise Latin, Norse and English lines go to the Roblox speech voices
+(an Italian voice reads Latin, a German one reads Norse), and the other languages are shouted and shown as
+subtitles until you add a voice id for them in `Voices.Speech`.
+
+## Brand
+
+`Shared/Emblems.luau` draws the game mark and the five faction emblems from strokes, in the world and in the
+UI. `brand/icon.png` (512x512) and `brand/thumbnail.png` (1920x1080) are the store images. Their lettering is
+Cinzel and Reem Kufi, both under the SIL Open Font License.

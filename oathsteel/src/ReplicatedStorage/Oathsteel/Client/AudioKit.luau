@@ -1,6 +1,6 @@
 -- OATHSTEEL audio: layered metal, per-hero voices and an original generated score. Uses only sounds
 -- that ship with the engine, so nothing has to be uploaded. To use your own music, put sound ids
--- you own in AudioKit.Tracks.
+-- you own in AudioKit.Tracks; recorded hero voices go in Voices.Recorded.
 local SoundService = game:GetService("SoundService")
 local AudioKit = {}
 
@@ -16,32 +16,8 @@ local F = {
 	air = S .. "action_falling.ogg",
 }
 
--- voice, pitch, speed, then { English line, Arabic subtitle } for entrance, execution and wrath
-local function v(voice, pitch, speed, intro, kill, wrath)
-	return { voice = voice, pitch = pitch, speed = speed, intro = intro, kill = kill, wrath = wrath }
-end
-AudioKit.Lines = {
-	Bellwarden = v("1", -6, 0.85, { "Every toll is a name. Tonight I ring yours.", "كل رنّة اسم، والليلة أرنّ اسمك." }, { "The bell is still.", "سكن الجرس." }, { "Hear it crack the sky!", "اسمعه يشقّ السماء!" }),
-	Candlebearer = v("2", -1, 0.95, { "I carried this flame through a dead city.", "حملت هذه الشعلة وسط مدينة ميتة." }, { "Let the wax cover you.", "خلّ الشمع يغطيك." }, { "Burn with me!", "احترق معي!" }),
-	Portcullis = v("7", -7, 0.85, { "This gate never opened for a stronger man.", "هذه البوابة ما انفتحت لأقوى منك." }, { "Closed.", "مغلق." }, { "The wall walks!", "السور يمشي!" }),
-	Quillon = v("1", 2, 1.08, { "The blade is only half of the sword.", "النصل نصف السيف فقط." }, { "Lesson over.", "انتهى الدرس." }, { "Both hands, then!", "بكلتا اليدين إذاً!" }),
-	Floebreaker = v("8", -5, 0.92, { "I broke a sea to stand here.", "كسرت بحراً لأقف هنا." }, { "The ice keeps what it takes.", "الجليد لا يردّ ما يأخذ." }, { "Split!", "انشقّ!" }),
-	Sealhunter = v("5", -3, 1.1, { "Run. I like the ones who run.", "اهرب، أحب الذين يهربون." }, { "Fed for the winter.", "مؤونة الشتاء." }, { "I smell you now!", "أشمّ رائحتك الآن!" }),
-	Runewife = v("8", 1, 0.86, { "Your ending is already carved.", "نهايتك محفورة من قبل." }, { "As it was written.", "كما كُتب." }, { "Wake, old letters!", "استيقظي يا حروف!" }),
-	Harpooner = v("7", -4, 0.95, { "I have pulled bigger things out of darker water.", "سحبت أكبر منك من ماء أظلم." }, { "Hauled in.", "سُحب للشاطئ." }, { "Now you feel the line!", "الآن تحسّ بالحبل!" }),
-	EmberLantern = v("3", -4, 0.84, { "One lantern for you. I lit it this morning.", "فانوس واحد لك، أشعلته هذا الصباح." }, { "Go out quietly.", "انطفئ بهدوء." }, { "The ember opens.", "الجمرة تتفتّح." }),
-	PaperCrane = v("4", 3, 0.98, { "Step lightly. The rain is listening.", "امشِ بخفّة، المطر يسمع." }, { "Folded.", "طُويت." }, { "Bloom!", "تفتّحي!" }),
-	IronJailer = v("5", -9, 0.8, { "Your cell is ready.", "زنزانتك جاهزة." }, { "Sentence served.", "نُفّذ الحكم." }, { "No one leaves!", "لا أحد يخرج!" }),
-	GaleReaper = v("6", 0, 1.05, { "The wind chose me before you were born.", "الريح اختارتني قبل ميلادك." }, { "Scattered.", "تبعثرت." }, { "Rise, storm!", "انهضي يا عاصفة!" }),
-	Wukong = v("5", 5, 1.2, { "Heaven tried this already. Ask them how it went.", "السماء جرّبت قبلك، اسألهم كيف انتهى." }, { "Ha! Too slow for the mountain!", "ها! أبطأ من أن تلحق الجبل!" }, { "Grow, my staff! Grow!", "اكبري يا عصاي! اكبري!" }),
-	Nezha = v("3", 7, 1.16, { "Reborn once. It made me impatient.", "وُلدت من جديد، فصرت قليل الصبر." }, { "Lotus and fire.", "لوتس ونار." }, { "Wheels, burn!", "اشتعلي يا عجلات!" }),
-	IronFan = v("6", -2, 0.92, { "One wave, and you are a province away.", "تلويحة واحدة وتصير في إقليم آخر." }, { "How dull.", "يا للملل." }, { "Feel the mountain wind!", "ذق ريح الجبل!" }),
-	BullKing = v("1", -10, 0.82, { "Kneel, or be driven into the ground.", "اركع، أو أدقّك في الأرض." }, { "Trampled.", "مدهوس." }, { "The herd is me!", "أنا القطيع!" }),
-	Saltcrow = v("2", 2, 1.12, { "My ship sank. My aim did not.", "غرقت سفينتي، وما غرق تصويبي." }, { "Keep the coin. You will need it below.", "احتفظ بالقطعة، تحتاجها في الأعماق." }, { "All guns, my darlings!", "كل المدافع يا أحبّتي!" }),
-	SamoomFaris = v("3", -2, 0.95, { "The desert has no walls. Neither does my blade.", "الصحراء بلا أسوار، وكذلك سيفي." }, { "Return to the sand.", "عُد إلى الرمل." }, { "Ride with the hot wind!", "اركب مع السموم!" }),
-	NightJasmine = v("4", -1, 1.0, { "You smelled the flowers. That was the warning.", "شممت الياسمين، وكان ذلك التحذير." }, { "Sleep.", "نَم." }, { "Bloom in the dark!", "أزهر في الظلام!" }),
-	Anchorman = v("7", -8, 0.9, { "Heavy? I carried it here for you.", "ثقيلة؟ حملتها إلى هنا لأجلك." }, { "Down you go.", "إلى القاع." }, { "Drag the sea floor!", "اجرف قاع البحر!" }),
-}
+local Voices = require(script.Parent.Voices)
+AudioKit.Lines = Voices.Lines
 
 local groups, pool, flat, at = {}, {}, {}, 0
 local folder, host
@@ -105,7 +81,7 @@ function AudioKit.play(name, o)
 		s.Parent = host
 		game:GetService("Debris"):AddItem(s, 8)
 	end
-	s.SoundId = F[name]
+	s.SoundId = o.id or F[name]
 	s.SoundGroup = groups[o.group or "Sfx"]
 	s.Volume = o.vol or 0.6
 	s.PlaybackSpeed = (o.rate or 1) * (1 + rng:NextNumber(-1, 1) * (o.vary or 0.06))
@@ -200,7 +176,7 @@ local function speaker(heroId, kind)
 			out.Parent = folder
 		end
 		local t = Instance.new("AudioTextToSpeech")
-		t.Text, t.VoiceId, t.Pitch, t.Speed, t.Volume = L[kind][1], L.voice, L.pitch, L.speed, 1.6
+		t.Text, t.VoiceId, t.Pitch, t.Speed, t.Volume = L[kind][3] or L[kind][1], Voices.of(heroId), L.pitch, L.speed, 1.6
 		t.Parent = folder
 		local w = Instance.new("Wire")
 		w.SourceInstance, w.TargetInstance = t, out
@@ -218,8 +194,10 @@ local function speaker(heroId, kind)
 	return speech[key]
 end
 function AudioKit.warm(heroId)
-	if speechOff then return end
-	for _, k in { "intro", "kill", "wrath" } do queue[#queue + 1] = { heroId, k } end
+	if speechOff or not Voices.of(heroId) then return end
+	for _, k in Voices.Kinds do
+		if not Voices.recorded(heroId, k) then queue[#queue + 1] = { heroId, k } end
+	end
 	if working then return end
 	working = true
 	task.spawn(function()
@@ -238,8 +216,10 @@ end
 function AudioKit.say(heroId, kind, pos)
 	local L = AudioKit.Lines[heroId]
 	local key = heroId .. kind
-	local t = speech[key]
-	if t then
+	local t, own = speech[key], Voices.recorded(heroId, kind)
+	if own then
+		play("effort", { id = own, pos = pos, vol = 1, vary = 0, group = "Voice" })
+	elseif t then
 		pcall(function()
 			t.Volume = 1.6 * groups.Voice.Volume
 			t.TimePosition = 0
@@ -251,8 +231,9 @@ function AudioKit.say(heroId, kind, pos)
 	return L[kind]
 end
 function AudioKit.grunt(heroId, kind, pos)
-	local r = tone(heroId)
-	if kind == "hurt" then play("ouch", { pos = pos, vol = 0.45, rate = r * 1.02, group = "Voice" })
+	local r, own = tone(heroId), Voices.recorded(heroId, kind)
+	if own then play("effort", { id = own, pos = pos, vol = 0.9, group = "Voice" })
+	elseif kind == "hurt" then play("ouch", { pos = pos, vol = 0.45, rate = r * 1.02, group = "Voice" })
 	elseif kind == "die" then play("grunt", { pos = pos, vol = 0.65, rate = r * 0.72, group = "Voice" })
 	else play("effort", { pos = pos, vol = 0.3, rate = r * 0.9, group = "Voice" }) end
 end

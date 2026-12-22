@@ -3,6 +3,7 @@
 local Lighting = game:GetService("Lighting")
 local Config = require(script.Parent.Parent.Shared.Config)
 local Heroes = require(script.Parent.Parent.Shared.Heroes)
+local Emblems = require(script.Parent.Parent.Shared.Emblems)
 local V3, CF, A, rad = Vector3.new, CFrame.new, CFrame.Angles, math.rad
 local M = Enum.Material
 local World = {}
@@ -71,7 +72,7 @@ local function brazier(parent, cf, size)
 	l.Parent = coal
 	return m
 end
-local function banner(parent, cf, w, h, color)
+local function banner(parent, cf, w, h, color, sign)
 	local c = Color3.fromRGB(color[1], color[2], color[3])
 	local cloth = c:Lerp(Color3.new(), 0.35)
 	disc(parent, cf * CF(0, 0.15, 0) * A(0, 0, rad(90)), 0.14, w + 1, M.Wood, Color3.fromRGB(70, 48, 34))
@@ -80,15 +81,12 @@ local function banner(parent, cf, w, h, color)
 		part(parent, { Size = V3(w - 0.05 * i, h / 5 + 0.05, 0.1), CFrame = cf * CF(0, -h * u, math.sin(u * 5) * 0.22) * A(math.cos(u * 5) * 0.12, 0, 0), Material = M.Fabric, Color = cloth })
 	end
 	for _, s in { -1, 1 } do part(parent, { Shape = Enum.PartType.Wedge, Size = V3(0.1, 1.4, w / 2), CFrame = cf * CF(s * w / 4, -h - 0.68, 0.1) * A(rad(180), rad(-90 * s), 0), Material = M.Fabric, Color = cloth }) end
-	-- emblem: a broken ring split by a blade, the sign of the oath
-	for i = 0, 9 do
-		if i ~= 2 and i ~= 7 then
-			local a = i / 10 * math.pi * 2
-			part(parent, { Size = V3(w * 0.17, w * 0.075, 0.08), CFrame = cf * CF(0, -h * 0.42, 0.28) * A(0, 0, a) * CF(0, w * 0.27, 0), Material = M.Metal, Color = c })
-			part(parent, { Size = V3(w * 0.17, w * 0.075, 0.08), CFrame = cf * CF(0, -h * 0.42, -0.05) * A(0, 0, a) * CF(0, w * 0.27, 0), Material = M.Metal, Color = c })
-		end
+	-- the emblem hangs on the side that faces the ring
+	local k = w * 0.37
+	for _, s in Emblems[sign] do
+		local dx, dy = (s[3] - s[1]) * k, (s[4] - s[2]) * k
+		part(parent, { Name = "Emblem", CastShadow = false, Size = V3(math.sqrt(dx * dx + dy * dy) + w * 0.06, w * 0.075 * s[5], 0.08), CFrame = cf * CF((s[1] + s[3]) / 2 * k, -h * 0.45 + (s[2] + s[4]) / 2 * k, 0.29) * A(0, 0, math.atan2(dy, dx)), Material = M.Metal, Color = c:Lerp(Color3.new(1, 1, 1), 0.22) })
 	end
-	part(parent, { Size = V3(w * 0.07, w * 0.9, 0.09), CFrame = cf * CF(0, -h * 0.42, 0.31) * A(0, 0, rad(18)), Material = M.Metal, Color = c })
 end
 local function tower(parent, cf, r, h)
 	disc(parent, cf * CF(0, h / 2, 0), r, h, M.Slate, Color3.fromRGB(56, 52, 58))
@@ -129,10 +127,10 @@ function World.build()
 	for k = 1, 44 do slab(12.32, 12.68, k / 44 * math.pi * 2, 1.82, 0.055, BRONZE, M.CorrodedMetal) end
 	disc(ring, CF(0, -0.27, 0), 5.35, 0.6, M.Limestone, PAVE:Lerp(PAVE2, 0.35))
 	for k = 1, 30 do slab(4.85, 5.2, k / 30 * math.pi * 2, 1.12, 0.06, BRONZE, M.CorrodedMetal) end
-	for i = 0, 9 do
-		if i ~= 2 and i ~= 7 then slab(2.7, 3.35, i / 10 * math.pi * 2, 1.75, 0.055, BRONZE, M.CorrodedMetal) end
+	for _, s in Emblems.Oath do
+		local dx, dz = (s[3] - s[1]) * 3.9, (s[2] - s[4]) * 3.9
+		part(ring, { Name = "Slab", CastShadow = false, Size = V3(math.sqrt(dx * dx + dz * dz) + 0.3, 0.6, 0.5 * s[5]), CFrame = CF((s[1] + s[3]) / 2 * 3.9, -0.24, -(s[2] + s[4]) / 2 * 3.9) * A(0, -math.atan2(dz, dx), 0), Material = M.CorrodedMetal, Color = BRONZE })
 	end
-	part(ring, { Name = "Slab", CastShadow = false, Size = V3(0.5, 0.6, 9), CFrame = CF(0, -0.23, 0) * A(0, rad(18), 0), Material = M.CorrodedMetal, Color = BRONZE })
 	-- cracked stones hang over the two open sides, so the drop reads from anywhere in the ring
 	for _, s in { 0, math.pi } do
 		for k = -4, 4 do
@@ -165,9 +163,9 @@ function World.build()
 	end
 	for i, f in Heroes.Factions do
 		local a = rad(50 + i * 13.5)
-		banner(ring, CF(math.cos(a) * (R + 1.2), 17, math.sin(a) * (R + 1.2)) * A(0, -a - rad(90), 0), 4, 8.5, f.color)
+		banner(ring, CF(math.cos(a) * (R + 1.2), 17, math.sin(a) * (R + 1.2)) * A(0, -a - rad(90), 0), 4, 8.5, f.color, f.id)
 		local b = rad(230 + i * 13.5)
-		banner(ring, CF(math.cos(b) * (R + 1.2), 17, math.sin(b) * (R + 1.2)) * A(0, -b - rad(90), 0), 4, 8.5, f.color)
+		banner(ring, CF(math.cos(b) * (R + 1.2), 17, math.sin(b) * (R + 1.2)) * A(0, -b - rad(90), 0), 4, 8.5, f.color, f.id)
 	end
 	for _, s in { 70, 110, 250, 290 } do
 		local a = rad(s)
@@ -215,7 +213,7 @@ function World.build()
 		brazier(hall, CF(C) * CF(s * 7.6, 0, -3.6), 1.15)
 		brazier(hall, CF(C) * CF(s * 17, 0, -11), 1.3)
 	end
-	for i, f in Heroes.Factions do banner(hall, CF(C) * CF((i - 3) * 8, 19, -22.6), 4.4, 10, f.color) end
+	for i, f in Heroes.Factions do banner(hall, CF(C) * CF((i - 3) * 8, 19, -22.6), 4.4, 10, f.color, f.id) end
 	-- three lamps for the hero: warm key, soft fill and a cold rim from behind
 	for _, l in { { V3(-9, 11, 13), Color3.fromRGB(255, 206, 156), 3.2, 38, true }, { V3(11, 6, 12), Color3.fromRGB(150, 170, 220), 1, 50, false }, { V3(6, 12, -9), Color3.fromRGB(130, 176, 255), 4, 44, false }, { V3(0, 15, -10), Color3.fromRGB(255, 150, 80), 3, 95, false } } do
 		local lamp = part(hall, { Name = "Lamp", Size = V3(0.3, 0.3, 0.3), Transparency = 1, CFrame = CFrame.lookAt(C + l[1], l[5] == false and l[4] > 90 and C + V3(0, 8, -24) or C + V3(0, 3.6, 0)) })

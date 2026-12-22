@@ -176,7 +176,7 @@ function on.match(self, m)
 	for i, r in m.roster do
 		local h = Heroes.ById[r.hero]
 		local list = r.team == m.roster[m.you].team and sides.mine or sides.foes
-		table.insert(list, i == m.you and 1 or #list + 1, { Ar = h.Ar, En = h.En, name = r.name, color = BANNER[h.faction] })
+		table.insert(list, i == m.you and 1 or #list + 1, { Ar = h.Ar, En = h.En, name = r.name, color = BANNER[h.faction], sign = h.faction })
 	end
 	self.curtain:versus(sides)
 	-- every fighter is built before the arena is shown; packets that arrive meanwhile are kept
@@ -384,7 +384,7 @@ function Core:speak(slot, kind)
 	local r = self.rigs[slot]
 	if not r then return end
 	local line = Audio.say(r.hero.id, kind, r.pos + V3(0, 5, 0))
-	self.hud:subtitle(r.hero.Ar, line[2], 2.8)
+	self.hud:subtitle(r.hero.Ar, line[2], kind == "cry" and 1.3 or 3, line[1])
 end
 
 ---------------------------------------------------------------- combat events
@@ -399,7 +399,13 @@ local function moveOf(r, e) return r.hero.moves[r.hero.moveIds[e.move or 0]] end
 
 function fxOn.start(self, e, r)
 	local m = moveOf(r, e)
-	if m and (m.k == "heavy" or e.ub) and math.random() < 0.5 then Audio.grunt(r.hero.id, "effort", chest(r)) end
+	-- a battle cry in the fighter's own language on some of the strongest blows, a grunt on the others
+	if m and e.ub and mine(self, { id = e.id, on = r.last.target }) and self.clock > (self.cryAt or 0) and math.random() < 0.6 then
+		self.cryAt = self.clock + 8
+		self:speak(e.id, "cry")
+	elseif m and (m.k == "heavy" or e.ub) and math.random() < 0.5 then
+		Audio.grunt(r.hero.id, "effort", chest(r))
+	end
 	-- a thin ring of steel warns that this one cannot be blocked
 	if e.ub and r.last.target == self.you then Audio.one("warn", chest(r)) end
 end

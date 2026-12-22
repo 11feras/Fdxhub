@@ -239,6 +239,46 @@ T["people get room for their ping, bots do not"] = function()
 	c.other, d.other = "b", "a"
 	s2:press("b", "gb") assert(not saw(s2, "break"), "same press is too late for a bot")
 end
+T["every hero can finish the ten training steps"] = function()
+	local Drills = require(Shared.Drills)
+	local Trainer = require(game:GetService("ServerScriptService").OathsteelServer.Trainer)
+	for _, h in Heroes.List do
+		local s = Sim.new({ radius = 40 })
+		s:add("t", "Quillon", 2, 0, -6, math.pi) s:add("p", h.id, 1, 0, 6, 0)
+		s:lock("t", "p") s:lock("p", "t")
+		local tr = Trainer.new("t", "p", function() end)
+		local p, o, t, wait, acted = s.f.p, s.f.t, 0, 0, nil
+		while not tr.finished and t < 240 do
+			t += DT wait -= DT
+			local id = Drills[tr.step_].id
+			local dx, dz, left = o.x - p.x, o.z - p.z, s:impactIn(o)
+			local d = math.max(math.sqrt(dx * dx + dz * dz), 0.01)
+			local k = d > 7.5 and 1 or d < 5 and -0.5 or 0
+			if id == "move" then s:setMove("p", -dz / d, dx / d, false) else s:setMove("p", dx / d * k, dz / d * k, false) end
+			if id == "guard" then s:setGuard("p", math.floor(t * 2) % 3 + 1) end
+			if (id == "block" or id == "parry") and left then
+				s:setGuard("p", Config.Mirror[o.dir])
+				if id == "parry" and left < 0.14 and acted ~= o.seq then acted = o.seq s:press("p", "heavy") end
+			elseif id == "dodge" and left and left < 0.2 and acted ~= o.seq then
+				acted = o.seq
+				s:setMove("p", -dz / d, dx / d, false) s:press("p", "dodge")
+			elseif id == "break" and p.st == S.Held and acted ~= p.seq then
+				acted = p.seq
+				s:press("p", "gb")
+			elseif p.st == S.Holding and acted ~= p.seq and p.t > 0.3 then
+				acted = p.seq
+				s:press("p", "heavy")
+			elseif p.exec and p.st == S.Idle then s:press("p", "heavy")
+			elseif wait <= 0 and p.st == S.Idle and d < 9 and (id == "light" or id == "heavy" or id == "gb" or id == "execute") then
+				wait = 1.6
+				s:setGuard("p", Config.Mirror[o.guard] % 3 + 1)
+				s:press("p", id == "execute" and "heavy" or id)
+			end
+			tr:step(s, DT) s:step(DT) tr:watch(s:drain())
+		end
+		assert(tr.finished, h.id .. " is stuck on step " .. tr.step_ .. " (" .. Drills[tr.step_].id .. ")")
+	end
+end
 
 return function(pairings)
 	local pass, fail = 0, {}

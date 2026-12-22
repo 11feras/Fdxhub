@@ -29,11 +29,12 @@ end
 
 function Curtain:title()
 	self.card:ClearAllChildren()
+	Ui.emblem(self.card, "Oath", 104, C.gold, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -136) })
 	Ui.text({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -26), Size = UDim2.fromOffset(800, 90), Text = "OATHSTEEL", FontFace = Ui.Title, TextSize = 84, TextWrapped = false, Parent = self.card })
 	Ui.text({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 38), Size = UDim2.fromOffset(800, 40), Text = "قَسَم الفولاذ", FontFace = Ui.Bold, TextSize = 28, TextColor3 = C.gold, TextWrapped = false, Parent = self.card })
 end
 
--- sides: { mine = { {Ar, En, name, color}, ... }, foes = { ... } }
+-- sides: { mine = { {Ar, En, name, color, sign}, ... }, foes = { ... } }
 function Curtain:versus(sides)
 	self.card:ClearAllChildren()
 	for i, list in { sides.mine, sides.foes } do
@@ -41,10 +42,14 @@ function Curtain:versus(sides)
 		local ax = right and 1 or 0
 		local col = list[1].color
 		local band = new("Frame", { AnchorPoint = Vector2.new(ax, 0.5), Position = UDim2.fromScale(ax, 0.44), Size = UDim2.new(0.46, 0, 0, 176), BackgroundColor3 = col, BackgroundTransparency = 0.25, Parent = self.card }, { new("UIGradient", { Rotation = right and 180 or 0, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) }) }) })
+		if #list == 1 then
+			Ui.emblem(band, list[1].sign, 128, col:Lerp(C.white, 0.35), { AnchorPoint = Vector2.new(ax, 0.5), Position = UDim2.new(ax, right and -36 or 36, 0.5, 0) })
+		end
+		local inset = #list == 1 and 190 or 70
 		local xa = right and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
 		for n, h in list do
 			local y = #list == 1 and 34 or (n - 1) * 84 + 8
-			local text = new("Frame", { Position = UDim2.fromOffset(right and 0 or 70, y), Size = UDim2.new(1, -70, 0, 108), BackgroundTransparency = 1, Parent = band })
+			local text = new("Frame", { Position = UDim2.fromOffset(right and 0 or inset, y), Size = UDim2.new(1, -inset, 0, 108), BackgroundTransparency = 1, Parent = band })
 			Ui.text({ Size = UDim2.new(1, 0, 0, 44), Text = h.Ar, FontFace = Ui.Bold, TextSize = #list == 1 and 38 or 27, TextXAlignment = xa, TextWrapped = false, Parent = text })
 			Ui.text({ Position = UDim2.fromOffset(0, #list == 1 and 44 or 38), Size = UDim2.new(1, 0, 0, 28), Text = h.En, FontFace = Ui.Title, TextSize = #list == 1 and 24 or 18, TextColor3 = col:Lerp(C.white, 0.45), TextXAlignment = xa, TextWrapped = false, Parent = text })
 			if #list == 1 then Ui.text({ Position = UDim2.fromOffset(0, 74), Size = UDim2.new(1, 0, 0, 24), Text = h.name, TextSize = 17, TextColor3 = C.dim, TextXAlignment = xa, TextWrapped = false, Parent = text }) end

@@ -21,6 +21,11 @@ local title = Font.fromEnum(Enum.Font.Garamond)
 title.Bold = true
 new("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -26), Size = UDim2.fromOffset(800, 90), BackgroundTransparency = 1, Text = "OATHSTEEL", FontFace = title, TextSize = 84, TextColor3 = Color3.fromRGB(240, 232, 220), Parent = box })
 new("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 38), Size = UDim2.fromOffset(800, 40), BackgroundTransparency = 1, Text = "قَسَم الفولاذ", FontFace = Font.fromEnum(Enum.Font.GothamBold), TextSize = 28, TextColor3 = GOLD, Parent = box })
+-- the sign of the oath, stroke by stroke (same numbers as Shared/Emblems, which may not have arrived yet)
+for _, k in { { 0, 0.98, 0, -0.9, 1.1 }, { -0.74, 0.62, 0.3, -0.84, 1.1 }, { 0.74, 0.62, -0.3, -0.84, 1.1 }, { -0.3, -0.34, 0, -0.44, 1.5 }, { 0, -0.44, 0.3, -0.34, 1.5 } } do
+	local dx, dy = (k[3] - k[1]) * 52, (k[2] - k[4]) * 52
+	new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, (k[1] + k[3]) * 26, 0.5, -136 - (k[2] + k[4]) * 26), Size = UDim2.fromOffset(math.sqrt(dx * dx + dy * dy) + 7.3, 8.8 * k[5]), Rotation = math.deg(math.atan2(dy, dx)), BackgroundColor3 = GOLD, BorderSizePixel = 0, Parent = box })
+end
 local track = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 92), Size = UDim2.fromOffset(260, 3), BackgroundColor3 = Color3.fromRGB(60, 50, 44), BorderSizePixel = 0, ClipsDescendants = true, Parent = box })
 local glint = new("Frame", { Size = UDim2.fromScale(0.3, 1), BackgroundColor3 = GOLD, BorderSizePixel = 0, Parent = track })
 pcall(function() ReplicatedFirst:RemoveDefaultLoadingScreen() end)

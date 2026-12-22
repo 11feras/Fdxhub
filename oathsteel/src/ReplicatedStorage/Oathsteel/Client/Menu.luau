@@ -70,7 +70,8 @@ function Menu:picker(p, order)
 			self.sel.faction = f.id
 			self:choose(Heroes.ofFaction(f.id)[1].id)
 		end })
-		b.Ar.TextSize = 14
+		b.Ar.TextSize, b.Ar.Position, b.Ar.Size = 13, UDim2.new(0, 2, 1, -25), UDim2.new(1, -4, 0, 24)
+		Ui.emblem(b, f.id, 26, FAC[f.id]:Lerp(C.white, 0.25), { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), ZIndex = b.ZIndex + 1 })
 		Ui.mark(b, self.sel.faction == f.id, FAC[f.id])
 	end
 	local fac

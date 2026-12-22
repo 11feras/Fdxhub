@@ -2,6 +2,7 @@
 local TweenService = game:GetService("TweenService")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
+local Emblems = require(script.Parent.Parent.Shared.Emblems)
 local Ui = {}
 
 Ui.C = {
@@ -109,6 +110,18 @@ function Ui.button(props)
 	if click then b.Activated:Connect(function() click(b) end) end
 	return b
 end
+-- one of our emblems, drawn from its strokes; size is the side of the square in layout units
+function Ui.emblem(parent, id, size, color, props)
+	local f = new("Frame", { Name = "Emblem", Size = UDim2.fromOffset(size, size), BackgroundTransparency = 1, Parent = parent })
+	for k, v in props or {} do if k ~= "Fade" then f[k] = v end end
+	local h = size / 2
+	for _, s in Emblems[id] do
+		local dx, dy = (s[3] - s[1]) * h, (s[2] - s[4]) * h
+		new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, (s[1] + s[3]) / 2 * h, 0.5, -(s[2] + s[4]) / 2 * h), Size = UDim2.fromOffset(math.sqrt(dx * dx + dy * dy) + size * 0.07, math.max(1.5, size * 0.085 * s[5])), Rotation = math.deg(math.atan2(dy, dx)), BackgroundColor3 = color, BackgroundTransparency = props and props.Fade or 0, ZIndex = f.ZIndex, Parent = f }, { Ui.corner(1) })
+	end
+	return f
+end
+
 -- colour that lives on the four edges of the screen; set strength from 0 to 1
 function Ui.edges(parent, color, z)
 	local e = { v = 0 }

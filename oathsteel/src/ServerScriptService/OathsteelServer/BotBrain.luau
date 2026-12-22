@@ -67,6 +67,11 @@ function Bot:answer(sim, me, o)
 		return
 	end
 	local ub = sim:unblockable(o)
+	if me.stance and me.stance.noblock then
+		-- no guard in this stance: strike first or step out of the way
+		if not me.stance.evade and self:chance(math.max(lv.dodge, lv.block * 0.8)) then self:dodgeAt(sim, me, o, m, react) end
+		return
+	end
 	if directional then
 		self:later(react, function()
 			if self:chance(lv.block) or ub then sim:setGuard(self.id, MIRROR[o.dir]) end
@@ -221,7 +226,7 @@ function Bot:step(sim, dt)
 	end
 	if me.stance and me.st == S.Idle and self.stanceSeq ~= me.seq then
 		self.stanceSeq = me.seq
-		self.nextAttack = math.min(self.nextAttack, self.rng:NextNumber(0.2, 0.7))
+		self.nextAttack = math.min(self.nextAttack, self.rng:NextNumber(0.6, 1.2) * self.lv.react)
 	end
 
 	self.nextAttack = self.nextAttack - dt
