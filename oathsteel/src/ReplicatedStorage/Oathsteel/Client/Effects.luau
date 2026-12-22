@@ -1,0 +1,178 @@
+-- OATHSTEEL effects: pooled particles, blade trails, flashes and projectiles.
+local TweenService = game:GetService("TweenService")
+local V3, CF = Vector3.new, CFrame.new
+local Effects = {}
+Effects.__index = Effects
+
+local TEX = "rbxasset://textures/particles/"
+local function seq(a, b, c)
+	return NumberSequence.new(c and { NumberSequenceKeypoint.new(0, a), NumberSequenceKeypoint.new(0.35, b), NumberSequenceKeypoint.new(1, c) } or { NumberSequenceKeypoint.new(0, a), NumberSequenceKeypoint.new(1, b) })
+end
+local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
+
+local KINDS = {
+	spark = { tex = "sparkles_main.dds", col = { rgb(255, 236, 180), rgb(255, 130, 40) }, size = seq(0.22, 0.04), trans = seq(0, 1), life = { 0.18, 0.5 }, speed = { 14, 34 }, spread = 70, drag = 3, acc = V3(0, -40, 0), glow = 1, stretch = true },
+	star = { tex = "sparkles_main.dds", col = { rgb(255, 255, 240), rgb(255, 190, 90) }, size = seq(2.6, 0.2), trans = seq(0.05, 1), life = { 0.1, 0.18 }, speed = { 0, 1 }, spread = 180, glow = 1 },
+	blood = { tex = "smoke_main.dds", col = { rgb(104, 14, 12), rgb(58, 6, 6) }, size = seq(0.3, 0.75), trans = seq(0.25, 0.55, 1), life = { 0.2, 0.42 }, speed = { 5, 13 }, spread = 34, drag = 4, acc = V3(0, -26, 0), glow = 0 },
+	dust = { tex = "smoke_main.dds", col = { rgb(126, 112, 100), rgb(90, 82, 78) }, size = seq(0.7, 3.2), trans = seq(0.7, 0.8, 1), life = { 0.5, 1.1 }, speed = { 2, 7 }, spread = 80, drag = 3, acc = V3(0, 1, 0), glow = 0 },
+	fire = { tex = "fire_main.dds", col = { rgb(255, 210, 120), rgb(200, 50, 14) }, size = seq(0.9, 1.6, 0.2), trans = seq(0.3, 0.35, 1), life = { 0.25, 0.6 }, speed = { 4, 11 }, spread = 60, drag = 2, acc = V3(0, 8, 0), glow = 0.9 },
+	smoke = { tex = "smoke_main.dds", col = { rgb(210, 205, 200), rgb(120, 116, 114) }, size = seq(0.6, 3.4), trans = seq(0.35, 0.65, 1), life = { 0.5, 1.3 }, speed = { 5, 12 }, spread = 16, drag = 5, acc = V3(0, 2, 0), glow = 0.1 },
+	frost = { tex = "sparkles_main.dds", col = { rgb(226, 246, 255), rgb(130, 200, 235) }, size = seq(0.3, 0.05), trans = seq(0.1, 1), life = { 0.3, 0.8 }, speed = { 3, 10 }, spread = 90, drag = 2, acc = V3(0, -6, 0), glow = 0.7 },
+	gold = { tex = "sparkles_main.dds", col = { rgb(255, 224, 140), rgb(255, 160, 40) }, size = seq(0.4, 0.06), trans = seq(0.1, 1), life = { 0.4, 1.0 }, speed = { 6, 18 }, spread = 90, drag = 2, acc = V3(0, 10, 0), glow = 1 },
+}
+
+local function emitter(kind, parent)
+	local k = KINDS[kind]
+	local e = Instance.new("ParticleEmitter")
+	e.Texture, e.Color, e.Size, e.Transparency = TEX .. k.tex, ColorSequence.new(k.col[1], k.col[2]), k.size, k.trans
+	e.Lifetime, e.Speed, e.SpreadAngle = NumberRange.new(k.life[1], k.life[2]), NumberRange.new(k.speed[1], k.speed[2]), Vector2.new(k.spread, k.spread)
+	e.Drag, e.Acceleration, e.LightEmission, e.LightInfluence = k.drag or 0, k.acc or V3(), k.glow, k.glow > 0.5 and 0 or 1
+	e.Rotation, e.RotSpeed = NumberRange.new(0, 360), NumberRange.new(-90, 90)
+	if k.stretch then e.Orientation = Enum.ParticleOrientation.VelocityParallel e.Squash = NumberSequence.new(-1.6) e.Rotation = NumberRange.new(0) e.RotSpeed = NumberRange.new(0) end
+	e.Rate, e.Enabled = 0, false
+	e.Parent = parent
+	return e
+end
+
+local function ghost(parent, name)
+	local p = Instance.new("Part")
+	p.Name, p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow, p.Transparency, p.Size = name, true, false, false, false, false, 1, V3(0.1, 0.1, 0.1)
+	p.Parent = parent
+	return p
+end
+
+function Effects.new(parent)
+	local self = setmetatable({ amount = 1, pools = {}, trails = {}, lights = {}, li = 0, low = false }, Effects)
+	self.folder = Instance.new("Folder")
+	self.folder.Name = "OathFx"
+	self.folder.Parent = parent
+	self.base = ghost(self.folder, "Emitters")
+	for kind in KINDS do
+		local set = { i = 0 }
+		for n = 1, 4 do
+			local a = Instance.new("Attachment")
+			a.Parent = self.base
+			set[n] = { a, emitter(kind, a) }
+		end
+		self.pools[kind] = set
+	end
+	for i = 1, 3 do
+		local p = ghost(self.folder, "Flash")
+		local l = Instance.new("PointLight")
+		l.Range, l.Brightness, l.Shadows = 16, 0, false
+		l.Parent = p
+		self.lights[i] = { p, l }
+	end
+	return self
+end
+
+function Effects:burst(kind, pos, dir, n)
+	local set = self.pools[kind]
+	set.i = set.i % 4 + 1
+	local a, e = table.unpack(set[set.i])
+	dir = dir and dir.Magnitude > 0.01 and dir.Unit or V3(0, 1, 0)
+	-- emitters fire along the attachment's +Y axis
+	local side = math.abs(dir.Y) > 0.95 and V3(1, 0, 0) or V3(0, 1, 0)
+	local right = dir:Cross(side).Unit
+	a.WorldCFrame = CFrame.fromMatrix(pos, right, dir, right:Cross(dir))
+	e:Emit(math.max(1, math.floor(n * self.amount + 0.5)))
+end
+
+function Effects:flash(pos, color, power, time)
+	self.li = self.li % #self.lights + 1
+	local p, l = table.unpack(self.lights[self.li])
+	p.Position, l.Color, l.Brightness = pos, color, power
+	TweenService:Create(l, TweenInfo.new(time or 0.18), { Brightness = 0 }):Play()
+end
+
+-- a blade trail that follows a rig's weapon; call :trailStep every frame
+function Effects:attachTrail(rig, color)
+	local p = ghost(self.folder, "Trail")
+	local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+	a.Position, b.Position = V3(0, rig.grip.len * rig.scale * 0.45, 0), V3(0, rig.grip.len * rig.scale, 0)
+	a.Parent, b.Parent = p, p
+	local t = Instance.new("Trail")
+	t.Attachment0, t.Attachment1 = a, b
+	t.Color, t.Transparency = ColorSequence.new(color or rgb(235, 235, 245)), NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 1) })
+	t.Lifetime, t.LightEmission, t.LightInfluence, t.FaceCamera, t.MinLength, t.Enabled = 0.16, 0.5, 0.4, false, 0.05, false
+	t.WidthScale = NumberSequence.new(1, 0.4)
+	t.Parent = p
+	local tr = { part = p, trail = t, rig = rig, left = 0, base = t.Color }
+	self.trails[rig] = tr
+	return tr
+end
+function Effects:swish(rig, time, color)
+	local t = self.trails[rig]
+	if not t then return end
+	t.left = time
+	t.trail.Color = color and ColorSequence.new(color) or t.base
+end
+function Effects:trailStep(dt)
+	for rig, t in self.trails do
+		t.part.CFrame = rig:bone("WeapR")
+		t.left = t.left - dt
+		local on = t.left > 0
+		if t.trail.Enabled ~= on then t.trail.Enabled = on end
+	end
+end
+function Effects:detach(rig)
+	local t = self.trails[rig]
+	if t then
+		t.part:Destroy()
+		self.trails[rig] = nil
+	end
+end
+
+-- a bright streak for shots, thrown chains and gusts
+function Effects:streak(from, to, color, width, time)
+	local d = to - from
+	if d.Magnitude < 0.1 then return end
+	local p = ghost(self.folder, "Streak")
+	p.Material, p.Color, p.Transparency, p.Size = Enum.Material.Neon, color, 0.15, V3(width, width, d.Magnitude)
+	p.CFrame = CFrame.lookAt(from + d / 2, to)
+	TweenService:Create(p, TweenInfo.new(time, Enum.EasingStyle.Quad), { Size = V3(0.02, 0.02, d.Magnitude), Transparency = 1 }):Play()
+	task.delay(time + 0.05, p.Destroy, p)
+end
+
+-- shock ring on the ground
+function Effects:ring(pos, color, radius, time)
+	local p = ghost(self.folder, "Ring")
+	p.Shape, p.Material, p.Color, p.Transparency = Enum.PartType.Cylinder, Enum.Material.Neon, color, 0.55
+	p.Size, p.CFrame = V3(0.08, 1, 1), CF(pos + V3(0, 0.2, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	TweenService:Create(p, TweenInfo.new(time or 0.45, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Size = V3(0.04, radius * 2, radius * 2), Transparency = 1 }):Play()
+	task.delay((time or 0.45) + 0.05, p.Destroy, p)
+end
+
+-- lasting body states: burning, bleeding, wrath
+function Effects:aura(rig)
+	local chest = rig.model:FindFirstChild("Chest")
+	local a = Instance.new("Attachment")
+	a.Parent = chest
+	local set = { at = a }
+	for name, kind in { burning = "fire", bleeding = "blood", raging = "gold" } do
+		local e = emitter(kind, a)
+		e.Rate = (name == "bleeding" and 9 or 22) * self.amount
+		e.Speed = NumberRange.new(1, 3)
+		set[name] = e
+	end
+	local l = Instance.new("PointLight")
+	l.Range, l.Brightness, l.Enabled, l.Shadows = 10, 1.6, false, false
+	l.Parent = a
+	set.light = l
+	return set
+end
+function Effects:auraStep(set, s)
+	for _, n in { "burning", "bleeding", "raging" } do
+		local on = s[n] == true
+		if set[n].Enabled ~= on then set[n].Enabled = on end
+	end
+	local lit = s.burning or s.raging
+	if set.light.Enabled ~= (lit == true) then set.light.Enabled = lit == true end
+	if lit then set.light.Color = s.burning and rgb(255, 120, 40) or rgb(255, 200, 90) end
+end
+
+function Effects:destroy()
+	self.folder:Destroy()
+end
+
+return Effects

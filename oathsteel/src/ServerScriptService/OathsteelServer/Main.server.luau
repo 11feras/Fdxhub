@@ -9,6 +9,8 @@ local Guard = require(script.Parent.Guard)
 local Remotes = Root.Remotes
 
 Players.CharacterAutoLoads = false -- the game draws its own warriors, never Roblox avatars
+-- the arena is saved in the place; rebuild it if someone deleted it or synced code only
+if not workspace:FindFirstChild("OathWorld") then require(Root.Client.World).build() end
 
 local bad = Heroes.validate()
 if #bad > 0 then warn("[Oathsteel] hero data problems: " .. table.concat(bad, "; ")) end

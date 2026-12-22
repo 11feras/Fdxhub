@@ -59,7 +59,7 @@ hero({
 })
 hero({
 	id = "Candlebearer", faction = "Crown", En = "CANDLEBEARER", person = "Isolde Marr", Ar = "حاملة الشموع", level = 2, female = true,
-	roleAr = "هجين: سيف ومبخرة مشتعلة على سلسلة تحرق الخصم", hp = 122, st = 125, speed = 1, weapon = "swordcenser",
+	roleAr = "هجين: سيف ومبخرة مشتعلة على سلسلة تحرق الخصم", hp = 132, st = 125, speed = 1, weapon = "swordcenser",
 	open = { light = "L1", heavy = "H1", special = "Censer" }, dodge = { light = "Wisp", special = "Censer" }, sprint = "Pilgrim",
 	deflect = "Brand",
 	moves = {
@@ -78,14 +78,14 @@ hero({
 })
 hero({
 	id = "Portcullis", faction = "Crown", En = "PORTCULLIS", person = "Rourke Hale", Ar = "بوابة الحديد", level = 1,
-	roleAr = "دبابة: درع باب قلعة يصد كل الاتجاهات", hp = 145, st = 130, speed = 0.88, weapon = "gateshield",
+	roleAr = "دبابة: درع باب قلعة يصد كل الاتجاهات", hp = 152, st = 130, speed = 0.88, weapon = "gateshield",
 	open = { light = "L1", heavy = "H1", special = { stance = "Gate" } }, dodge = { special = "Ram" }, sprint = "Siege",
 	riposte = { light = "Hinge", heavy = "Hinge" },
 	stances = { Gate = { full = true, drain = 9, speed = 0.45, En = "SHUT GATE", Ar = "البوابة المغلقة", open = { light = "Hinge", heavy = "Drop", special = { stance = false } } } },
 	moves = {
-		L1 = L(0.52, 10, { a = "thrust", nxt = { light = "L2", heavy = "H2", special = "Ram" } }),
+		L1 = L(0.52, 12, { a = "thrust", nxt = { light = "L2", heavy = "H2", special = "Ram" } }),
 		L2 = L(0.5, 10, { a = "thrust", nxt = { heavy = "H2", special = "Ram" } }),
-		H1 = H(0.88, 24, { ha = 0.5, soft = { special = "Ram" }, nxt = { light = "L2", heavy = "H2", special = "Ram" } }),
+		H1 = H(0.88, 27, { ha = 0.5, soft = { special = "Ram" }, nxt = { light = "L2", heavy = "H2", special = "Ram" } }),
 		H2 = H(0.94, 27, { ha = 0.4, soft = { special = "Ram" }, enter = "Gate" }),
 		Ram = B(0.56, { push = 7, stun = 0.6, a = "shieldbash", nxt = { light = "L2", heavy = "Drop" }, En = "Gate Ram", Ar = "صدمة الدرع" }),
 		Hinge = L(0.42, 13, { a = "shieldbash", stun = 0.55, dir = 1 }),
@@ -97,7 +97,7 @@ hero({
 })
 hero({
 	id = "Quillon", faction = "Crown", En = "QUILLON", person = "Theo Finch", Ar = "سيّد المقبض", level = 3,
-	roleAr = "تقني: يقلب السيف ويضرب بالمقبض ليكسر توقّعك", hp = 124, st = 125, speed = 1, weapon = "longsword",
+	roleAr = "تقني: يقلب السيف ويضرب بالمقبض ليكسر توقّعك", hp = 130, st = 125, speed = 1, weapon = "longsword",
 	open = { light = "L1", heavy = "H1", special = { stance = "HalfSword" } }, dodge = { light = "Step", special = "Pommel" }, sprint = "Lance",
 	riposte = { light = "Bind", heavy = "Mordhau" },
 	stances = { HalfSword = { speed = 0.75, time = 2.2, En = "HALF-SWORD", Ar = "نصف السيف", open = { light = "Needle", heavy = "Mordhau", gb = "Lever", special = { stance = false } } } },
@@ -121,7 +121,7 @@ hero({
 ---------------------------------------------------------------- CHILDREN OF RIME
 hero({
 	id = "Floebreaker", faction = "Rime", En = "FLOEBREAKER", person = "Hroda Isvein", Ar = "كاسرة الجليد", level = 2, female = true,
-	roleAr = "ثقيلة: فأس ضخم بدرع صلابة وضربات أرضية", hp = 140, st = 120, speed = 0.93, weapon = "iceaxe",
+	roleAr = "ثقيلة: فأس ضخم بدرع صلابة وضربات أرضية", hp = 134, st = 120, speed = 0.93, weapon = "iceaxe",
 	open = { light = "L1", heavy = "H1", special = "Crack" }, dodge = { heavy = "Calve" }, sprint = "Avalanche",
 	moves = {
 		L1 = L(0.52, 12, { nxt = { light = "L2", heavy = "H2", special = "Crack" } }),
@@ -159,12 +159,12 @@ hero({
 })
 hero({
 	id = "Runewife", faction = "Rime", En = "RUNEWIFE", person = "Sigrun Ashlock", Ar = "ساحرة الرون", level = 3, female = true,
-	roleAr = "داعمة: تنقش الرون بضرباتها وتفجّرها", hp = 120, st = 130, speed = 0.98, weapon = "runestaff",
+	roleAr = "داعمة: تنقش الرون بضرباتها وتفجّرها", hp = 130, st = 130, speed = 0.98, weapon = "runestaff",
 	stack = { max = 4, En = "RUNES", Ar = "رون" },
 	open = { light = "L1", heavy = "H1", special = "Seal" }, dodge = { light = "Drift", special = "Gust" }, sprint = "Omen",
 	riposte = { light = "Gust", heavy = "Doom" },
 	moves = {
-		L1 = L(0.48, 9, { gain = 1, range = 10.5, nxt = { light = "L2", heavy = "H2", special = "Gust" } }),
+		L1 = L(0.48, 10, { gain = 1, range = 10.5, nxt = { light = "L2", heavy = "H2", special = "Gust" } }),
 		L2 = L(0.48, 9, { gain = 1, a = "butt", nxt = { light = "L3", heavy = "H2", special = "Gust" } }),
 		L3 = L(0.5, 10, { gain = 1, a = "thrust", ud = true }),
 		H1 = H(0.84, 23, { gain = 1, range = 11, soft = { special = "Gust" }, nxt = { light = "L2", heavy = "H2" } }),
@@ -199,13 +199,13 @@ hero({
 ---------------------------------------------------------------- CRIMSON LANTERN ISLES
 hero({
 	id = "EmberLantern", faction = "Lantern", En = "EMBER LANTERN", person = "Kagehira Ren", Ar = "فانوس الجمر", level = 3,
-	roleAr = "مبارز سحبة: يغمد سيفه ثم يقطع بلمحة", hp = 118, st = 125, speed = 1.05, weapon = "katana",
+	roleAr = "مبارز سحبة: يغمد سيفه ثم يقطع بلمحة", hp = 128, st = 125, speed = 1.05, weapon = "katana",
 	open = { light = "L1", heavy = "H1", special = { stance = "Sheathed" } }, dodge = { light = "Afterglow", heavy = "Fall", special = { stance = "Sheathed" } }, sprint = "Horizon",
 	deflect = "Cinder",
 	stances = { Sheathed = { speed = 0.7, time = 3, noblock = true, charge = 1.0, En = "SHEATHED", Ar = "السيف المغمود", open = { light = "Flash", heavy = "Dawn", special = { stance = false } } } },
 	moves = {
-		L1 = L(0.45, 10, { nxt = { light = "L2", heavy = "H2", special = { stance = "Sheathed" } } }),
-		L2 = L(0.44, 10, { nxt = { heavy = "H2", special = { stance = "Sheathed" } } }),
+		L1 = L(0.45, 11, { nxt = { light = "L2", heavy = "H2", special = { stance = "Sheathed" } } }),
+		L2 = L(0.44, 11, { nxt = { heavy = "H2", special = { stance = "Sheathed" } } }),
 		H1 = H(0.78, 24, { soft = { light = "L2" }, nxt = { light = "L2", heavy = "H2", special = { stance = "Sheathed" } } }),
 		H2 = H(0.82, 27, { enter = "Sheathed" }),
 		Flash = L(0.4, 13, { a = "draw", ud = true, lunge = 5, range = 10, En = "Flash Draw", Ar = "سحبة البرق" }),
@@ -220,7 +220,7 @@ hero({
 })
 hero({
 	id = "PaperCrane", faction = "Lantern", En = "PAPER CRANE", person = "Shiro Okiku", Ar = "الكركي الورقي", level = 3, female = true,
-	roleAr = "مخادعة: مظلة بحافة شفرات، تفتحها درع وتطويها سيف", hp = 114, st = 135, speed = 1.06, weapon = "umbrella",
+	roleAr = "مخادعة: مظلة بحافة شفرات، تفتحها درع وتطويها سيف", hp = 123, st = 135, speed = 1.06, weapon = "umbrella",
 	open = { light = "L1", heavy = "H1", special = { stance = "Open" } }, dodge = { light = "Feather", special = "Bloom" }, sprint = "Glide",
 	riposte = { light = "Feather", heavy = "Whirl" },
 	stances = { Open = { full = true, drain = 14, time = 1.6, speed = 0.8, En = "OPEN CANOPY", Ar = "المظلة المفتوحة", open = { light = "Bloom", heavy = "Whirl", special = { stance = false } } } },
@@ -240,7 +240,7 @@ hero({
 })
 hero({
 	id = "IronJailer", faction = "Lantern", En = "IRON JAILER", person = "Gendo Iwao", Ar = "السجّان الحديدي", level = 2,
-	roleAr = "مصارع: عصا قبض تثبّت الخصم في مكانه", hp = 148, st = 115, speed = 0.87, weapon = "mancatcher",
+	roleAr = "مصارع: عصا قبض تثبّت الخصم في مكانه", hp = 134, st = 115, speed = 0.87, weapon = "mancatcher",
 	open = { light = "L1", heavy = "H1", special = "Clamp" }, dodge = { special = "Stomp" }, sprint = "Arrest",
 	passiveArmor = true,
 	moves = {
@@ -258,11 +258,11 @@ hero({
 })
 hero({
 	id = "GaleReaper", faction = "Lantern", En = "GALE REAPER", person = "Hayate Suzu", Ar = "حاصدة الريح", level = 2, female = true,
-	roleAr = "توازن: ناغيماكي طويل بحركات تغيّر اتجاهها", hp = 122, st = 125, speed = 1.02, weapon = "nagamaki",
+	roleAr = "توازن: ناغيماكي طويل بحركات تغيّر اتجاهها", hp = 134, st = 125, speed = 1.02, weapon = "nagamaki",
 	open = { light = "L1", heavy = "H1", special = "Shear" }, dodge = { light = "Sidewind", heavy = "Crosswind", special = "Shear" }, sprint = "Squall",
 	moves = {
 		L1 = L(0.48, 11, { range = 10.5, nxt = { light = "L2", heavy = "H2", special = "Shear" } }),
-		L2 = L(0.48, 10, { range = 10.5, nxt = { light = "L3", heavy = "H2", special = "Shear" } }),
+		L2 = L(0.48, 11, { range = 10.5, nxt = { light = "L3", heavy = "H2", special = "Shear" } }),
 		L3 = L(0.5, 11, { range = 10.5, ud = true }),
 		H1 = H(0.82, 25, { range = 11, soft = { light = "Redirect", gb = "Shear", special = "Shear" }, nxt = { light = "L2", heavy = "H2" } }),
 		H2 = H(0.86, 28, { range = 11, soft = { light = "Redirect", special = "Shear" }, nxt = { heavy = "Typhoon" } }),
@@ -324,7 +324,7 @@ hero({
 })
 hero({
 	id = "IronFan", faction = "Jade", En = "PRINCESS IRON FAN", person = "Tie Shan", Ar = "أميرة المروحة الحديدية", level = 3, female = true,
-	roleAr = "تحكم: مروحتان حديديتان وعواصف تدفعك للحافة", hp = 116, st = 135, speed = 1.04, weapon = "fans",
+	roleAr = "تحكم: مروحتان حديديتان وعواصف تدفعك للحافة", hp = 124, st = 135, speed = 1.04, weapon = "fans",
 	open = { light = "L1", heavy = "H1", special = "Gale" }, dodge = { light = "Petal", special = "Gale" }, sprint = "Zephyr",
 	deflect = "Return", riposte = { light = "Petal", heavy = "Monsoon" },
 	moves = {
@@ -363,7 +363,7 @@ hero({
 ---------------------------------------------------------------- THE FREE TIDE
 hero({
 	id = "Saltcrow", faction = "Tide", En = "CAPTAIN SALTCROW", person = "Nerissa Vox", Ar = "القبطانة سولتكرو", level = 2, female = true, featured = true,
-	roleAr = "قرصانة: سيف بحري ومسدس صوّان وسط الكمبو", hp = 120, st = 130, speed = 1.04, weapon = "cutlasspistol",
+	roleAr = "قرصانة: سيف بحري ومسدس صوّان وسط الكمبو", hp = 134, st = 130, speed = 1.04, weapon = "cutlasspistol",
 	stack = { max = 2, En = "POWDER", Ar = "بارود", start = 2, regen = 9 },
 	open = { light = "L1", heavy = "H1", special = "Shot" }, dodge = { light = "Swagger", special = "Hip" }, sprint = "Boarding",
 	riposte = { light = "Hip", heavy = "Broadside" },
@@ -427,18 +427,18 @@ hero({
 })
 hero({
 	id = "Anchorman", faction = "Tide", En = "OLD ANCHOR", person = "Tobias Grell", Ar = "المرساة العجوز", level = 1,
-	roleAr = "وحش بحري: مرساة سفينة على سلسلة", hp = 150, st = 115, speed = 0.87, weapon = "anchor",
+	roleAr = "وحش بحري: مرساة سفينة على سلسلة", hp = 132, st = 115, speed = 0.87, weapon = "anchor",
 	open = { light = "L1", heavy = "H1", special = "Heave" }, dodge = { heavy = "Keel" }, sprint = "Shipwreck",
 	moves = {
-		L1 = L(0.54, 12, { nxt = { light = "L2", heavy = "H2", special = "Heave" } }),
-		L2 = L(0.54, 12, { a = "butt", stun = 0.5, nxt = { heavy = "H2", special = "Heave" } }),
-		H1 = H(0.94, 29, { ha = 0.35, soft = { special = "Belly" }, nxt = { light = "L2", heavy = "H2", special = "Belly" } }),
-		H2 = H(1.0, 34, { ha = 0.3, a = "slam", nxt = { heavy = "Maelstrom", special = "Belly" } }),
-		Maelstrom = H(1.1, 34, { ub = true, aoe = true, ha = 0.2, a = "spin", range = 13, push = 6, r = 0.95, En = "Maelstrom", Ar = "الدوّامة" }),
-		Heave = { k = "shot", t = 0.95, d = 18, r = 0.9, range = 17, arc = 13, lunge = 0, a = "throw", ub = true, ha = 0.5, down = true, dir = 1, feint = true, nxt = { light = "L2" }, En = "Heave Anchor", Ar = "رمي المرساة" },
+		L1 = L(0.54, 10, { nxt = { light = "L2", heavy = "H2", special = "Heave" } }),
+		L2 = L(0.54, 10, { a = "butt", stun = 0.5, nxt = { heavy = "H2", special = "Heave" } }),
+		H1 = H(0.94, 25, { ha = 0.35, soft = { special = "Belly" }, nxt = { light = "L2", heavy = "H2", special = "Belly" } }),
+		H2 = H(1.0, 30, { ha = 0.3, a = "slam", nxt = { heavy = "Maelstrom", special = "Belly" } }),
+		Maelstrom = H(1.1, 27, { ub = true, aoe = true, ha = 0.2, a = "spin", range = 13, push = 6, r = 0.95, En = "Maelstrom", Ar = "الدوّامة" }),
+		Heave = { k = "shot", t = 1.0, d = 11, r = 0.9, range = 17, arc = 13, lunge = 0, a = "throw", ub = true, ha = 0.5, down = true, dir = 1, feint = true, nxt = { light = "L2" }, En = "Heave Anchor", Ar = "رمي المرساة" },
 		Belly = B(0.58, { ha = 0.4, push = 7, a = "bash", nxt = { light = "L2", heavy = "H2" }, En = "Barrel Belly", Ar = "صدمة الكرش" }),
 		Keel = H(0.78, 24, { ha = 0.4, a = "slam", dir = 1 }),
-		Shipwreck = H(0.62, 27, { ha = 0.1, lunge = 11, down = true, a = "slam", dir = 1 }),
+		Shipwreck = H(0.62, 21, { ha = 0.1, lunge = 11, down = true, a = "slam", dir = 1 }),
 	},
 	list = { { "Heave", "يرمي المرساة بالسلسلة ويطيّحك" }, { "Maelstrom", "دوّامة المرساة حوله" }, { "Belly", "صدمة كرش بدرع صلابة" } },
 	exec = "hammer",

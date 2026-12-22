@@ -1,0 +1,126 @@
+-- OATHSTEEL interface kit: one palette, one scale rule, a few building blocks.
+local TweenService = game:GetService("TweenService")
+local Players = game:GetService("Players")
+local Ui = {}
+
+Ui.C = {
+	ink = Color3.fromRGB(14, 12, 13), panel = Color3.fromRGB(24, 21, 22), raised = Color3.fromRGB(40, 35, 35), line = Color3.fromRGB(92, 78, 64),
+	text = Color3.fromRGB(240, 232, 220), dim = Color3.fromRGB(176, 164, 150), gold = Color3.fromRGB(226, 172, 92), red = Color3.fromRGB(222, 62, 44),
+	orange = Color3.fromRGB(255, 140, 36), blue = Color3.fromRGB(116, 176, 224), green = Color3.fromRGB(116, 190, 120), white = Color3.new(1, 1, 1), black = Color3.new(),
+}
+Ui.Title = Font.fromEnum(Enum.Font.Garamond)
+Ui.Title.Bold = true
+Ui.Body = Font.fromEnum(Enum.Font.GothamMedium)
+Ui.Bold = Font.fromEnum(Enum.Font.GothamBold)
+Ui.touch = false
+
+function Ui.new(class, props, kids)
+	local i = Instance.new(class)
+	if i:IsA("GuiObject") then i.BorderSizePixel = 0 end
+	if i:IsA("GuiButton") then i.AutoButtonColor = false end
+	local parent
+	for k, v in props or {} do
+		if k == "Parent" then parent = v else i[k] = v end
+	end
+	for _, c in kids or {} do c.Parent = i end
+	if parent then i.Parent = parent end
+	return i
+end
+local new = Ui.new
+
+function Ui.corner(r) return new("UICorner", { CornerRadius = UDim.new(0, r or 4) }) end
+function Ui.stroke(color, t, a) return new("UIStroke", { Color = color or Ui.C.line, Thickness = t or 1, Transparency = a or 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) end
+function Ui.pad(x, y) return new("UIPadding", { PaddingLeft = UDim.new(0, x), PaddingRight = UDim.new(0, x), PaddingTop = UDim.new(0, y or x), PaddingBottom = UDim.new(0, y or x) }) end
+function Ui.list(gap, horizontal, align)
+	return new("UIListLayout", { Padding = UDim.new(0, gap or 8), FillDirection = horizontal and Enum.FillDirection.Horizontal or Enum.FillDirection.Vertical, SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = align or Enum.HorizontalAlignment.Left })
+end
+
+function Ui.text(props)
+	props.BackgroundTransparency = props.BackgroundTransparency or 1
+	props.TextColor3 = props.TextColor3 or Ui.C.text
+	props.FontFace = props.FontFace or Ui.Body
+	props.TextSize = props.TextSize or 18
+	if props.TextWrapped == nil then props.TextWrapped = true end
+	props.TextDirection = Enum.TextDirection.Auto
+	return new("TextLabel", props)
+end
+
+-- The host decides where a layer is mounted; tests replace it with a surface in the 3D view.
+function Ui.host(name, order)
+	local g = new("ScreenGui", { Name = name, DisplayOrder = order, ResetOnSpawn = false, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets })
+	g.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	return g
+end
+
+-- One layout for every screen: design height is 720 on desktop and 600 on touch, so buttons keep a
+-- comfortable physical size on phones.
+function Ui.layer(name, order)
+	local gui = Ui.host(name, order)
+	local scale = new("UIScale", {})
+	local root = new("Frame", { Name = "Root", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = gui }, { scale })
+	local layer = { gui = gui, root = root, scale = scale, w = 1280, h = 720 }
+	local function fit()
+		local v = gui.AbsoluteSize
+		if v.X < 10 or v.Y < 10 then return end
+		local s = math.min(v.Y / (Ui.touch and 600 or 720), v.X / (Ui.touch and 1040 or 1180))
+		scale.Scale = s
+		root.Size = UDim2.fromScale(1 / s, 1 / s)
+		layer.w, layer.h = v.X / s, v.Y / s
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	fit()
+	return layer
+end
+
+function Ui.tween(i, t, goal, style)
+	local tw = TweenService:Create(i, TweenInfo.new(t, style or Enum.EasingStyle.Quad), goal)
+	tw:Play()
+	return tw
+end
+
+-- props: En, Ar, primary, small, onClick, plus any TextButton property
+function Ui.button(props)
+	local C = Ui.C
+	local click, En, Ar, primary, small = props.onClick, props.En, props.Ar, props.primary, props.small
+	props.onClick, props.En, props.Ar, props.primary, props.small = nil, nil, nil, nil, nil
+	props.Text = ""
+	props.BackgroundColor3 = props.BackgroundColor3 or (primary and C.gold or C.raised)
+	props.BackgroundTransparency = props.BackgroundTransparency or (primary and 0 or 0.15)
+	local b = new("TextButton", props, { Ui.corner(3), Ui.stroke(primary and C.gold or C.line, 1, 0.2) })
+	local col = primary and C.ink or C.text
+	if En and Ar then
+		Ui.text({ Name = "Ar", Size = UDim2.new(1, -12, 0.56, 0), Position = UDim2.new(0, 6, 0.06, 0), Text = Ar, FontFace = Ui.Bold, TextSize = small and 16 or 21, TextColor3 = col, Parent = b })
+		Ui.text({ Name = "En", Size = UDim2.new(1, -12, 0.34, 0), Position = UDim2.new(0, 6, 0.58, 0), Text = En, TextSize = small and 11 or 13, TextColor3 = primary and C.ink or C.dim, Parent = b })
+	else
+		Ui.text({ Name = "Ar", Size = UDim2.new(1, -8, 1, 0), Position = UDim2.fromOffset(4, 0), Text = Ar or En, FontFace = Ui.Bold, TextSize = small and 15 or 20, TextColor3 = col, Parent = b })
+	end
+	local rest = b.BackgroundColor3
+	b.MouseEnter:Connect(function() if b.Active then Ui.tween(b, 0.12, { BackgroundColor3 = (b:GetAttribute("Rest") or rest):Lerp(C.white, 0.14) }) end end)
+	b.MouseLeave:Connect(function() Ui.tween(b, 0.18, { BackgroundColor3 = b:GetAttribute("Rest") or rest }) end)
+	if click then b.Activated:Connect(function() click(b) end) end
+	return b
+end
+function Ui.mark(b, on, color)
+	local C = Ui.C
+	local rest = on and (color or C.gold):Lerp(C.ink, 0.55) or C.raised
+	b:SetAttribute("Rest", rest)
+	b.BackgroundColor3 = rest
+	local s = b:FindFirstChildOfClass("UIStroke")
+	s.Color, s.Thickness, s.Transparency = on and (color or C.gold) or C.line, on and 2 or 1, on and 0 or 0.3
+end
+
+function Ui.bar(props, color)
+	props.BackgroundColor3, props.BackgroundTransparency = Ui.C.black, 0.4
+	local back = new("Frame", props, { Ui.corner(2), Ui.stroke(Ui.C.black, 1, 0.3) })
+	local lag = new("Frame", { Name = "Lag", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Ui.C.white, BackgroundTransparency = 0.35, Parent = back }, { Ui.corner(2) })
+	local fill = new("Frame", { Name = "Fill", Size = UDim2.fromScale(1, 1), BackgroundColor3 = color, Parent = back }, { Ui.corner(2), new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(170, 170, 170)) }) })
+	return { frame = back, fill = fill, lag = lag, v = 1, l = 1 }
+end
+function Ui.setBar(b, v, dt)
+	v = math.clamp(v, 0, 1)
+	b.v = v
+	b.l = v > b.l and v or b.l + (v - b.l) * (1 - math.exp(-3.5 * dt))
+	b.fill.Size, b.lag.Size = UDim2.fromScale(v, 1), UDim2.fromScale(b.l, 1)
+end
+
+return Ui

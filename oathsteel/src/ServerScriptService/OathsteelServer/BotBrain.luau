@@ -96,7 +96,10 @@ function Bot:dodgeAt(sim, me, o, m, react)
 			sim:press(self.id, "dodge")
 			if self:chance(self.lv.punish) then
 				self:later(0.3, function()
-					sim:press(self.id, me.deflectT > 0 and "light" or pick(self.rng, me.hero.dodge or {}) or "gb")
+					local opts = me.hero.dodge or {}
+					local act = pick(self.rng, opts)
+					if act and not usable(me, opts[act]) then act = nil end
+					sim:press(self.id, me.deflectT > 0 and "light" or act or "gb")
 				end)
 			end
 		end
@@ -130,7 +133,9 @@ function Bot:attack(sim, me, o, d)
 	if d > reach.range + reach.lunge + 1 then return end
 	sim:press(self.id, act)
 	if act == "heavy" and self:chance(lv.feint) then
-		local soft = pick(self.rng, h.moves[h.open.heavy].soft or {})
+		local softs = h.moves[h.open.heavy].soft or {}
+		local soft = pick(self.rng, softs)
+		if soft and not usable(me, softs[soft]) then soft = nil end
 		local how = soft and self:chance(0.6) and soft or "feint"
 		self:later(self.rng:NextNumber(0.16, 0.34), function() sim:press(self.id, how) end)
 	end

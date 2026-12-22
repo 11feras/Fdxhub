@@ -1,0 +1,605 @@
+-- OATHSTEEL client: turns server snapshots and events into living fighters, camera, sound and HUD.
+-- It never decides a hit; it only sends intent and shows what the server says.
+local Shared = script.Parent.Parent.Shared
+local Config = require(Shared.Config)
+local Heroes = require(Shared.Heroes)
+local Codec = require(Shared.NetCodec)
+local Forge = require(script.Parent.MeshForge)
+local Builder = require(script.Parent.HeroBuilder)
+local Animator = require(script.Parent.Animator)
+local World = require(script.Parent.World)
+local Audio = require(script.Parent.AudioKit)
+local Effects = require(script.Parent.Effects)
+local CameraRig = require(script.Parent.CameraRig)
+local InputKit = require(script.Parent.InputKit)
+local Hud = require(script.Parent.Hud)
+local Menu = require(script.Parent.Menu)
+local Ui = require(script.Parent.UiKit)
+local V3, CF, S = Vector3.new, CFrame.new, Config.State
+local FloorY = Config.Arena.FloorY + 0.12
+local DELAY = 0.075 -- others are shown this far in the past so motion stays smooth
+
+local Core = {}
+Core.__index = Core
+
+-- env: send = {lobby, intent, move}, camera, touch, parent, audioParent
+function Core.start(env)
+	Ui.touch = env.touch
+	local self = setmetatable({ env = env, state = "menu", clock = 0, snaps = {}, rigs = {}, now = os.clock, sendAt = 0, beats = {}, seen = {} }, Core)
+	Forge.Segments = Config.Quality[env.touch and "Low" or "High"].Segments
+	Audio.start(env.audioParent)
+	self.folder = Instance.new("Folder")
+	self.folder.Name = "OathActors"
+	self.folder.Parent = env.parent
+	self.fx = Effects.new(env.parent)
+	self.cam = CameraRig.new(env.camera)
+	self.input = InputKit.new({
+		act = function(a) env.send.intent("act", a) end,
+		guard = function(d) env.send.intent("guard", d) end,
+		lock = function() self:cycleLock() end,
+		leave = function()
+			-- the mouse is captured during a fight, so desktop players leave with a double press
+			if self.leaveUntil and self.clock < self.leaveUntil then
+				self.leaveUntil = nil
+				env.send.lobby("leave")
+			else
+				self.leaveUntil = self.clock + 2.5
+				self.hud:banner("انسحاب؟", "PRESS M AGAIN TO LEAVE", Ui.C.red, 2)
+			end
+		end,
+	}, env.touch)
+	self.hud = Hud.new(env.touch)
+	self.hud.onLeave = function() env.send.lobby("leave") end
+	self.menu = Menu.new({
+		play = function(r) self.request = r env.send.lobby("play", r) end,
+		cancel = function() env.send.lobby("leave") end,
+		hero = function(id, skin) self:display(id, skin) end,
+		quality = function(q) self:quality(q) end,
+		volume = function(b, v) if b == "Music" then Audio.musicLevel(v) else Audio.volume(b, v) end end,
+		sens = function(v) self.input.sens = v end,
+	}, env.touch)
+	self:quality(self.menu.quality)
+	self:toMenu()
+	return self
+end
+
+function Core:quality(name)
+	local q = World.quality(name)
+	self.fx.amount = q.Particles
+	self.low = name == "Low"
+	if Forge.Segments ~= q.Segments then
+		Forge.Segments = q.Segments
+		Builder.clearCache()
+		if self.state == "menu" and self.model then
+			local id, skin = self.modelId, self.modelSkin
+			self.modelId = nil
+			self:display(id, skin)
+		end
+	end
+end
+
+---------------------------------------------------------------- menu
+function Core:display(id, skin)
+	if self.modelId == id and self.modelSkin == skin then return end
+	if self.model then self.model:destroy() end
+	self.modelId, self.modelSkin = id, skin
+	self.model = Animator.new(id, skin, self.folder)
+	self.modelT = 0
+	if self.shownOnce then self.fx:burst("dust", Config.Stage + V3(0, 1.2, 0), V3(0, 1, 0), 10) end
+	self.shownOnce = true
+end
+function Core:toMenu()
+	self.state = "menu"
+	self:clear()
+	self.input:enable(false)
+	self.hud:close()
+	World.mood("menu")
+	if self.low then World.quality("Low") end
+	self:display(self.menu.sel.hero, self.menu.sel.skin)
+	self.cam:cut("menu")
+	self.menu:show(true)
+	Audio.music("menu")
+	Audio.ambience(false)
+end
+
+function Core:clear()
+	for _, r in self.rigs do
+		self.fx:detach(r.rig)
+		r.rig:destroy()
+	end
+	table.clear(self.rigs)
+	table.clear(self.snaps)
+	table.clear(self.beats)
+	self.off, self.cine, self.foe = nil, nil, nil
+end
+
+---------------------------------------------------------------- match flow
+local on = {}
+
+function on.match(self, m)
+	self:clear()
+	if self.model then self.model:destroy() self.model, self.modelId = nil, nil end
+	self.menu:show(false)
+	self.state, self.you, self.roster, self.mode = "match", m.you, m.roster, m.mode
+	self.team = m.roster[m.you].team
+	self.score = m.score
+	World.mood("arena")
+	if self.low then World.quality("Low") end
+	for i, r in m.roster do
+		local rig = Animator.new(r.hero, r.skin, self.folder)
+		local entry = { rig = rig, hero = Heroes.ById[r.hero], team = r.team, pos = V3(0, FloorY, 0), yaw = 0, last = {}, fall = 0, slot = i }
+		rig.onStep = function(run)
+			Audio.step(entry.pos, run)
+			if run then self.fx:burst("dust", entry.pos, V3(0, 1, 0), 2) end
+		end
+		self.fx:attachTrail(rig)
+		entry.aura = self.fx:aura(rig)
+		self.rigs[i] = entry
+		Audio.warm(r.hero)
+	end
+	self.hud:begin(m.roster, m.you)
+	Audio.music(nil) -- the menu theme fades out softly as the fight begins
+	Audio.ambience(true)
+	self:intro(m.round, m.intro)
+end
+
+function Core:intro(round, time)
+	self.phase, self.left = "intro", Config.RoundTime
+	self.foe = nil
+	self.cine = nil
+	self.hud:letterbox(false)
+	self.hud:prompt(nil)
+	self.input:enable(true)
+	self.input.locked = true
+	self.input.guard = 0
+	self.input:setGuard(1)
+	self.cam:cut(round == 1 and "intro" or "duel")
+	self.hud:banner("الجولة " .. round, "ROUND " .. round, nil, time - 1.4)
+	Audio.drum(true)
+	for _, r in self.rigs do r.fall, r.last, r.rig.wasExecuted = 0, {}, false end
+	if round == 1 then
+		-- both sides speak before the first round
+		local foe
+		for i, r in self.rigs do if r.team ~= self.team then foe = foe or i end end
+		self:after(0.5, function() self:speak(self.you, "intro") end)
+		if foe then self:after(2.4, function() self:speak(foe, "intro") end) end
+	end
+end
+
+function on.round(self, m)
+	self.score = m.score
+	self.hud:score(m.score, m.round)
+	self:intro(m.round, m.intro)
+end
+function on.fight(self, m)
+	self.phase, self.left = "fight", m.time
+	self.cam.mode = "duel"
+	self.hud:banner("قاتل!", "FIGHT", Ui.C.gold, 0.8)
+	Audio.drum(true)
+	Audio.music("fight")
+	self.env.send.intent("guard", self.input.guard)
+end
+local function ending(self, m, final)
+	self.phase = "end"
+	self.score = m.score
+	self.hud:score(m.score)
+	self.hud:prompt(nil)
+	local won, draw = m.winner == self.team, m.winner == 0
+	local ar = draw and "تعادل" or final and (won and "النصر لك" or "سقطت") or (won and "الجولة لك" or "خسرت الجولة")
+	local en = draw and "DRAW" or final and (won and "VICTORY" or "DEFEAT") or (won and "ROUND WON" or "ROUND LOST")
+	self.hud:banner(ar, en, won and Ui.C.gold or Ui.C.red, final and 3.6 or 2.4)
+	Audio.drum(true)
+	Audio.music(nil)
+end
+function on.roundEnd(self, m) ending(self, m, false) end
+function on.result(self, m) ending(self, m, true) end
+function on.queued(self) self.menu:waiting("نبحث عن خصم… اضغط للإلغاء") end
+function on.lobby(self) self:toMenu() end
+
+function Core:event(name, data)
+	if on[name] then
+		on[name](self, data)
+	elseif name == "fx" and self.state == "match" then
+		for _, e in data do
+			local h = self.fxOn[e.e]
+			if h and self.rigs[e.id] then h(self, e, self.rigs[e.id], e.by and self.rigs[e.by], e.on and self.rigs[e.on]) end
+		end
+	end
+end
+
+function Core:after(t, fn)
+	self.beats[#self.beats + 1] = { at = self.clock + t, fn = fn }
+end
+function Core:speak(slot, kind)
+	local r = self.rigs[slot]
+	if not r then return end
+	local line = Audio.say(r.hero.id, kind, r.pos + V3(0, 5, 0))
+	self.hud:subtitle(r.hero.Ar, line[2], 2.8)
+end
+
+---------------------------------------------------------------- combat events
+local fxOn = {}
+Core.fxOn = fxOn
+local STEEL, FIRE, ICE, WIND = Color3.fromRGB(255, 206, 130), Color3.fromRGB(255, 120, 40), Color3.fromRGB(170, 220, 255), Color3.fromRGB(220, 236, 230)
+
+local function chest(r) return r.pos + V3(0, 3.9, 0) end
+local function between(a, b, u) return chest(a):Lerp(chest(b), u or 0.5) end
+local function mine(self, e) return e.id == self.you or e.by == self.you or e.on == self.you end
+local function moveOf(r, e) return r.hero.moves[r.hero.moveIds[e.move or 0]] end
+
+function fxOn.start(self, e, r)
+	local m = moveOf(r, e)
+	if m and (m.k == "heavy" or e.ub) and math.random() < 0.5 then Audio.grunt(r.hero.id, "effort", chest(r)) end
+end
+function fxOn.swing(self, e, r)
+	local m = moveOf(r, e)
+	if not m then return end
+	local heavy = m.k == "heavy"
+	if m.k == "shot" then
+		local tip = r.rig:bone(r.rig.pistol and "WeapL" or "WeapR")
+		local from = tip.Position + tip.UpVector * 1.4
+		local foe = self.rigs[r.last.target or 0]
+		local look = CFrame.Angles(0, r.yaw, 0).LookVector
+		local to = foe and chest(foe) or from + look * 14
+		if r.rig.pistol then
+			self.fx:burst("smoke", from, look, 14)
+			self.fx:burst("star", from, look, 3)
+			self.fx:flash(from, FIRE, 9, 0.16)
+			self.fx:streak(from, to, STEEL, 0.12, 0.14)
+			Audio.one("shot", from)
+			if mine(self, e) then self.cam:shake(0.45) end
+		else
+			local wind = r.hero.id == "IronFan" or r.hero.id == "Runewife"
+			self.fx:streak(from, to, m.burn and FIRE or wind and WIND or STEEL, wind and 0.9 or 0.16, 0.22)
+			Audio.one(m.burn and "fire" or "chain", from)
+		end
+	else
+		Audio.swing(r.rig.class, heavy, chest(r))
+	end
+	self.fx:swish(r.rig, heavy and 0.24 or 0.17, m.burn and FIRE or r.last.ub and Color3.fromRGB(255, 160, 60) or r.hero.faction == "Rime" and ICE or nil)
+	if m.aoe then self.fx:ring(r.pos, m.burn and FIRE or STEEL, m.range or 10, 0.4) end
+	if m.a == "slam" or m.a == "shieldslam" then
+		self.fx:burst("dust", r.pos + CFrame.Angles(0, r.yaw, 0).LookVector * 4, V3(0, 1, 0), 12)
+		if mine(self, e) then self.cam:shake(0.3) end
+	end
+end
+function fxOn.hit(self, e, v, by)
+	if not by then return end
+	local heavy = e.kind ~= "light"
+	v.rig.hitDir = e.dir
+	local at = between(v, by, 0.25)
+	local dir = chest(v) - chest(by)
+	local m = moveOf(by, e)
+	if e.kind == "bash" then
+		self.fx:burst("dust", at, dir, 8)
+		Audio.play("collide", { pos = at, vol = 0.6, rate = 0.85, low = 5, high = -5 })
+	else
+		self.fx:burst("blood", at, dir, heavy and 16 or 9)
+		self.fx:burst("spark", at, dir, heavy and 9 or 5)
+		Audio.hurt(heavy, at)
+	end
+	if m and m.burn then self.fx:burst("fire", at, dir, 14) self.fx:flash(at, FIRE, 5, 0.3) Audio.one("fire", at) end
+	if v.hero.faction ~= "Rime" and by.hero.faction == "Rime" and heavy then self.fx:burst("frost", at, dir, 12) end
+	if e.armored then self.fx:burst("spark", at, -dir, 14) end
+	if math.random() < (heavy and 0.8 or 0.35) then Audio.grunt(v.hero.id, "hurt", at) end
+	local stop = heavy and 0.09 or 0.045
+	v.rig:hitstop(stop)
+	by.rig:hitstop(stop)
+	if e.id == self.you then
+		self.cam:shake(heavy and 0.55 or 0.3)
+		self.hud:hurt(math.clamp(e.dmg / 30, 0.25, 1))
+	elseif e.by == self.you then
+		self.cam:shake(heavy and 0.32 or 0.14)
+	end
+end
+function fxOn.block(self, e, v, by)
+	if not by then return end
+	local at = between(v, by, 0.42) + V3(0, 0.6, 0)
+	self.fx:burst("spark", at, chest(by) - chest(v) + V3(0, 1.5, 0), e.heavy and 20 or 12)
+	self.fx:flash(at, STEEL, e.heavy and 3.5 or 2, 0.12)
+	Audio.block(e.heavy, at)
+	by.rig:hitstop(0.04)
+	v.rig:hitstop(0.04)
+	if mine(self, e) then self.cam:shake(e.heavy and 0.24 or 0.12) end
+end
+function fxOn.parry(self, e, v, by)
+	if not by then return end
+	local at = between(v, by, 0.45) + V3(0, 0.8, 0)
+	self.fx:burst("spark", at, V3(0, 1, 0), 46)
+	self.fx:burst("star", at, V3(0, 1, 0), 3)
+	self.fx:flash(at, Color3.fromRGB(255, 226, 170), 10, 0.28)
+	Audio.parry(at)
+	v.rig:hitstop(0.14)
+	by.rig:hitstop(0.14)
+	if mine(self, e) then self.cam:shake(0.42) end
+	if e.id == self.you then self.hud:note("صد مثالي!", Ui.C.gold) elseif e.by == self.you then self.hud:note("انصدّت ضربتك", Ui.C.red) end
+end
+function fxOn.deflect(self, e, v, by)
+	if not by then return end
+	local at = between(v, by)
+	self.fx:burst("spark", at, chest(by) - chest(v), 26)
+	self.fx:flash(at, ICE, 6, 0.2)
+	Audio.parry(at)
+	if e.id == self.you then self.hud:note("انحراف! اضرب الآن", Ui.C.blue) end
+end
+function fxOn.superior(self, e, v, by)
+	if not by then return end
+	self.fx:burst("spark", between(v, by), V3(0, 1, 0), 18)
+	Audio.block(true, between(v, by))
+	if e.id == self.you then self.hud:note("صد متفوّق", Ui.C.gold) end
+end
+function fxOn.miss(self, e)
+	if e.on == self.you then self.hud:note("تفاديت", Ui.C.blue) end
+end
+function fxOn.dodge(self, e, r)
+	r.rig.dodgeSide = e.side
+	Audio.one("dodge", r.pos)
+	self.fx:burst("dust", r.pos, V3(0, 1, 0), 4)
+end
+function fxOn.feint(self, e, r) Audio.one("feint", chest(r)) end
+fxOn["break"] = function(self, e, v, by)
+	if by then self.fx:burst("spark", between(v, by), V3(0, 1, 0), 8) end
+	Audio.one("break", chest(v))
+	if e.id == self.you then self.hud:note("فكّيت المسكة", Ui.C.green) end
+end
+function fxOn.held(self, e, v)
+	Audio.one("grab", chest(v))
+	Audio.grunt(v.hero.id, "effort", chest(v))
+	if e.by == self.you then self.hud:note("مسكته!", Ui.C.gold) end
+end
+fxOn["throw"] = function(self, e, r, by, v)
+	Audio.one("throw", chest(r))
+	if v then self.fx:burst("dust", v.pos, V3(0, 1, 0), 10) end
+end
+function fxOn.stance(self, e, r) Audio.one("stance", chest(r)) end
+function fxOn.wrath(self, e, r)
+	self.fx:ring(r.pos, Ui.C.gold, Config.Wrath.Blast, 0.5)
+	self.fx:burst("gold", chest(r), V3(0, 1, 0), 40)
+	self.fx:burst("dust", r.pos, V3(0, 1, 0), 18)
+	self.fx:flash(chest(r), Color3.fromRGB(255, 190, 90), 10, 0.5)
+	Audio.one("wrath", chest(r))
+	self.cam:shake(0.5)
+	self:speak(e.id, "wrath")
+end
+function fxOn.wall(self, e, r)
+	Audio.one("wall", r.pos)
+	self.fx:burst("dust", chest(r), V3(0, 1, 0), 14)
+	if mine(self, e) then self.cam:shake(0.45) end
+end
+function fxOn.death(self, e, r)
+	Audio.grunt(r.hero.id, "die", chest(r))
+	if e.kind == "fall" then
+		if mine(self, e) then self.hud:note("سقط من الحافة", Ui.C.red) end
+	else
+		self:after(0.9, function() Audio.one("fall", r.pos) self.fx:burst("dust", r.pos, V3(0, 1, 0), 12) end)
+	end
+end
+function fxOn.canExecute(self, e)
+	if e.id == self.you then self.execUntil = self.clock + Config.Combat.ExecuteWindow end
+end
+function fxOn.execute(self, e, r, _, v)
+	if not v then return end
+	self.execUntil = nil
+	v.exec = r.hero.exec
+	self.cine = { a = e.id, b = e.on, till = self.clock + Config.Combat.ExecuteTime }
+	self.cam.side = math.random() < 0.5 and 1 or -1
+	self.cam.mode, self.cam.t = "execute", 0
+	self.hud:letterbox(true)
+	Audio.music(nil)
+	local beats = Animator.ExecBeats[r.hero.exec] or Animator.ExecBeats.cleave
+	for i, b in beats do
+		self:after(b[1], function()
+			local at, dir = between(v, r, 0.25), chest(v) - chest(r)
+			local last = i == #beats
+			if b[2] == "G" then
+				local tip = r.rig:bone("WeapL")
+				self.fx:burst("smoke", tip.Position + tip.UpVector, dir, 16)
+				self.fx:burst("star", tip.Position + tip.UpVector, dir, 3)
+				Audio.one("shot", at)
+			end
+			if b[2] == "K" or b[2] == "H" or b[2] == "B" then
+				Audio.play("collide", { pos = at, vol = 0.7, rate = 0.7, low = 6 })
+				self.fx:burst("dust", at, dir, 8)
+			else
+				Audio.hurt(true, at)
+				self.fx:burst("blood", at, dir, last and 24 or 12)
+				self.fx:swish(r.rig, 0.2)
+			end
+			self.cam:shake(last and 0.6 or 0.3)
+			r.rig:hitstop(last and 0.12 or 0.06)
+			v.rig:hitstop(last and 0.12 or 0.06)
+			Audio.grunt(v.hero.id, last and "die" or "hurt", at)
+		end)
+	end
+	self:after(beats[#beats][1] + 0.35, function() self:speak(e.id, "kill") end)
+end
+function fxOn.executed(self) self:endCine() end
+function fxOn.dry(self, e, r)
+	Audio.one("dry", chest(r))
+	if e.id == self.you then self.hud:note(r.hero.stack and "ما فيه " .. r.hero.stack.Ar or "ما تقدر الآن", Ui.C.dim) end
+end
+function fxOn.reload(self, e, r) Audio.one("reload", chest(r)) end
+
+function Core:endCine()
+	if not self.cine then return end
+	self.cine = nil
+	self.cam.mode = "duel"
+	self.hud:letterbox(false)
+end
+
+---------------------------------------------------------------- targets
+function Core:cycleLock()
+	if self.state ~= "match" then return end
+	local list = {}
+	for i, r in self.rigs do
+		if r.team ~= self.team and r.last.hp and r.last.hp > 0 then list[#list + 1] = i end
+	end
+	table.sort(list)
+	if #list == 0 then return end
+	local nxt = 0
+	if self.input.locked then
+		local at = table.find(list, self.foe or 0) or 0
+		nxt = list[at + 1] or 0 -- after the last enemy the lock is released for free look
+	else
+		nxt = list[1]
+	end
+	self.env.send.intent("lock", nxt)
+end
+
+---------------------------------------------------------------- snapshots
+function Core:snapshot(b)
+	if self.state ~= "match" then return end
+	local time, rows = Codec.unpack(b)
+	local n = #self.snaps
+	if #rows == 0 or (n > 0 and time <= self.snaps[n].time) then return end -- late or repeated packet
+	self.snaps[n + 1] = { time = time, rows = rows }
+	if n > 24 then table.remove(self.snaps, 1) end
+	local off = self.now() - time
+	-- follow the fastest packet quickly and drift back slowly, so jitter does not move the clock
+	self.off = not self.off and off or off < self.off and off or self.off + (off - self.off) * 0.02
+end
+
+local function turn(a, b, u)
+	return a + ((b - a + math.pi) % (2 * math.pi) - math.pi) * u
+end
+function Core:sample(slot, time)
+	local s = self.snaps
+	local n = #s
+	if n == 0 then return end
+	local a, b = s[n], nil
+	for i = n, 1, -1 do
+		a = s[i]
+		if a.time <= time then
+			b = s[i + 1]
+			break
+		end
+	end
+	local ra, rb = a.rows[slot], b and b.rows[slot]
+	if not ra then return end
+	local x, z, yaw = ra.x, ra.z, ra.yaw
+	if rb and math.abs(rb.x - ra.x) + math.abs(rb.z - ra.z) < 9 then
+		local u = math.clamp((time - a.time) / (b.time - a.time), 0, 1)
+		x, z, yaw = ra.x + (rb.x - ra.x) * u, ra.z + (rb.z - ra.z) * u, turn(ra.yaw, rb.yaw, u)
+	elseif not b and n > 1 and time > a.time then
+		-- newest data is slightly old: keep the last motion for a moment
+		local p = s[n - 1]
+		local rp = p.rows[slot]
+		local e = math.min(time - a.time, 0.1) / math.max(a.time - p.time, 0.01)
+		if rp and math.abs(ra.x - rp.x) + math.abs(ra.z - rp.z) < 3 then x, z, yaw = ra.x + (ra.x - rp.x) * e, ra.z + (ra.z - rp.z) * e, turn(rp.yaw, ra.yaw, 1 + e) end
+	end
+	return ra, x, z, yaw, math.max(0, math.min(time - a.time, 0.15))
+end
+
+function Core:stepMatch(dt)
+	local you = self.you
+	local base = (self.off and self.now() - self.off or 0)
+	local rows = {}
+	for i, r in self.rigs do
+		-- your own fighter is shown closer to the present, so controls feel direct
+		local row, x, z, yaw, ahead = self:sample(i, base - (i == you and 0.02 or DELAY))
+		if row then
+			rows[i] = row
+			r.last = row
+			local goal = V3(x, FloorY, z)
+			r.pos = (r.pos - goal).Magnitude > 7 and goal or r.pos:Lerp(goal, 1 - math.exp(-28 * dt))
+			r.yaw = turn(r.yaw, yaw, 1 - math.exp(-24 * dt))
+			if row.fell then
+				r.fall = r.fall + dt
+				r.pos = V3(r.pos.X, FloorY - 30 * r.fall * r.fall, r.pos.Z)
+			end
+			local hero = r.hero
+			r.rig:update(dt, {
+				st = row.st, t = row.t + ahead, len = row.len, wind = row.wind, seq = row.seq, dir = math.max(1, row.dir), guard = math.max(1, row.guard),
+				move = row.move > 0 and hero.moves[hero.moveIds[row.move]] or nil, stance = row.stance > 0 and hero.stanceIds[row.stance] or nil,
+				running = row.running, winded = row.winded, execStyle = r.exec,
+			}, CF(r.pos) * CFrame.Angles(0, r.yaw, 0))
+			self.fx:auraStep(r.aura, row)
+			-- a rim of light marks hyper armour so it can be read at a glance
+			if row.armored and not self.low then
+				if not r.rim then
+					r.rim = Instance.new("Highlight")
+					r.rim.FillTransparency, r.rim.OutlineColor, r.rim.DepthMode = 0.88, Color3.fromRGB(255, 214, 140), Enum.HighlightDepthMode.Occluded
+					r.rim.FillColor, r.rim.Adornee, r.rim.Parent = Color3.fromRGB(255, 190, 90), r.rig.model, r.rig.model
+				end
+				r.rim.Enabled = true
+			elseif r.rim then
+				r.rim.Enabled = false
+			end
+		end
+	end
+	local me = rows[you]
+	if self.phase == "fight" and not self.cine then self.left = math.max(0, self.left - dt) end
+	if me then
+		self.foe = me.target > 0 and me.target or nil
+		-- the server owns the target; without one the mouse looks around instead of guarding
+		self.input.locked = self.foe ~= nil or self.phase ~= "fight"
+	end
+	if self.cine and self.clock > self.cine.till + 0.3 then self:endCine() end
+
+	-- movement goes out at a steady rate, relative to the camera
+	self.input:step(dt)
+	self.sendAt = self.sendAt - dt
+	if self.sendAt <= 0 and self.phase == "fight" then
+		self.sendAt = 1 / Config.MoveSendRate
+		local m = self.input.move
+		local a = CFrame.Angles(0, self.cam.yaw, 0)
+		local w = a.RightVector * m.X - a.LookVector * m.Y
+		self.env.send.move(w.X, w.Z, self.input.sprint)
+	end
+
+	local mineR = self.rigs[you]
+	local foeR = self.foe and self.rigs[self.foe]
+	if self.phase == "intro" and not foeR then
+		for _, r in self.rigs do if r.team ~= self.team then foeR = foeR or r end end
+	end
+	local ex = self.cine and self.rigs[self.cine.a] and { a = self.rigs[self.cine.a].pos, b = self.rigs[self.cine.b].pos } or nil
+	self.cam:step(dt, { me = mineR.pos * V3(1, 0, 1) + V3(0, FloorY, 0), foe = foeR and foeR.pos * V3(1, 0, 1) + V3(0, FloorY, 0), look = self.input:takeLook(), ex = ex, wide = #self.roster > 2 })
+
+	-- what should the player do right now?
+	local prompt, color
+	if me and not self.cine then
+		local key = self.env.touch
+		if me.st == S.Held and me.t <= Config.Combat.BreakWindow then prompt, color = key and "فكّ المسكة: اضغط مسك" or "فكّ المسكة: E", Ui.C.red
+		elseif self.execUntil and self.clock < self.execUntil then prompt, color = key and "الإجهاز: اضغط ثقيلة أو خفيفة" or "الإجهاز: زر الماوس الأيمن أو الأيسر", Ui.C.gold
+		elseif me.st == S.Holding then prompt = key and "ثقيلة: ضربة مضمونة  •  مسك: رمية" or "ثقيلة: ضربة مضمونة  •  E: رمية"
+		elseif me.st == S.Dead and self.phase == "fight" then prompt = "زميلك يكمل القتال" end
+	end
+	self.hud:prompt(prompt, color)
+	-- gui positions are measured below the top bar, viewport points from the real corner
+	local cam, scale = self.env.camera, self.hud.layer.scale.Scale
+	local inset = self.hud.root.AbsolutePosition + game:GetService("GuiService"):GetGuiInset()
+	self.hud:update(dt, {
+		rows = rows, foe = self.foe, left = self.left, cine = self.cine ~= nil or self.phase == "intro" and self.cam.mode == "intro",
+		posOf = function(i) return self.rigs[i].pos end,
+		project = self.env.project or function(w)
+			local p, seen = cam:WorldToViewportPoint(w)
+			if not seen then return nil end
+			return Vector2.new(p.X - inset.X, p.Y - inset.Y) / scale
+		end,
+	})
+end
+
+function Core:step(dt)
+	dt = math.min(dt, 0.1)
+	self.clock = self.clock + dt
+	for i = #self.beats, 1, -1 do
+		local b = self.beats[i]
+		if self.clock >= b.at then
+			table.remove(self.beats, i)
+			b.fn()
+		end
+	end
+	if self.state == "menu" then
+		if self.model then
+			self.modelT = self.modelT + dt
+			self.model:update(dt, { st = S.Idle, t = 0, len = 0, wind = 0, seq = 0, dir = 1, guard = 1, show = "hero" }, CF(Config.Stage + V3(0, 0.95, 0)) * CFrame.Angles(0, math.pi + 0.28 + math.sin(self.clock * 0.25) * 0.1, 0))
+		end
+		self.cam:step(dt, {})
+	else
+		self:stepMatch(dt)
+	end
+	self.fx:trailStep(dt)
+	Audio.update(dt)
+end
+
+return Core

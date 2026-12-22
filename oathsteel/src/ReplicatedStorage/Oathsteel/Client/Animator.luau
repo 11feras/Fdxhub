@@ -618,6 +618,11 @@ function Animator:showPose(kind)
 	return p
 end
 
+-- world CFrame of a bone this frame
+function Animator:bone(name)
+	return self.root.CFrame * self.w[name].C0
+end
+
 function Animator:destroy()
 	self.model:Destroy()
 end

@@ -15,8 +15,10 @@
         }
       }
     },
+    "Players": { "$properties": { "CharacterAutoLoads": false } },
+    "Workspace": { "$properties": { "StreamingEnabled": false } },
     "ServerScriptService": { "$path": "src/ServerScriptService" },
     "ServerStorage": { "$path": "src/ServerStorage" },
-    "StarterPlayer": { "StarterPlayerScripts": { "$path": "src/StarterPlayerScripts" } }
+    "StarterPlayer": { "StarterPlayerScripts": { "$path": "src/StarterPlayer/StarterPlayerScripts" } }
   }
 }

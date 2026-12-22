@@ -201,6 +201,13 @@ function World.build()
 		brazier(hall, CF(C) * CF(s * 17, 0, -11), 1.3)
 	end
 	for i, f in Heroes.Factions do banner(hall, CF(C) * CF((i - 3) * 8, 19, -22.6), 4.4, 10, f.color) end
+	-- three lamps for the hero: warm key, soft fill and a cold rim from behind
+	for _, l in { { V3(-9, 11, 13), Color3.fromRGB(255, 206, 156), 3.2, 38, true }, { V3(11, 6, 12), Color3.fromRGB(150, 170, 220), 1, 50, false }, { V3(6, 12, -9), Color3.fromRGB(130, 176, 255), 4, 44, false }, { V3(0, 15, -10), Color3.fromRGB(255, 150, 80), 3, 95, false } } do
+		local lamp = part(hall, { Name = "Lamp", Size = V3(0.3, 0.3, 0.3), Transparency = 1, CFrame = CFrame.lookAt(C + l[1], l[5] == false and l[4] > 90 and C + V3(0, 8, -24) or C + V3(0, 3.6, 0)) })
+		local s = Instance.new("SpotLight")
+		s.Face, s.Color, s.Brightness, s.Angle, s.Range, s.Shadows = Enum.NormalId.Front, l[2], l[3], l[4], 34, l[5]
+		s.Parent = lamp
+	end
 	root.Parent = workspace
 
 	-- lava far below and mountains around
@@ -235,12 +242,12 @@ end
 
 function World.mood(kind)
 	local menu = kind == "menu"
-	Lighting.ClockTime = menu and 18.4 or 17.35
+	Lighting.ClockTime = menu and 17.6 or 17.2
 	Lighting.GeographicLatitude = 24
 	Lighting.Brightness = menu and 1.4 or 3
-	Lighting.ExposureCompensation = menu and 0.35 or 0.25
-	Lighting.Ambient = menu and Color3.fromRGB(58, 54, 72) or Color3.fromRGB(86, 74, 78)
-	Lighting.OutdoorAmbient = menu and Color3.fromRGB(66, 62, 84) or Color3.fromRGB(116, 98, 100)
+	Lighting.ExposureCompensation = menu and 0.6 or 0.4
+	Lighting.Ambient = menu and Color3.fromRGB(112, 104, 124) or Color3.fromRGB(86, 74, 78)
+	Lighting.OutdoorAmbient = menu and Color3.fromRGB(122, 114, 134) or Color3.fromRGB(116, 98, 100)
 	Lighting.ColorShift_Top = Color3.fromRGB(255, 186, 120)
 	Lighting.EnvironmentDiffuseScale, Lighting.EnvironmentSpecularScale = 0.75, 1
 	Lighting.GlobalShadows, Lighting.ShadowSoftness = true, 0.25

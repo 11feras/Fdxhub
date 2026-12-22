@@ -212,6 +212,7 @@ function Sim:start(f, name)
 	if m.use then
 		if f.stacks < m.use then
 			self:emit("dry", { id = f.id })
+			f.buf = nil -- one press, one empty click
 			return false
 		end
 	end
@@ -355,8 +356,8 @@ function Sim:act(f)
 				setState(f, S.Feint, C.FeintTime)
 				used = true
 			elseif m.soft and m.soft[a] and left > C.FeintLock * 0.6 then
-				spend(f, ST.Feint * 0.5)
 				used = self:use(f, m.soft[a])
+				if used then spend(f, ST.Feint * 0.5) end
 			end
 		elseif f.t >= f.wind + 0.1 then
 			if f.exec and (a == "light" or a == "heavy") then
