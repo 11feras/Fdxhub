@@ -1,0 +1,284 @@
+-- OATHSTEEL: the Cinder Causeway duel ring and the live menu set. build() is run once in edit mode
+-- so the map is saved with the place; at run time only quality() and mood() are used.
+local Lighting = game:GetService("Lighting")
+local Config = require(script.Parent.Parent.Shared.Config)
+local Heroes = require(script.Parent.Parent.Shared.Heroes)
+local V3, CF, A, rad = Vector3.new, CFrame.new, CFrame.Angles, math.rad
+local M = Enum.Material
+local World = {}
+
+local STONE, STONE2, DARKSTONE = Color3.fromRGB(112, 104, 98), Color3.fromRGB(92, 86, 84), Color3.fromRGB(62, 58, 60)
+
+local function part(parent, props)
+	local p = Instance.new("Part")
+	p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery = true, false, false, false
+	p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+	for k, v in props do p[k] = v end
+	p.Parent = parent
+	return p
+end
+local function disc(parent, cf, radius, height, mat, color)
+	return part(parent, { Shape = Enum.PartType.Cylinder, Size = V3(height, radius * 2, radius * 2), CFrame = cf * A(0, 0, rad(90)), Material = mat, Color = color })
+end
+local function column(parent, cf, r, h, broken, rng)
+	disc(parent, cf * CF(0, 0.5, 0), r * 1.45, 1, M.Slate, STONE2)
+	disc(parent, cf * CF(0, 1.2, 0), r * 1.2, 0.6, M.Slate, STONE)
+	disc(parent, cf * CF(0, 1.5 + h / 2, 0), r, h, M.Limestone, STONE)
+	for i = 1, 8 do
+		local a = i / 8 * math.pi * 2
+		disc(parent, cf * CF(math.cos(a) * r * 0.96, 1.5 + h / 2, math.sin(a) * r * 0.96), r * 0.17, h, M.Limestone, STONE2)
+	end
+	if broken then
+		part(parent, { Shape = Enum.PartType.Wedge, Size = V3(r * 1.7, r * 1.4, r * 1.7), CFrame = cf * CF(0, 1.5 + h + r * 0.6, 0) * A(0, rng:NextNumber(0, 6), 0), Material = M.Limestone, Color = STONE })
+	else
+		disc(parent, cf * CF(0, 1.8 + h, 0), r * 1.25, 0.6, M.Slate, STONE)
+		part(parent, { Size = V3(r * 3, 0.9, r * 3), CFrame = cf * CF(0, 2.5 + h, 0), Material = M.Slate, Color = STONE2 })
+	end
+end
+local function brazier(parent, cf, size)
+	size = size or 1
+	local m = Instance.new("Model")
+	m.Name, m.Parent = "Brazier", parent
+	disc(m, cf * CF(0, 0.2 * size, 0), 0.9 * size, 0.4 * size, M.CorrodedMetal, DARKSTONE)
+	disc(m, cf * CF(0, 1.7 * size, 0), 0.2 * size, 2.8 * size, M.Metal, Color3.fromRGB(58, 54, 56))
+	for i = 0, 3 do disc(m, cf * CF(0, (3.0 + i * 0.22) * size, 0), (0.55 + i * 0.2) * size, 0.24 * size, M.CorrodedMetal, Color3.fromRGB(72, 62, 58)) end
+	for i = 1, 6 do part(m, { Size = V3(0.14, 0.9, 0.14) * size, CFrame = cf * CF(0, 3.9 * size, 0) * A(0, i / 6 * math.pi * 2, 0) * CF(0, 0, 1.15 * size) * A(rad(14), 0, 0), Material = M.Metal, Color = Color3.fromRGB(58, 54, 56) }) end
+	local coal = disc(m, cf * CF(0, 3.78 * size, 0), 1.02 * size, 0.16 * size, M.CrackedLava, Color3.fromRGB(255, 120, 40))
+	coal.Name = "Coal"
+	local at = Instance.new("Attachment")
+	at.CFrame = A(0, 0, rad(-90))
+	at.Parent = coal
+	local f = Instance.new("ParticleEmitter")
+	f.Name = "Flame"
+	f.Texture = "rbxasset://textures/particles/fire_main.dds"
+	f.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 214, 130)), ColorSequenceKeypoint.new(0.4, Color3.fromRGB(255, 122, 36)), ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 24, 10)) })
+	f.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.5 * size), NumberSequenceKeypoint.new(0.4, 1.9 * size), NumberSequenceKeypoint.new(1, 0.3 * size) })
+	f.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(0.3, 0.25), NumberSequenceKeypoint.new(1, 1) })
+	f.Lifetime, f.Rate, f.Speed, f.SpreadAngle = NumberRange.new(0.5, 0.95), 26, NumberRange.new(2.6 * size, 4.4 * size), Vector2.new(12, 12)
+	f.Rotation, f.RotSpeed, f.LightEmission, f.LightInfluence = NumberRange.new(0, 360), NumberRange.new(-60, 60), 0.85, 0
+	f.Parent = at
+	local sm = Instance.new("ParticleEmitter")
+	sm.Name = "Smoke"
+	sm.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	sm.Color = ColorSequence.new(Color3.fromRGB(46, 42, 44))
+	sm.Size = NumberSequence.new(1.4 * size, 4.5 * size)
+	sm.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.25, 0.82), NumberSequenceKeypoint.new(1, 1) })
+	sm.Lifetime, sm.Rate, sm.Speed, sm.SpreadAngle = NumberRange.new(2.4, 3.8), 5, NumberRange.new(3, 5), Vector2.new(9, 9)
+	sm.Rotation, sm.RotSpeed = NumberRange.new(0, 360), NumberRange.new(-20, 20)
+	sm.Parent = at
+	local l = Instance.new("PointLight")
+	l.Name, l.Color, l.Range, l.Brightness, l.Shadows = "Fire", Color3.fromRGB(255, 142, 62), 24 * size, 2.6, false
+	l.Parent = coal
+	return m
+end
+local function banner(parent, cf, w, h, color)
+	local c = Color3.fromRGB(color[1], color[2], color[3])
+	local cloth = c:Lerp(Color3.new(), 0.35)
+	disc(parent, cf * CF(0, 0.15, 0) * A(0, 0, rad(90)), 0.14, w + 1, M.Wood, Color3.fromRGB(70, 48, 34))
+	for i = 0, 4 do
+		local u = (i + 0.5) / 5
+		part(parent, { Size = V3(w - 0.05 * i, h / 5 + 0.05, 0.1), CFrame = cf * CF(0, -h * u, math.sin(u * 5) * 0.22) * A(math.cos(u * 5) * 0.12, 0, 0), Material = M.Fabric, Color = cloth })
+	end
+	for _, s in { -1, 1 } do part(parent, { Shape = Enum.PartType.Wedge, Size = V3(0.1, 1.4, w / 2), CFrame = cf * CF(s * w / 4, -h - 0.68, 0.1) * A(rad(180), rad(-90 * s), 0), Material = M.Fabric, Color = cloth }) end
+	-- emblem: a broken ring split by a blade, the sign of the oath
+	for i = 0, 9 do
+		if i ~= 2 and i ~= 7 then
+			local a = i / 10 * math.pi * 2
+			part(parent, { Size = V3(w * 0.17, w * 0.075, 0.08), CFrame = cf * CF(0, -h * 0.42, 0.28) * A(0, 0, a) * CF(0, w * 0.27, 0), Material = M.Metal, Color = c })
+			part(parent, { Size = V3(w * 0.17, w * 0.075, 0.08), CFrame = cf * CF(0, -h * 0.42, -0.05) * A(0, 0, a) * CF(0, w * 0.27, 0), Material = M.Metal, Color = c })
+		end
+	end
+	part(parent, { Size = V3(w * 0.07, w * 0.9, 0.09), CFrame = cf * CF(0, -h * 0.42, 0.31) * A(0, 0, rad(18)), Material = M.Metal, Color = c })
+end
+local function tower(parent, cf, r, h)
+	disc(parent, cf * CF(0, h / 2, 0), r, h, M.Slate, Color3.fromRGB(56, 52, 58))
+	disc(parent, cf * CF(0, h + r * 0.3, 0), r * 1.2, r * 0.6, M.Slate, Color3.fromRGB(48, 45, 52))
+	for i = 1, 8 do part(parent, { Size = V3(r * 0.42, r * 0.5, r * 0.3), CFrame = cf * CF(0, h + r * 0.8, 0) * A(0, i / 8 * math.pi * 2, 0) * CF(0, 0, r * 1.05), Material = M.Slate, Color = Color3.fromRGB(48, 45, 52) }) end
+	for i = 1, 3 do part(parent, { Size = V3(r * 0.16, r * 0.5, 0.3), CFrame = cf * A(0, i * 2.1, 0) * CF(0, h * (0.35 + i * 0.16), r), Material = M.Neon, Color = Color3.fromRGB(255, 160, 80) }) end
+end
+
+function World.isLedge(a)
+	return (a >= -0.42 and a <= 0.42) or a >= 2.72 or a <= -2.72
+end
+
+function World.build()
+	local old = workspace:FindFirstChild("OathWorld")
+	if old then old:Destroy() end
+	local root = Instance.new("Folder")
+	root.Name = "OathWorld"
+	local ring = Instance.new("Model")
+	ring.Name, ring.Parent = "Causeway", root
+	local rng = Random.new(77)
+	local R = Config.Arena.Radius
+
+	-- floor: great stone drum with inlaid rings and worn slabs
+	disc(ring, CF(0, -6, 0), R + 3, 12, M.Slate, STONE2)
+	for i, r in { R + 1.5, R - 3, R - 11, R - 19, 13, 5 } do
+		disc(ring, CF(0, -0.5 + i * 0.012, 0), r, 1, i % 2 == 0 and M.Cobblestone or M.Slate, i % 2 == 0 and STONE or Color3.fromRGB(98, 90, 88))
+	end
+	for i = 1, 46 do
+		local a, d = rng:NextNumber(0, math.pi * 2), math.sqrt(rng:NextNumber(0.05, 1)) * (R - 3)
+		part(ring, { Size = V3(rng:NextNumber(3, 6.5), 0.2, rng:NextNumber(2.4, 5)), CFrame = CF(math.cos(a) * d, 0.0, math.sin(a) * d) * A(0, rng:NextNumber(0, 6), 0), Material = rng:NextNumber() < 0.5 and M.Slate or M.Concrete, Color = STONE:Lerp(DARKSTONE, rng:NextNumber(0, 0.6)) })
+	end
+	for i = 0, 9 do
+		if i ~= 2 and i ~= 7 then
+			local a = i / 10 * math.pi * 2
+			part(ring, { Size = V3(6.2, 0.1, 0.9), CFrame = CF(0, 0.12, 0) * A(0, a, 0) * CF(0, 0, 9.6), Material = M.Metal, Color = Color3.fromRGB(150, 112, 62) })
+		end
+	end
+	part(ring, { Size = V3(0.8, 0.1, 25), CFrame = CF(0, 0.14, 0) * A(0, rad(18), 0), Material = M.Metal, Color = Color3.fromRGB(150, 112, 62) })
+
+	-- walls, battlements and columns; two sides are broken open over the drop
+	for deg = 0, 350, 10 do
+		local a = rad(deg)
+		local aa = (a + math.pi) % (2 * math.pi) - math.pi
+		if not World.isLedge(aa) then
+			local at = CF(math.cos(a) * (R + 2.6), 0, math.sin(a) * (R + 2.6)) * A(0, -a + rad(90), 0)
+			local h = rng:NextNumber(5, 7.5)
+			part(ring, { Size = V3(7.8, h, 2.4), CFrame = at * CF(0, h / 2, 0), Material = M.Brick, Color = STONE2 })
+			part(ring, { Size = V3(8.0, 0.7, 3), CFrame = at * CF(0, h + 0.2, 0), Material = M.Slate, Color = STONE })
+			for s = -1, 1 do part(ring, { Size = V3(1.5, 1.5, 1.3), CFrame = at * CF(s * 2.6, h + 1.2, 0.5), Material = M.Slate, Color = STONE2 }) end
+			if deg % 30 == 0 then column(ring, CF(math.cos(a) * (R + 3.4), 0, math.sin(a) * (R + 3.4)), 1.5, rng:NextNumber(11, 17), rng:NextNumber() < 0.45, rng) end
+		elseif math.abs(deg % 180 - 0) % 20 == 0 then
+			-- snapped chain posts mark the edge
+			disc(ring, CF(math.cos(a) * (R + 1.2), 0.8, math.sin(a) * (R + 1.2)) * A(rad(rng:NextNumber(-14, 14)), 0, rad(rng:NextNumber(-14, 14))), 0.35, 2.2, M.CorrodedMetal, DARKSTONE)
+		end
+	end
+	for i, deg in { 40, 65, 115, 140, 220, 245, 295, 320 } do
+		local a = rad(deg)
+		brazier(ring, CF(math.cos(a) * (R + 0.4), 0, math.sin(a) * (R + 0.4)), 1.25).Name = "Brazier" .. i
+	end
+	for i, f in Heroes.Factions do
+		local a = rad(50 + i * 13.5)
+		banner(ring, CF(math.cos(a) * (R + 1.2), 17, math.sin(a) * (R + 1.2)) * A(0, -a - rad(90), 0), 4, 8.5, f.color)
+		local b = rad(230 + i * 13.5)
+		banner(ring, CF(math.cos(b) * (R + 1.2), 17, math.sin(b) * (R + 1.2)) * A(0, -b - rad(90), 0), 4, 8.5, f.color)
+	end
+	for _, s in { 70, 110, 250, 290 } do
+		local a = rad(s)
+		part(ring, { Size = V3(30, 1.1, 1.1), CFrame = CF(math.cos(a) * (R + 2), 17.6, math.sin(a) * (R + 2)) * A(0, -a + rad(90), 0), Material = M.Wood, Color = Color3.fromRGB(66, 46, 34) })
+	end
+	-- broken bridge spans beyond both ledges
+	for _, s in { 1, -1 } do
+		for i = 1, 5 do
+			part(ring, { Size = V3(6.5, 3, 15 - i), CFrame = CF(s * (R + 19 + i * 7.5), -4 - i * 0.6, 0) * A(rad(rng:NextNumber(-5, 5)), rad(rng:NextNumber(-7, 7)), rad(rng:NextNumber(-6, 6))), Material = M.Cobblestone, Color = STONE2 })
+			column(ring, CF(s * (R + 19 + i * 7.5), -62, 0), 3.4, 53, false, rng)
+		end
+	end
+	disc(ring, CF(0, -40, 0), R - 4, 58, M.Basalt, DARKSTONE)
+
+	-- far keeps against the dusk
+	for i, t in { { -150, -210, 15, 105 }, { -112, -236, 10, 78 }, { -186, -190, 9, 66 }, { 168, -178, 13, 92 }, { 205, -140, 9, 64 }, { 60, -270, 18, 126 }, { 24, -262, 9, 84 } } do
+		tower(ring, CF(t[1], -40, t[2]), t[3], t[4])
+	end
+
+	-- drifting embers over the ring
+	local air = part(ring, { Name = "Embers", Size = V3(R * 2, 1, R * 2), CFrame = CF(0, -1, 0), Transparency = 1 })
+	local e = Instance.new("ParticleEmitter")
+	e.Texture, e.Name = "rbxasset://textures/particles/sparkles_main.dds", "Drift"
+	e.Color = ColorSequence.new(Color3.fromRGB(255, 176, 90), Color3.fromRGB(255, 70, 20))
+	e.Size = NumberSequence.new(0.16, 0.05)
+	e.Lifetime, e.Rate, e.Speed, e.SpreadAngle = NumberRange.new(4, 8), 26, NumberRange.new(1.5, 4), Vector2.new(35, 35)
+	e.Acceleration, e.LightEmission, e.LightInfluence = V3(0.8, 0.5, 0.3), 1, 0
+	e.Parent = air
+
+	-- menu set: a ruined oath hall at night, one dais, two fires
+	local C = Config.Stage
+	local hall = Instance.new("Model")
+	hall.Name, hall.Parent = "OathHall", root
+	disc(hall, CF(C) * CF(0, -0.5, 0), 34, 1, M.Slate, Color3.fromRGB(70, 66, 68))
+	disc(hall, CF(C) * CF(0, 0.2, 0), 6.4, 0.5, M.Slate, STONE2)
+	disc(hall, CF(C) * CF(0, 0.6, 0), 5.2, 0.5, M.Limestone, STONE)
+	disc(hall, CF(C) * CF(0, 0.87, 0), 4.6, 0.06, M.Metal, Color3.fromRGB(140, 104, 58))
+	disc(hall, CF(C) * CF(0, 0.9, 0), 4.2, 0.06, M.Slate, DARKSTONE)
+	for i = -3, 3 do
+		if i ~= 0 then column(hall, CF(C) * CF(i * 7.4, 0, -13 - math.abs(i) * -1.4), 1.3, i % 2 == 0 and 9 or 16, i % 2 == 0, rng) end
+	end
+	part(hall, { Size = V3(56, 26, 2), CFrame = CF(C) * CF(0, 12, -24), Material = M.Brick, Color = Color3.fromRGB(58, 54, 58) })
+	for _, s in { -1, 1 } do
+		part(hall, { Size = V3(2, 20, 30), CFrame = CF(C) * CF(s * 28, 9, -10), Material = M.Brick, Color = Color3.fromRGB(58, 54, 58) })
+		brazier(hall, CF(C) * CF(s * 7.6, 0, -3.6), 1.15)
+		brazier(hall, CF(C) * CF(s * 17, 0, -11), 1.3)
+	end
+	for i, f in Heroes.Factions do banner(hall, CF(C) * CF((i - 3) * 8, 19, -22.6), 4.4, 10, f.color) end
+	root.Parent = workspace
+
+	-- lava far below and mountains around
+	local T = workspace.Terrain
+	T:Clear()
+	T:FillBlock(CF(0, -74, 0), V3(620, 14, 620), M.CrackedLava)
+	for i = 1, 34 do
+		local a = i / 34 * math.pi * 2 + rng:NextNumber(-0.05, 0.05)
+		local d, h = rng:NextNumber(290, 350), rng:NextNumber(70, 170)
+		local base = rng:NextNumber(52, 74)
+		for k = 0, 9 do
+			local u = k / 9
+			local jx, jz = rng:NextNumber(-1, 1) * 7 * (1 - u), rng:NextNumber(-1, 1) * 7 * (1 - u)
+			T:FillCylinder(CF(math.cos(a) * d + jx, -72 + h * (u + 0.05), math.sin(a) * d + jz) * A(rng:NextNumber(-0.12, 0.12), 0, rng:NextNumber(-0.12, 0.12)), h / 8, math.max(4, base * (1 - u) ^ 1.25), h > 125 and u > 0.75 and M.Snow or u > 0.3 and M.Rock or M.Basalt)
+		end
+	end
+	T:SetMaterialColor(M.CrackedLava, Color3.fromRGB(255, 92, 28))
+	T:SetMaterialColor(M.Rock, Color3.fromRGB(74, 66, 72))
+	T:SetMaterialColor(M.Basalt, Color3.fromRGB(48, 42, 48))
+	World.mood("arena")
+	return root
+end
+
+local function fx(class)
+	local e = Lighting:FindFirstChildOfClass(class)
+	if not e then
+		e = Instance.new(class)
+		e.Parent = Lighting
+	end
+	return e
+end
+
+function World.mood(kind)
+	local menu = kind == "menu"
+	Lighting.ClockTime = menu and 18.4 or 17.35
+	Lighting.GeographicLatitude = 24
+	Lighting.Brightness = menu and 1.4 or 3
+	Lighting.ExposureCompensation = menu and 0.35 or 0.25
+	Lighting.Ambient = menu and Color3.fromRGB(58, 54, 72) or Color3.fromRGB(86, 74, 78)
+	Lighting.OutdoorAmbient = menu and Color3.fromRGB(66, 62, 84) or Color3.fromRGB(116, 98, 100)
+	Lighting.ColorShift_Top = Color3.fromRGB(255, 186, 120)
+	Lighting.EnvironmentDiffuseScale, Lighting.EnvironmentSpecularScale = 0.75, 1
+	Lighting.GlobalShadows, Lighting.ShadowSoftness = true, 0.25
+	local a = fx("Atmosphere")
+	a.Density, a.Offset, a.Glare, a.Haze = menu and 0.3 or 0.3, 0.1, 0.35, menu and 1.6 or 1.9
+	a.Color, a.Decay = Color3.fromRGB(206, 150, 120), Color3.fromRGB(96, 52, 58)
+	local c = fx("ColorCorrectionEffect")
+	c.Brightness, c.Contrast, c.Saturation, c.TintColor = 0.01, 0.16, 0.04, Color3.fromRGB(255, 243, 230)
+	local s = fx("SunRaysEffect")
+	s.Intensity, s.Spread = 0.09, 0.75
+	local b = fx("BloomEffect")
+	b.Intensity, b.Size, b.Threshold = 0.45, 26, 1.35
+	local d = fx("DepthOfFieldEffect")
+	d.Enabled = menu
+	d.FocusDistance, d.InFocusRadius, d.NearIntensity, d.FarIntensity = 13, 9, 0, 0.35
+end
+
+function World.quality(name)
+	local q = Config.Quality[name] or Config.Quality.High
+	World.level = q
+	local root = workspace:FindFirstChild("OathWorld")
+	if root then
+		for _, i in root:GetDescendants() do
+			if i:IsA("ParticleEmitter") then
+				local base = i:GetAttribute("Base") or i.Rate
+				i:SetAttribute("Base", base)
+				i.Rate = base * q.Particles
+			elseif i:IsA("PointLight") then
+				i.Shadows = name == "Ultra"
+				i.Range = name == "Low" and 14 or 24
+			end
+		end
+	end
+	Lighting.GlobalShadows = q.Shadows
+	fx("SunRaysEffect").Enabled = name ~= "Low"
+	fx("BloomEffect").Enabled = name ~= "Low"
+	if name == "Low" then fx("DepthOfFieldEffect").Enabled = false end
+	return q
+end
+
+return World
