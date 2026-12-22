@@ -52,15 +52,28 @@ function Hud.new(touch)
 	self.promptText = Ui.text({ Size = UDim2.fromScale(1, 1), Text = "", FontFace = Ui.Bold, TextSize = 20, ZIndex = 8, Parent = self.promptBox })
 	self.sub = Ui.text({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, touch and -16 or -34), Size = UDim2.new(touch and 0.4 or 0.6, 0, 0, 58), Text = "", TextSize = 20, TextStrokeTransparency = 0.35, TextTransparency = 1, RichText = true, TextYAlignment = Enum.TextYAlignment.Bottom, ZIndex = 7, Parent = root })
 	self.leave = Ui.button({ Ar = touch and "انسحاب" or "انسحاب M", small = true, Size = UDim2.fromOffset(104, 34), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 80), Parent = root, onClick = function() if self.onLeave then self.onLeave() end end })
+	self.drillBox = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 122), Size = UDim2.fromOffset(470, 84), BackgroundColor3 = C.ink, BackgroundTransparency = 0.25, Visible = false, ZIndex = 5, Parent = root }, { Ui.corner(4), Ui.stroke(C.gold, 1.5, 0.2) })
+	self.drillAr = Ui.text({ Position = UDim2.fromOffset(12, 6), Size = UDim2.new(1, -24, 0, 30), Text = "", FontFace = Ui.Bold, TextSize = 21, ZIndex = 6, Parent = self.drillBox })
+	self.drillHow = Ui.text({ Position = UDim2.fromOffset(12, 36), Size = UDim2.new(1, -24, 0, 26), Text = "", TextSize = 16, TextColor3 = C.gold, ZIndex = 6, Parent = self.drillBox })
+	local track = new("Frame", { Position = UDim2.new(0, 14, 1, -14), Size = UDim2.new(1, -28, 0, 6), BackgroundColor3 = C.black, BackgroundTransparency = 0.4, ZIndex = 6, Parent = self.drillBox }, { Ui.corner(3) })
+	self.drillFill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.green, ZIndex = 7, Parent = track }, { Ui.corner(3) })
 	self.pain = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(120, 10, 6), BackgroundTransparency = 1, ZIndex = 1, Parent = root })
 	self.barsTop = new("Frame", { Size = UDim2.new(1, 0, 0, 0), BackgroundColor3 = C.black, ZIndex = 6, Parent = root })
 	self.barsLow = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 0), BackgroundColor3 = C.black, ZIndex = 6, Parent = root })
 	return self
 end
 
-local function panel(parent, right)
+-- training card: what to do, how, and how many are left
+function Hud:drill(t, d, how)
+	self.drillBox.Visible = true
+	self.drillAr.Text = d.step .. "/" .. d.count .. "  " .. t.Ar
+	self.drillHow.Text = how
+	Ui.tween(self.drillFill, 0.2, { Size = UDim2.fromScale(d.done / d.need, 1) })
+end
+
+local function panel(parent, right, top)
 	local ax = right and 1 or 0
-	local f = new("Frame", { AnchorPoint = Vector2.new(ax, 0), Position = UDim2.new(ax, right and -22 or 22, 0, 16), Size = UDim2.fromOffset(330, 92), BackgroundTransparency = 1, Parent = parent })
+	local f = new("Frame", { AnchorPoint = Vector2.new(ax, 0), Position = UDim2.new(ax, right and -22 or 22, 0, math.max(16, top + 4)), Size = UDim2.fromOffset(330, 92), BackgroundTransparency = 1, Parent = parent })
 	local xa = right and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
 	local p = { frame = f }
 	p.name = Ui.text({ Size = UDim2.new(1, 0, 0, 24), Text = "", FontFace = Ui.Bold, TextSize = 19, TextXAlignment = xa, TextStrokeTransparency = 0.5, TextWrapped = false, Parent = f })
@@ -76,7 +89,7 @@ local function panel(parent, right)
 end
 
 -- roster: { {slot, team, hero, name}, ... }
-function Hud:begin(roster, you)
+function Hud:begin(roster, you, mode)
 	for _, p in self.panels do p.frame:Destroy() end
 	for _, f in self.floats do f.frame:Destroy() end
 	self.panels, self.floats, self.roster, self.you = {}, {}, roster, you
@@ -91,8 +104,13 @@ function Hud:begin(roster, you)
 			self.floats[i] = { frame = f, bar = b }
 		end
 	end
-	self.panels.me, self.panels.foe = panel(self.root, false), panel(self.root, true)
+	self.panels.me, self.panels.foe = panel(self.root, false, self.layer.top), panel(self.root, true, self.layer.top)
+	local training, story = mode == "Training", mode == "Story"
+	self.single = training or story
+	for team = 1, 2 do for _, p in self.pips[team] do p.Visible = not self.single end end
+	self.drillBox.Visible = false
 	self:score({ 0, 0 }, 1)
+	if self.single then self.roundText.Text = training and "تدريب" or "نزال القصة" end
 	self.root.Visible = true
 	self.promptBox.Visible = false
 	self.sub.TextTransparency = 1
@@ -106,7 +124,7 @@ function Hud:score(score, round)
 			p.BackgroundTransparency = score[shown] >= i and 0 or 0.4
 		end
 	end
-	if round then self.roundText.Text = "الجولة " .. round end
+	if round and not self.single then self.roundText.Text = "الجولة " .. round end
 end
 
 function Hud:banner(ar, en, color, time)
@@ -178,7 +196,7 @@ function Hud:update(dt, d)
 	local me = d.rows[self.you]
 	if not me then return end
 	local left = math.max(0, math.ceil(d.left or 0))
-	self.clock.Text = string.format("%d:%02d", left // 60, left % 60)
+	self.clock.Text = d.left and string.format("%d:%02d", left // 60, left % 60) or ""
 	local foe = d.foe and d.rows[d.foe]
 	for key, r in { me = me, foe = foe or false } do
 		local p = self.panels[key]
@@ -187,7 +205,7 @@ function Hud:update(dt, d)
 			local info = self.roster[r.slot]
 			local hero = Heroes.ById[info.hero]
 			p.name.Text = info.name .. "  -  " .. hero.Ar
-			Ui.setBar(p.hp, r.hp / hero.hp, dt)
+			Ui.setBar(p.hp, r.hp / (info.hp or hero.hp), dt)
 			Ui.setBar(p.st, r.sta / hero.st, dt)
 			Ui.setBar(p.wr, r.wrath / 100, dt)
 			p.st.fill.BackgroundColor3 = r.winded and C.dim or C.blue
@@ -203,7 +221,7 @@ function Hud:update(dt, d)
 		f.frame.Visible = at ~= nil and at ~= false and i ~= d.foe
 		if f.frame.Visible then
 			f.frame.Position = UDim2.fromOffset(at.X, at.Y)
-			Ui.setBar(f.bar, r.hp / Heroes.ById[self.roster[i].hero].hp, dt)
+			Ui.setBar(f.bar, r.hp / (self.roster[i].hp or Heroes.ById[self.roster[i].hero].hp), dt)
 		end
 	end
 
@@ -217,13 +235,16 @@ function Hud:update(dt, d)
 	local move = foe.st == S.Attack and hero.moves[hero.moveIds[foe.move]]
 	local wound = move and foe.wind > 0 and foe.t <= foe.wind + 0.03
 	local body = move and (move.k == "bash" or move.k == "shot") -- cannot be guarded by direction
-	local u = wound and math.clamp(foe.t / foe.wind, 0, 1) or 0
-	local rest = wound and foe.wind - foe.t or 9
+	-- the cue is moved earlier by the connection delay, so "white" means "press now" on any ping
+	local lead = math.min(d.lead or 0, 0.3)
+	local u = wound and math.clamp((foe.t + lead) / foe.wind, 0, 1) or 0
+	local rest = wound and foe.wind - foe.t - lead or 9
 	local threat = wound and Config.Mirror[foe.dir] or 0
 	local full = foe.stance > 0 and hero.stances[hero.stanceIds[foe.stance]].full
 	local mine = Heroes.ById[self.roster[self.you].hero]
 	local myFull = me.stance > 0 and mine.stances[mine.stanceIds[me.stance]].full
-	local parryNow = rest <= Config.Combat.ParryEarly and rest >= Config.Combat.ParryLate
+	local parryNow = rest <= Config.Combat.ParryEarly + Config.Combat.Ease and rest >= Config.Combat.ParryLate
+	self.cue = wound and not body and parryNow and threat or nil
 	for dir = 1, 3 do
 		local o, n = sign.outer[dir], sign.inner[dir]
 		local hot = wound and (dir == threat or move.aoe and foe.ub) and not body

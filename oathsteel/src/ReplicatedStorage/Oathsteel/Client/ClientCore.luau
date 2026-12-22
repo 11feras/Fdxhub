@@ -4,6 +4,8 @@ local Shared = script.Parent.Parent.Shared
 local Config = require(Shared.Config)
 local Heroes = require(Shared.Heroes)
 local Codec = require(Shared.NetCodec)
+local Story = require(Shared.Story)
+local Drills = require(Shared.Drills)
 local Forge = require(script.Parent.MeshForge)
 local Builder = require(script.Parent.HeroBuilder)
 local Animator = require(script.Parent.Animator)
@@ -25,7 +27,7 @@ Core.__index = Core
 -- env: send = {lobby, intent, move}, camera, touch, parent, audioParent
 function Core.start(env)
 	Ui.touch = env.touch
-	local self = setmetatable({ env = env, state = "menu", clock = 0, snaps = {}, rigs = {}, now = os.clock, sendAt = 0, beats = {}, seen = {} }, Core)
+	local self = setmetatable({ env = env, state = "menu", clock = 0, snaps = {}, rigs = {}, now = os.clock, sendAt = 0, beats = {}, inbox = {}, want = 0, rtt = 0.08, pingAt = 0, profile = { story = 0, wins = 0, losses = 0 } }, Core)
 	Forge.Segments = Config.Quality[env.touch and "Low" or "High"].Segments
 	Audio.start(env.audioParent)
 	self.folder = Instance.new("Folder")
@@ -51,16 +53,31 @@ function Core.start(env)
 	self.hud = Hud.new(env.touch)
 	self.hud.onLeave = function() env.send.lobby("leave") end
 	self.menu = Menu.new({
-		play = function(r) self.request = r env.send.lobby("play", r) end,
-		cancel = function() env.send.lobby("leave") end,
-		hero = function(id, skin) self:display(id, skin) end,
-		quality = function(q) self:quality(q) end,
-		volume = function(b, v) if b == "Music" then Audio.musicLevel(v) else Audio.volume(b, v) end end,
-		sens = function(v) self.input.sens = v end,
+		play = function(r) self:play(r) end,
+		cancel = function() self.waitUntil = nil env.send.lobby("leave") end,
+		hero = function(id, skin) self:display(id, skin) self:remember() end,
+		show = function(id, skin) self:display(id, skin) end,
+		quality = function(q) self:quality(q) self:remember() end,
+		volume = function(b, v) self:volume(b, v) self:remember() end,
+		sens = function(v) self.input.sens = v self:remember() end,
 	}, env.touch)
 	self:quality(self.menu.quality)
 	self:toMenu()
+	env.send.lobby("hello")
 	return self
+end
+
+function Core:volume(b, v)
+	if b == "Music" then Audio.musicLevel(v) else Audio.volume(b, v) end
+end
+-- choices are sent once they settle, not on every tap
+function Core:remember()
+	if self.profileIn then self.rememberAt = self.clock + 1.2 end
+end
+function Core:play(r)
+	self.request = r
+	self.waitUntil = not r.online and self.clock + 9 or nil
+	self.env.send.lobby("play", r)
 end
 
 function Core:quality(name)
@@ -81,15 +98,30 @@ end
 ---------------------------------------------------------------- menu
 function Core:display(id, skin)
 	if self.modelId == id and self.modelSkin == skin then return end
-	if self.model then self.model:destroy() end
 	self.modelId, self.modelSkin = id, skin
-	self.model = Animator.new(id, skin, self.folder)
-	self.modelT = 0
-	if self.shownOnce then self.fx:burst("dust", Config.Stage + V3(0, 1.2, 0), V3(0, 1, 0), 10) end
-	self.shownOnce = true
+	self.want = self.want + 1
+	local want = self.want
+	-- building may take a moment; the old hero stays on the dais until the new one is ready, and only
+	-- the latest choice is kept when someone taps quickly through the list
+	task.spawn(function()
+		local rig = Animator.new(id, skin, nil)
+		if self.want ~= want or self.state ~= "menu" then
+			rig:destroy()
+			return
+		end
+		if self.model then
+			self.model:destroy()
+			self.fx:burst("dust", Config.Stage + V3(0, 1.2, 0), V3(0, 1, 0), 10)
+		end
+		self.model = rig
+		self.modelFrame = CF(Config.Stage + V3(0, 0.95, 0)) * CFrame.Angles(0, math.pi + 0.28, 0)
+		rig:update(0, { st = S.Idle, t = 0, len = 0, wind = 0, seq = 0, dir = 1, guard = 1, show = "hero" }, self.modelFrame)
+		rig.model.Parent = self.folder
+	end)
 end
 function Core:toMenu()
 	self.state = "menu"
+	self.ready, self.waitUntil = false, nil
 	self:clear()
 	self.input:enable(false)
 	self.hud:close()
@@ -117,8 +149,21 @@ end
 local on = {}
 
 function on.match(self, m)
+	self.waitUntil, self.result = nil, nil
+	local got = os.clock()
+	-- every fighter is built before the arena is shown; packets that arrive meanwhile are kept
+	self.want = self.want + 1
+	local rigs, left = {}, #m.roster
+	for i, r in m.roster do
+		task.spawn(function()
+			rigs[i] = Animator.new(r.hero, r.skin, nil)
+			left = left - 1
+		end)
+	end
+	while left > 0 do task.wait() end
 	self:clear()
-	if self.model then self.model:destroy() self.model, self.modelId = nil, nil end
+	if self.model then self.model:destroy() self.model = nil end
+	self.modelId = nil
 	self.menu:show(false)
 	self.state, self.you, self.roster, self.mode = "match", m.you, m.roster, m.mode
 	self.team = m.roster[m.you].team
@@ -126,7 +171,8 @@ function on.match(self, m)
 	World.mood("arena")
 	if self.low then World.quality("Low") end
 	for i, r in m.roster do
-		local rig = Animator.new(r.hero, r.skin, self.folder)
+		local rig = rigs[i]
+		rig.model.Parent = self.folder
 		local entry = { rig = rig, hero = Heroes.ById[r.hero], team = r.team, pos = V3(0, FloorY, 0), yaw = 0, last = {}, fall = 0, slot = i }
 		rig.onStep = function(run)
 			Audio.step(entry.pos, run)
@@ -137,10 +183,11 @@ function on.match(self, m)
 		self.rigs[i] = entry
 		Audio.warm(r.hero)
 	end
-	self.hud:begin(m.roster, m.you)
+	self.ready = true
+	self.hud:begin(m.roster, m.you, m.mode)
 	Audio.music(nil) -- the menu theme fades out softly as the fight begins
 	Audio.ambience(true)
-	self:intro(m.round, m.intro)
+	self:intro(m.round, math.max(1.6, m.intro - (os.clock() - got)))
 end
 
 function Core:intro(round, time)
@@ -154,10 +201,18 @@ function Core:intro(round, time)
 	self.input.guard = 0
 	self.input:setGuard(1)
 	self.cam:cut(round == 1 and "intro" or "duel")
-	self.hud:banner("الجولة " .. round, "ROUND " .. round, nil, time - 1.4)
+	local step = self.mode == "Story" and self.request and Story.Steps[self.request.story]
+	if step then
+		local ch = Story.Chapters[step.chapter]
+		self.hud:banner(ch.Ar, ch.En, Ui.C.gold, time - 1.4)
+	elseif self.mode == "Training" then
+		self.hud:banner("التدريب", "TRAINING", Ui.C.gold, time - 1.4)
+	else
+		self.hud:banner("الجولة " .. round, "ROUND " .. round, nil, time - 1.4)
+	end
 	Audio.drum(true)
 	for _, r in self.rigs do r.fall, r.last, r.rig.wasExecuted = 0, {}, false end
-	if round == 1 then
+	if round == 1 and self.mode ~= "Training" then
 		-- both sides speak before the first round
 		local foe
 		for i, r in self.rigs do if r.team ~= self.team then foe = foe or i end end
@@ -187,16 +242,54 @@ local function ending(self, m, final)
 	local won, draw = m.winner == self.team, m.winner == 0
 	local ar = draw and "تعادل" or final and (won and "النصر لك" or "سقطت") or (won and "الجولة لك" or "خسرت الجولة")
 	local en = draw and "DRAW" or final and (won and "VICTORY" or "DEFEAT") or (won and "ROUND WON" or "ROUND LOST")
+	if self.mode == "Training" then ar, en = "أنهيت التدريب", "TRAINING COMPLETE" end
 	self.hud:banner(ar, en, won and Ui.C.gold or Ui.C.red, final and 3.6 or 2.4)
+	self.result = final and { won = won, draw = draw, score = m.score, mode = self.mode } or nil
 	Audio.drum(true)
 	Audio.music(nil)
 end
 function on.roundEnd(self, m) ending(self, m, false) end
 function on.result(self, m) ending(self, m, true) end
 function on.queued(self) self.menu:waiting("نبحث عن خصم… اضغط للإلغاء") end
-function on.lobby(self) self:toMenu() end
+function on.lobby(self, m)
+	local r = self.result
+	self.result = nil
+	self:toMenu()
+	if r and not (m and m.left) then self.menu:outcome(r, self.request) end
+end
+function on.swap(self, d)
+	local r = self.roster and self.roster[d.slot]
+	if self.state == "match" and r then self.hud:note(r.name .. " انسحب، وبوت يكمل مكانه", Ui.C.gold) end
+end
+function on.drill(self, d)
+	local t = Drills[d.step]
+	local fresh = self.drill ~= d.step
+	self.drill = d.step
+	self.hud:drill(t, d, self.env.touch and t.touch or t.keys)
+	if d.done >= d.need then
+		self.hud:note("ممتاز!", Ui.C.green)
+		Audio.ui("go")
+	elseif not fresh then
+		Audio.ui("click")
+	end
+end
+function on.profile(self, p)
+	self.profile = p
+	local first = not self.profileIn
+	self.profileIn = true
+	self.menu:profile(p, first)
+	if first then
+		for _, b in { "Music", "Sfx", "Voice" } do self:volume(b, p.set[b]) end
+		self.input.sens = p.set.sens
+		if p.set.quality and not (p.set.quality == "Ultra" and self.env.touch) then
+			self.menu.quality = p.set.quality
+			self:quality(p.set.quality)
+		end
+		if self.state == "menu" then self:display(p.hero, p.skin) end
+	end
+end
 
-function Core:event(name, data)
+function Core:handle(name, data)
 	if on[name] then
 		on[name](self, data)
 	elseif name == "fx" and self.state == "match" then
@@ -205,6 +298,26 @@ function Core:event(name, data)
 			if h and self.rigs[e.id] then h(self, e, self.rigs[e.id], e.by and self.rigs[e.by], e.on and self.rigs[e.on]) end
 		end
 	end
+end
+-- Events are handled strictly in order, one at a time, because entering a match has to wait for the
+-- fighters to be built. An error in one event never blocks the ones behind it.
+function Core:event(name, data)
+	if name == "pong" then
+		-- round trip, measured on our own clock; it moves the parry cue earlier
+		self.rtt = self.rtt + (math.clamp(self.now() - data, 0, 0.35) - self.rtt) * 0.4
+		return
+	end
+	self.inbox[#self.inbox + 1] = { name, data }
+	if self.busy then return end
+	self.busy = true
+	task.spawn(function()
+		while #self.inbox > 0 do
+			local e = table.remove(self.inbox, 1)
+			local ok, err = xpcall(self.handle, debug.traceback, self, e[1], e[2])
+			if not ok then warn("[Oathsteel] event " .. tostring(e[1]) .. " failed: " .. tostring(err)) end
+		end
+		self.busy = false
+	end)
 end
 
 function Core:after(t, fn)
@@ -448,10 +561,10 @@ end
 
 ---------------------------------------------------------------- snapshots
 function Core:snapshot(b)
-	if self.state ~= "match" then return end
+	if self.state ~= "match" or not self.ready then return end
 	local time, rows = Codec.unpack(b)
 	local n = #self.snaps
-	if #rows == 0 or (n > 0 and time <= self.snaps[n].time) then return end -- late or repeated packet
+	if #rows ~= #self.roster or (n > 0 and time <= self.snaps[n].time) then return end -- late or repeated packet
 	self.snaps[n + 1] = { time = time, rows = rows }
 	if n > 24 then table.remove(self.snaps, 1) end
 	local off = self.now() - time
@@ -491,6 +604,11 @@ function Core:sample(slot, time)
 end
 
 function Core:stepMatch(dt)
+	self.pingAt = self.pingAt - dt
+	if self.pingAt <= 0 then
+		self.pingAt = 1.5
+		self.env.send.lobby("ping", self.now())
+	end
 	local you = self.you
 	local base = (self.off and self.now() - self.off or 0)
 	local rows = {}
@@ -559,7 +677,7 @@ function Core:stepMatch(dt)
 	local prompt, color
 	if me and not self.cine then
 		local key = self.env.touch
-		if me.st == S.Held and me.t <= Config.Combat.BreakWindow then prompt, color = key and "فكّ المسكة: اضغط مسك" or "فكّ المسكة: E", Ui.C.red
+		if me.st == S.Held and me.t <= Config.Combat.BreakWindow + Config.Combat.Ease then prompt, color = key and "فكّ المسكة: اضغط مسك" or "فكّ المسكة: E", Ui.C.red
 		elseif self.execUntil and self.clock < self.execUntil then prompt, color = key and "الإجهاز: اضغط ثقيلة أو خفيفة" or "الإجهاز: زر الماوس الأيمن أو الأيسر", Ui.C.gold
 		elseif me.st == S.Holding then prompt = key and "ثقيلة: ضربة مضمونة  •  مسك: رمية" or "ثقيلة: ضربة مضمونة  •  E: رمية"
 		elseif me.st == S.Dead and self.phase == "fight" then prompt = "زميلك يكمل القتال" end
@@ -569,7 +687,7 @@ function Core:stepMatch(dt)
 	local cam, scale = self.env.camera, self.hud.layer.scale.Scale
 	local inset = self.hud.root.AbsolutePosition + game:GetService("GuiService"):GetGuiInset()
 	self.hud:update(dt, {
-		rows = rows, foe = self.foe, left = self.left, cine = self.cine ~= nil or self.phase == "intro" and self.cam.mode == "intro",
+		lead = DELAY + self.rtt, rows = rows, foe = self.foe, left = self.mode ~= "Training" and self.left or nil, cine = self.cine ~= nil or self.phase == "intro" and self.cam.mode == "intro",
 		posOf = function(i) return self.rigs[i].pos end,
 		project = self.env.project or function(w)
 			local p, seen = cam:WorldToViewportPoint(w)
@@ -582,20 +700,26 @@ end
 function Core:step(dt)
 	dt = math.min(dt, 0.1)
 	self.clock = self.clock + dt
+	local due = {}
 	for i = #self.beats, 1, -1 do
-		local b = self.beats[i]
-		if self.clock >= b.at then
-			table.remove(self.beats, i)
-			b.fn()
-		end
+		if self.clock >= self.beats[i].at then table.insert(due, 1, table.remove(self.beats, i)) end
+	end
+	for _, b in due do b.fn() end
+	if self.waitUntil and self.clock > self.waitUntil then
+		-- the server never answered; give the menu back instead of waiting forever
+		self.waitUntil = nil
+		self.menu:waiting(nil)
+	end
+	if self.rememberAt and self.clock > self.rememberAt then
+		self.rememberAt = nil
+		self.env.send.lobby("settings", self.menu:choices())
 	end
 	if self.state == "menu" then
 		if self.model then
-			self.modelT = self.modelT + dt
 			self.model:update(dt, { st = S.Idle, t = 0, len = 0, wind = 0, seq = 0, dir = 1, guard = 1, show = "hero" }, CF(Config.Stage + V3(0, 0.95, 0)) * CFrame.Angles(0, math.pi + 0.28 + math.sin(self.clock * 0.25) * 0.1, 0))
 		end
 		self.cam:step(dt, {})
-	else
+	elseif self.ready then
 		self:stepMatch(dt)
 	end
 	self.fx:trailStep(dt)

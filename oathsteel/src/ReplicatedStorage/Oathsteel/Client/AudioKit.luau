@@ -174,6 +174,7 @@ end
 
 ---------------------------------------------------------------- voices
 local speech, out = {}, nil
+local speechOff, fails, queue, working = false, 0, {}, false -- two failed loads in a row turn speech off instead of flooding Output
 local function speaker(heroId, kind)
 	local key = heroId .. kind
 	if speech[key] ~= nil then return speech[key] end
@@ -191,12 +192,30 @@ local function speaker(heroId, kind)
 		w.SourceInstance, w.TargetInstance = t, out
 		w.Parent = t
 		local r = t:LoadAsync()
-		if r == Enum.AssetFetchStatus.Success then speech[key] = t end
+		if r == Enum.AssetFetchStatus.Success then
+			speech[key] = t
+			fails = 0
+		else
+			fails = fails + 1
+			speechOff = fails >= 2
+			t:Destroy()
+		end
 	end)
 	return speech[key]
 end
 function AudioKit.warm(heroId)
-	task.spawn(function() for _, k in { "intro", "kill", "wrath" } do speaker(heroId, k) end end)
+	if speechOff then return end
+	for _, k in { "intro", "kill", "wrath" } do queue[#queue + 1] = { heroId, k } end
+	if working then return end
+	working = true
+	task.spawn(function()
+		while #queue > 0 and not speechOff do
+			local q = table.remove(queue, 1)
+			speaker(q[1], q[2])
+		end
+		table.clear(queue)
+		working = false
+	end)
 end
 local function tone(heroId)
 	return 2 ^ (AudioKit.Lines[heroId].pitch / 16)

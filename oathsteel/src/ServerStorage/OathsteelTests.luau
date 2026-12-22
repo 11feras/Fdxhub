@@ -161,6 +161,85 @@ T["snapshot survives the wire"] = function()
 	assert(24 * 8 + 7 < 1000)
 end
 
+T["story data is complete and scales"] = function()
+	local Story = require(Shared.Story)
+	assert(#Story.Steps == 11, "steps")
+	for i, s in Story.Steps do
+		for _, l in s.before do assert(l[1] == "narrator" or l[1] == "you" or l[1] == "shadow" or Heroes.ById[l[1] ], "speaker in step " .. i) end
+		for _, l in s.after do assert(l[1] == "narrator" or l[1] == "you" or l[1] == "shadow" or Heroes.ById[l[1] ], "speaker after step " .. i) end
+		local a, b = Story.foes(i, "Wukong", 3)[1], Story.foes(i, "Wukong", 3, 9)[1]
+		assert(Heroes.ById[a.hero] and a.skin >= 1 and a.skin <= 3, "foe of step " .. i)
+		assert(math.abs(b.power / a.power - 0.6) < 0.001, "mercy is capped")
+	end
+	assert(Story.foes(11, "Saltcrow", 1)[1].hero == "Saltcrow", "last foe is the player's shadow")
+end
+T["requests are checked"] = function()
+	local Guard = require(game:GetService("ServerScriptService").OathsteelServer.Guard)
+	local ok = { mode = "Story", story = 3, hero = "Wukong", skin = 1, level = 2, online = true }
+	local r = Guard.request(ok)
+	assert(r and r.story == 3 and r.online == false, "story is never matched online")
+	for _, bad in { 0, 12, 1.5, 0 / 0, math.huge, "3", {} } do
+		local c = table.clone(ok)
+		c.story = bad
+		assert(Guard.request(c) == nil, "accepted story " .. tostring(bad))
+	end
+	assert(Guard.request({ mode = "Conquest", hero = "Wukong", skin = 1, level = 2 }) == nil, "closed mode")
+	assert(Guard.request({ mode = "Duel", hero = "Nobody", skin = 1, level = 2 }) == nil, "unknown hero")
+end
+T["progress saves, reloads and survives a broken store"] = function()
+	local src = game:GetService("ServerScriptService").OathsteelServer.Profile
+	local disk, writes = {}, 0
+	local good = {
+		GetAsync = function(_, k) return disk[k] end,
+		UpdateAsync = function(_, k, fn) writes += 1 disk[k] = fn(disk[k]) end,
+	}
+	local function server(store)
+		local c = src:Clone()
+		c.Parent = src.Parent
+		local ok, P = pcall(require, c)
+		c:Destroy()
+		assert(ok, P)
+		P.RetryWait = 0
+		P.use(store)
+		return P
+	end
+	local who = { UserId = 7, Parent = workspace }
+	local A = server(good)
+	A.load(who)
+	A.story(who, 2) assert(A.get(who).story == 0, "a step cannot be skipped")
+	A.story(who, 1) A.story(who, 2) A.result(who, true) A.trained(who)
+	A.settings(who, { hero = "Saltcrow", skin = 99, set = { Music = 0 / 0, Sfx = 5, quality = "Hax" } })
+	A.forget(who)
+	assert(writes == 1 and A.get(who) == nil, "written once on leave")
+	local B = server(good)
+	local p = B.load(who)
+	assert(p.story == 2 and p.wins == 1 and p.trained and p.hero == "Saltcrow", "came back")
+	assert(p.skin == 3 and p.set.Music == 0.6 and p.set.Sfx == 1 and p.set.quality == nil, "settings are cleaned")
+	-- the store fails on load: play goes on, nothing is overwritten
+	local tries = 0
+	local D = server({ GetAsync = function() tries += 1 error("down") end, UpdateAsync = good.UpdateAsync })
+	D.load(who) D.story(who, 1) D.forget(who)
+	assert(tries == 3 and writes == 1 and disk.p_7.story == 2, "a failed load must never overwrite progress")
+	-- an older server saving late cannot take progress back
+	local E = server(good)
+	E.load(who) E.result(who, false)
+	disk.p_7.story = 6
+	E.save(who)
+	assert(disk.p_7.story == 6 and disk.p_7.losses == 1, "progress only grows")
+	assert(E.clean("junk").story == 0 and E.clean({ story = -4, hero = 5 }).hero == "Wukong", "junk data")
+end
+T["people get room for their ping, bots do not"] = function()
+	local s, a, b = duel()
+	b.lag, b.ease = 0.1, Config.Combat.Ease
+	a.st, a.t, a.len, b.st, b.t, b.len = S.Holding, 0, 1, S.Held, 0.42, 1
+	a.other, b.other = "b", "a"
+	s:press("b", "gb") assert(saw(s, "break"), "late break counts for a person")
+	local s2, c, d = duel()
+	c.st, c.t, c.len, d.st, d.t, d.len = S.Holding, 0, 1, S.Held, 0.42, 1
+	c.other, d.other = "b", "a"
+	s2:press("b", "gb") assert(not saw(s2, "break"), "same press is too late for a bot")
+end
+
 return function(pairings)
 	local pass, fail = 0, {}
 	local names = {}

@@ -75,6 +75,10 @@ function Input:listen()
 end
 
 function Input:step(dt)
+	-- the default camera script may release the mouse; a fight needs it captured
+	if self.on and not self.touch and not self.pad and UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+	end
 	local k = self.keys
 	local x = (k[K.D] and 1 or 0) - (k[K.A] and 1 or 0)
 	local y = (k[K.S] and 1 or 0) - (k[K.W] and 1 or 0)

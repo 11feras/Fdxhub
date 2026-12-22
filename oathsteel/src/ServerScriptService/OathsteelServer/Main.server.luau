@@ -6,6 +6,8 @@ local Config = require(Root.Shared.Config)
 local Heroes = require(Root.Shared.Heroes)
 local Match = require(script.Parent.MatchService)
 local Guard = require(script.Parent.Guard)
+local Profile = require(script.Parent.Profile)
+local Story = require(Root.Shared.Story)
 local Remotes = Root.Remotes
 
 Players.CharacterAutoLoads = false -- the game draws its own warriors, never Roblox avatars
@@ -15,9 +17,34 @@ if not workspace:FindFirstChild("OathWorld") then require(Root.Client.World).bui
 local bad = Heroes.validate()
 if #bad > 0 then warn("[Oathsteel] hero data problems: " .. table.concat(bad, "; ")) end
 
+local function sendProfile(player)
+	local p = Profile.get(player)
+	if p then Remotes.Event:FireClient(player, "profile", { story = p.story, wins = p.wins, losses = p.losses, trained = p.trained, hero = p.hero, skin = p.skin, set = p.set, saved = Profile.saved(player) }) end
+end
+
+local losses = {} -- story defeats in a row on the same step, for this session
 local net = {
 	event = function(player, ...) Remotes.Event:FireClient(player, ...) end,
 	snapshot = function(player, b) Remotes.Snapshot:FireClient(player, b) end,
+	ping = function(player)
+		local ok, p = pcall(player.GetNetworkPing, player)
+		return ok and p or 0
+	end,
+	-- progress is written from the server's own result, never from a client message
+	finished = function(m, winner)
+		for _, seat in m.seats do
+			if seat.player then
+				local won = seat.team == winner
+				if m.modeName == "Training" then Profile.trained(seat.player)
+				elseif m.modeName == "Story" then
+					local t = losses[seat.player]
+					losses[seat.player] = not won and { step = m.story, n = (t and t.step == m.story and t.n or 0) + 1 } or nil
+					if won then Profile.story(seat.player, m.story) end
+				else Profile.result(seat.player, won) end
+				sendProfile(seat.player)
+			end
+		end
+	end,
 }
 local matches, matchOf, queues = {}, {}, {}
 local nextId = 0
@@ -31,11 +58,22 @@ local function open(modeName, people, level, foe)
 	local mode = Config.Modes[modeName]
 	local seats = {}
 	for _, p in people do seats[#seats + 1] = { player = p.player, hero = p.hero, skin = p.skin } end
+	local own = people[1]
+	if modeName == "Story" then
+		local lost = losses[own.player]
+		for _, f in Story.foes(own.story, own.hero, own.skin, lost and lost.step == own.story and lost.n) do
+			f.team = 2
+			seats[#seats + 1] = f
+		end
+	elseif modeName == "Training" then
+		seats[2] = { hero = "Quillon", skin = 1, team = 2, name = "المدرّب" }
+	end
 	while #seats < mode.Teams * mode.Size do
 		seats[#seats + 1] = { hero = (#seats == 1 and foe) or randomHero(), skin = rng:NextInteger(1, 3), level = level }
 	end
 	nextId = nextId + 1
 	local m = Match.new(nextId, modeName, seats, net)
+	m.story = own.story
 	matches[nextId] = m
 	for _, p in people do matchOf[p.player] = m end
 	m:begin()
@@ -57,12 +95,20 @@ local function leave(player)
 end
 
 Remotes.Lobby.OnServerEvent:Connect(function(player, what, data)
+	if what == "ping" then
+		if type(data) == "number" and Guard.allow(player, "ping", 3, 1) then Remotes.Event:FireClient(player, "pong", data) end
+		return
+	end
 	if not Guard.allow(player, "lobby", 6, 1.5) then return end
 	if what == "play" then
 		local r = Guard.request(data)
 		if not r or matchOf[player] then return end
+		if r.story then
+			local p = Profile.get(player)
+			if not p or r.story > p.story + 1 then return end
+		end
 		unqueue(player)
-		local ticket = { player = player, hero = r.hero, skin = r.skin, level = r.level, at = os.clock() }
+		local ticket = { player = player, story = r.story, hero = r.hero, skin = r.skin, level = r.level, at = os.clock() }
 		if r.online then
 			local q = queues[r.mode] or {}
 			queues[r.mode] = q
@@ -73,7 +119,12 @@ Remotes.Lobby.OnServerEvent:Connect(function(player, what, data)
 		end
 	elseif what == "leave" then
 		leave(player)
-		net.event(player, "lobby")
+		net.event(player, "lobby", { left = true })
+	elseif what == "hello" then
+		Profile.load(player)
+		sendProfile(player)
+	elseif what == "settings" then
+		Profile.settings(player, data)
 	end
 end)
 
@@ -107,7 +158,11 @@ end)
 Players.PlayerRemoving:Connect(function(player)
 	leave(player)
 	Guard.forget(player)
+	losses[player] = nil
+	Profile.forget(player)
 end)
+
+Profile.run()
 
 RunService.Heartbeat:Connect(function(dt)
 	for modeName, q in queues do

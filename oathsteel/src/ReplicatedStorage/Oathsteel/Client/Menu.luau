@@ -1,6 +1,7 @@
 -- OATHSTEEL main menu: a live 3D hall with the chosen hero, and five sections on top of it.
 local Config = require(script.Parent.Parent.Shared.Config)
 local Heroes = require(script.Parent.Parent.Shared.Heroes)
+local Story = require(script.Parent.Parent.Shared.Story)
 local Ui = require(script.Parent.UiKit)
 local Audio = require(script.Parent.AudioKit)
 local Builder = require(script.Parent.HeroBuilder)
@@ -19,22 +20,27 @@ local LEVELS = { { "Recruit", "مبتدئ" }, { "Veteran", "محارب" }, { "Oa
 local FAC = {}
 for _, f in Heroes.Factions do FAC[f.id] = Color3.fromRGB(table.unpack(f.color)) end
 
--- hooks: play(request), hero(id, skin), quality(name), volume(bus, v), sens(v), cancel()
+-- hooks: play(request), hero(id, skin), show(id, skin), quality(name), volume(bus, v), sens(v), cancel()
 function Menu.new(hooks, touch)
 	local layer = Ui.layer("OathMenu", 5)
-	local self = setmetatable({ hooks = hooks, touch = touch, layer = layer, root = layer.root, sel = { hero = "Wukong", skin = 1, mode = "Duel", level = 1, online = false, faction = "Jade" }, vols = { Music = 0.6, Sfx = 1, Voice = 1 }, quality = touch and "Low" or "High", sens = 1, nav = {} }, Menu)
+	local self = setmetatable({ hooks = hooks, touch = touch, layer = layer, root = layer.root, sel = { hero = "Wukong", skin = 1, mode = "Duel", level = 1, online = false, faction = "Jade" }, vols = { Music = 0.6, Sfx = 1, Voice = 1 }, quality = touch and "Low" or "High", sens = 1, nav = {}, prof = { story = 0, wins = 0, losses = 0, trained = false } }, Menu)
 	local root = layer.root
-	new("Frame", { Name = "Shade", Size = UDim2.new(0.68, 0, 1, 0), BackgroundColor3 = C.black, BackgroundTransparency = 0.25, Parent = root }, { new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(0.65, 0.4), NumberSequenceKeypoint.new(1, 1) }) }) })
-	Ui.text({ Position = UDim2.fromOffset(34, touch and 14 or 24), Size = UDim2.fromOffset(300, 48), Text = "OATHSTEEL", FontFace = Ui.Title, TextSize = 46, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = false, Parent = root })
-	Ui.text({ Position = UDim2.fromOffset(34, touch and 58 or 70), Size = UDim2.fromOffset(226, 28), Text = Config.GameNameAr, FontFace = Ui.Bold, TextSize = 22, TextColor3 = C.gold, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = false, Parent = root })
-	local nav = new("Frame", { Position = UDim2.fromOffset(34, touch and 104 or 124), Size = UDim2.fromOffset(222, 420), BackgroundTransparency = 1, Parent = root }, { Ui.list(10) })
+	self.shade = new("Frame", { Name = "Shade", Size = UDim2.new(0.68, 0, 1, 0), BackgroundColor3 = C.black, BackgroundTransparency = 0.25, Parent = root }, { new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(0.65, 0.4), NumberSequenceKeypoint.new(1, 1) }) }) })
+	-- the left column starts under the Roblox top bar
+	local y = math.max(touch and 14 or 24, layer.top - 6)
+	local head1 = Ui.text({ Position = UDim2.fromOffset(34, y), Size = UDim2.fromOffset(300, 44), Text = "OATHSTEEL", FontFace = Ui.Title, TextSize = 42, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = false, Parent = root })
+	local head2 = Ui.text({ Position = UDim2.fromOffset(34, y + 42), Size = UDim2.fromOffset(226, 28), Text = Config.GameNameAr, FontFace = Ui.Bold, TextSize = 22, TextColor3 = C.gold, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = false, Parent = root })
+	local nav = new("Frame", { Position = UDim2.fromOffset(34, y + 82), Size = UDim2.fromOffset(222, 420), BackgroundTransparency = 1, Parent = root }, { Ui.list(8) })
+	self.side = { head1, head2, nav }
 	for i, s in SECTIONS do
-		self.nav[s.id] = Ui.button({ Size = UDim2.new(1, 0, 0, touch and 68 or 66), En = s.En, Ar = s.Ar, LayoutOrder = i, Parent = nav, onClick = function() Audio.ui("click") self:open(s.id) end })
+		self.nav[s.id] = Ui.button({ Size = UDim2.new(1, 0, 0, touch and 64 or 66), En = s.En, Ar = s.Ar, LayoutOrder = i, Parent = nav, onClick = function() Audio.ui("click") self:open(s.id) end })
 	end
 	self.page = new("ScrollingFrame", { Position = UDim2.fromOffset(278, touch and 18 or 28), Size = UDim2.new(0, 500, 1, touch and -104 or -124), BackgroundColor3 = C.panel, BackgroundTransparency = 0.18, ScrollBarThickness = 5, ScrollBarImageColor3 = C.gold, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = root }, { Ui.corner(4), Ui.stroke(C.line, 1, 0.3) })
 	self.go = Ui.button({ Position = UDim2.new(0, 278, 1, touch and -74 or -84), Size = UDim2.fromOffset(500, 60), En = "FIGHT", Ar = "ابدأ القتال", primary = true, Parent = root, onClick = function() self:start() end })
 	-- hero plate beside the live model
-	local plate = new("Frame", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -30, 1, -24), Size = UDim2.fromOffset(330, 104), BackgroundTransparency = 1, Parent = root })
+	local plate = new("Frame", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -30, 1, -24), Size = UDim2.new(1, -830, 0, 104), BackgroundTransparency = 1, Parent = root }, { new("UISizeConstraint", { MaxSize = Vector2.new(400, 200) }) })
+	self.plate = plate
+	self.record = Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -30, 0, math.max(20, layer.top + 2)), Size = UDim2.fromOffset(300, 24), Text = "", TextSize = 15, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Right, TextStrokeTransparency = 0.7, TextWrapped = false, Parent = root })
 	self.plateEn = Ui.text({ Size = UDim2.new(1, 0, 0, 38), Text = "", FontFace = Ui.Title, TextSize = 34, TextXAlignment = Enum.TextXAlignment.Right, TextStrokeTransparency = 0.6, TextWrapped = false, Parent = plate })
 	self.plateAr = Ui.text({ Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, 38), Text = "", FontFace = Ui.Bold, TextSize = 19, TextXAlignment = Enum.TextXAlignment.Right, TextStrokeTransparency = 0.6, TextWrapped = false, Parent = plate })
 	self.plateLine = Ui.text({ Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 64), Text = "", TextSize = 15, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Top, TextStrokeTransparency = 0.7, Parent = plate })
@@ -43,7 +49,10 @@ function Menu.new(hooks, touch)
 end
 
 local function head(parent, ar, en, order)
-	return Ui.text({ Size = UDim2.new(1, 0, 0, 24), Text = ar .. '  <font size="13" color="#b0a496">' .. en .. "</font>", RichText = true, FontFace = Ui.Bold, TextSize = 18, TextColor3 = C.gold, TextXAlignment = Enum.TextXAlignment.Right, LayoutOrder = order, Parent = parent })
+	local f = new("Frame", { Size = UDim2.new(1, 0, 0, 24), BackgroundTransparency = 1, LayoutOrder = order, Parent = parent })
+	Ui.text({ Size = UDim2.fromScale(1, 1), Text = ar, FontFace = Ui.Bold, TextSize = 18, TextColor3 = C.gold, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false, Parent = f })
+	Ui.text({ Size = UDim2.fromScale(1, 1), Text = en, FontFace = Ui.Title, TextSize = 15, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = false, Parent = f })
+	return f
 end
 local function row(parent, h, order, gap)
 	return new("Frame", { Size = UDim2.new(1, 0, 0, h), BackgroundTransparency = 1, LayoutOrder = order, Parent = parent }, { Ui.list(gap or 8, true) })
@@ -82,17 +91,26 @@ local PAGES = {}
 function PAGES.Play(self, p)
 	head(p, "نوع القتال", "MODE", 1)
 	local modes = row(p, 66, 2)
-	for i, id in { "Duel", "Brawl", "Conquest" } do
+	for i, id in { "Training", "Duel", "Brawl", "Conquest" } do
 		local m = Config.Modes[id]
-		local b = Ui.button({ Size = UDim2.new(1 / 3, -6, 1, 0), Ar = m.Ready and m.Ar or m.Ar .. " - قريباً", En = m.En, small = true, LayoutOrder = i, Parent = modes, onClick = function()
+		local b = Ui.button({ Size = UDim2.new(0.25, -6, 1, 0), Ar = m.Ready and m.Ar or m.Ar .. " قريباً", En = m.En, small = true, LayoutOrder = i, Parent = modes, onClick = function()
 			if not m.Ready then return end
 			Audio.ui("click")
 			self.sel.mode = id
 			self:refresh()
 		end })
-		b.Ar.TextSize = 15
+		b.Ar.TextSize = 14
 		Ui.mark(b, self.sel.mode == id)
 		if not m.Ready then b.BackgroundTransparency, b.Ar.TextTransparency, b.En.TextTransparency = 0.6, 0.5, 0.5 end
+	end
+	if self.sel.mode == "Training" then
+		para(p, "مدرّب يمشي معك خطوة خطوة: الحركة، الحراسة، الصد، الصد المثالي، التفادي، المسك والإجهاز. ما فيه وقت ولا خسارة.", 3, C.dim, 15)
+		head(p, "الفصيل والبطل", "FACTION & HERO", 8)
+		self:picker(p, 9)
+		return
+	end
+	if not self.prof.trained and self.prof.wins + self.prof.losses == 0 then
+		para(p, "أول مرة؟ ابدأ بـ «التدريب»، ياخذ منك دقيقتين.", 3, C.green, 15)
 	end
 	head(p, "الخصم", "OPPONENT", 3)
 	local foes = row(p, 50, 4)
@@ -113,10 +131,33 @@ function PAGES.Play(self, p)
 	self:picker(p, 9)
 end
 function PAGES.Story(self, p)
-	head(p, "وضع القصة - قريباً", "STORY MODE", 1)
-	para(p, "احترقت المملكة التي كانت تحفظ القَسَم، وانقسم نصله إلى خمس قطع. كل فصيل يحمل قطعة، وكل بطل يعتقد أن القَسَم له وحده.", 2)
-	para(p, "هذا الوضع لسّه ما انبنى. الجاهز الآن: المبارزة 1 ضد 1 والاشتباك 2 ضد 2، مع البوتات أو أونلاين.", 3, C.dim)
-	Ui.button({ Size = UDim2.new(1, 0, 0, 56), Ar = "روح للعب", En = "GO TO PLAY", LayoutOrder = 4, Parent = p, onClick = function() Audio.ui("click") self:open("Play") end })
+	head(p, "القَسَم المكسور", "THE BROKEN OATH", 1)
+	para(p, "انكسر السيف الذي أقسمت عليه خمس أمم، وبقي مقبضه في يدك. اجمع القطع، واعرف من كسره.", 2, C.dim, 15)
+	local cleared = self.prof.story
+	para(p, ("التقدّم: %d من %d  •  بطلك: %s (غيّره من صفحة الأبطال)"):format(cleared, #Story.Steps, Heroes.ById[self.sel.hero].Ar), 3, C.gold, 15)
+	if self.prof.saved == false then para(p, "الحفظ غير متاح الآن: تقدّمك يبقى لهذه الجلسة فقط.", 3, C.orange, 14) end
+	self.sel.step = math.clamp(self.sel.step or cleared + 1, 1, math.min(cleared + 1, #Story.Steps))
+	for c, ch in Story.Chapters do
+		local open = cleared + 1 >= ch.first
+		local line = new("Frame", { Size = UDim2.new(1, 0, 0, 58), BackgroundTransparency = 1, LayoutOrder = 3 + c, Parent = p })
+		Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0.44, 0, 0, 34), Text = c .. ". " .. ch.Ar, FontFace = Ui.Bold, TextSize = 18, TextColor3 = open and C.text or C.dim, TextXAlignment = Enum.TextXAlignment.Right, Parent = line })
+		Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 32), Size = UDim2.new(0.44, 0, 0, 20), Text = ch.En, FontFace = Ui.Title, TextSize = 15, TextColor3 = open and FAC[ch.faction] or C.dim, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false, Parent = line })
+		for n, s in ch.steps do
+			local i = s.index
+			local can, done = i <= cleared + 1, i <= cleared
+			local foe = s.foes[1].hero == "mirror" and "ظلّك" or Heroes.ById[s.foes[1].hero].Ar
+			local b = Ui.button({ Size = UDim2.new(0.27, 0, 0, 56), Position = UDim2.new((n - 1) * 0.28, 0, 0, 2), Ar = can and foe or "مقفل", En = done and "WON" or can and "OPEN" or "LOCKED", small = true, Parent = line, onClick = function()
+				if not can then return end
+				Audio.ui("click")
+				self.sel.step = i
+				self:refresh()
+			end })
+			b.Ar.TextSize = 14
+			Ui.mark(b, self.sel.step == i, FAC[ch.faction])
+			if done then b.En.TextColor3 = C.green end
+			if not can then b.BackgroundTransparency, b.Ar.TextTransparency = 0.6, 0.5 end
+		end
+	end
 end
 function PAGES.Heroes(self, p)
 	head(p, "اختر البطل", "CHOOSE A HERO", 1)
@@ -211,7 +252,15 @@ function Menu:refresh(top)
 	self.plateEn.Text, self.plateEn.TextColor3 = h.En, FAC[h.faction]:Lerp(C.white, 0.35)
 	self.plateAr.Text = h.Ar
 	self.plateLine.Text = "«" .. Audio.Lines[h.id].intro[2] .. "»"
-	self.go.Visible = self.section ~= "Story" and self.section ~= "Settings"
+	self.go.Visible = self.section ~= "Settings"
+	if self.section == "Story" then
+		-- keep the chosen chapter in sight on short screens
+		local s = Story.Steps[self.sel.step or 1]
+		task.defer(function() self.page.CanvasPosition = Vector2.new(0, s.chapter >= 5 and 400 or 0) end)
+	end
+	if not self.busy then self:waiting(nil) end
+	local r = self.prof
+	self.record.Text = r.wins + r.losses > 0 and ("فوز %d  •  خسارة %d"):format(r.wins, r.losses) or ""
 end
 function Menu:choose(id)
 	if self.sel.hero ~= id then
@@ -229,15 +278,129 @@ function Menu:start()
 	end
 	Audio.ui("go")
 	local s = self.sel
+	if self.section == "Story" then return self:tell(s.step) end
 	self:waiting(s.online and "نبحث عن خصم… اضغط للإلغاء" or "ندخل الحلبة…", s.online)
 	self.hooks.play({ mode = s.mode, hero = s.hero, skin = s.skin, level = s.level, online = s.online })
 end
 function Menu:waiting(text)
 	self.busy = text ~= nil
-	self.go.Ar.Text = text or "ابدأ القتال"
-	self.go.En.Text = text and "OATHSTEEL" or "FIGHT"
+	local story, train = self.section == "Story", self.section == "Play" and self.sel.mode == "Training"
+	self.go.Ar.Text = text or story and "ابدأ الفصل" or train and "ابدأ التدريب" or "ابدأ القتال"
+	self.go.En.Text = text and "OATHSTEEL" or story and "BEGIN" or train and "TRAIN" or "FIGHT"
 end
+---------------------------------------------------------------- saved profile
+function Menu:choices()
+	return { hero = self.sel.hero, skin = self.sel.skin, set = { Music = self.vols.Music, Sfx = self.vols.Sfx, Voice = self.vols.Voice, sens = self.sens, quality = self.quality } }
+end
+function Menu:profile(p, first)
+	local moved = p.story ~= self.prof.story
+	self.prof = p
+	if first then
+		self.sel.hero, self.sel.skin, self.sel.faction = p.hero, p.skin, Heroes.ById[p.hero].faction
+		self.vols = { Music = p.set.Music, Sfx = p.set.Sfx, Voice = p.set.Voice }
+		self.sens = p.set.sens
+	end
+	if moved then self.sel.step = nil end
+	self:refresh()
+end
+
+---------------------------------------------------------------- story scenes
+function Menu:chrome(on)
+	for _, i in { self.shade, self.page, self.go, self.plate, self.record } do i.Visible = on end
+	for _, i in self.side do i.Visible = on end
+end
+-- lines: { {who, text}, ... } spoken in the hall by the heroes themselves; then done()
+function Menu:scene(lines, foe, done)
+	self:chrome(false)
+	local n, finished = 0, false
+	local box = new("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 20, Parent = self.root })
+	local low = new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -26), Size = UDim2.new(1, -120, 0, 152), BackgroundColor3 = C.ink, BackgroundTransparency = 0.2, ZIndex = 21, Parent = box }, { Ui.corner(4), Ui.stroke(C.line, 1, 0.2) })
+	local who = Ui.text({ Position = UDim2.fromOffset(24, 12), Size = UDim2.new(1, -48, 0, 28), Text = "", FontFace = Ui.Bold, TextSize = 21, TextColor3 = C.gold, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 22, Parent = low })
+	local say = Ui.text({ Position = UDim2.fromOffset(24, 44), Size = UDim2.new(1, -48, 0, 74), Text = "", TextSize = 22, TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 22, Parent = low })
+	Ui.text({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 24, 1, -8), Size = UDim2.fromOffset(260, 20), Text = self.touch and "المس للمتابعة" or "اضغط للمتابعة", TextSize = 14, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22, Parent = low })
+	local function finish()
+		if finished then return end
+		finished = true
+		box:Destroy()
+		self.sceneNext = nil
+		self:chrome(true)
+		done()
+	end
+	local function nextLine()
+		n = n + 1
+		local l = lines[n]
+		if not l then return finish() end
+		local id = l[1]
+		local h = Heroes.ById[id]
+		who.Text = id == "narrator" and "" or id == "you" and "أنت" or id == "shadow" and "ظلّك" or h.Ar
+		who.TextColor3 = h and FAC[h.faction]:Lerp(C.white, 0.3) or id == "shadow" and C.red or C.gold
+		say.Text = l[2]
+		say.TextTransparency = 1
+		Ui.tween(say, 0.35, { TextTransparency = 0 })
+		if id == "you" then self.hooks.show(self.sel.hero, self.sel.skin)
+		elseif id == "shadow" then self.hooks.show(self.sel.hero, self.sel.skin % 3 + 1)
+		elseif h then self.hooks.show(id, foe and foe.hero == id and foe.skin or 1) end
+		Audio.ui("click")
+	end
+	Ui.button({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -60, 0, math.max(24, self.layer.top + 4)), Size = UDim2.fromOffset(110, 42), Ar = "تخطّي", small = true, ZIndex = 23, Parent = box, onClick = finish })
+	box.Activated:Connect(nextLine)
+	self.sceneNext = nextLine
+	nextLine()
+end
+function Menu:tell(step)
+	local s = Story.Steps[step]
+	if not s or step > self.prof.story + 1 then return end
+	self:scene(s.before, s.foes[1], function()
+		self:waiting("ندخل الحلبة…")
+		self.hooks.play({ mode = "Story", story = step, hero = self.sel.hero, skin = self.sel.skin, level = 2, online = false })
+	end)
+end
+
+---------------------------------------------------------------- after a match
+function Menu:outcome(r, request)
+	local story = r.mode == "Story" and request and request.story
+	if story and r.won then
+		self.section = "Story"
+		return self:scene(Story.Steps[story].after, Story.Steps[story].foes[1], function()
+			self.hooks.show(self.sel.hero, self.sel.skin)
+			self:card(r, request)
+		end)
+	end
+	self:card(r, request)
+end
+function Menu:card(r, request)
+	local story = r.mode == "Story" and request and request.story
+	local cover = new("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.black, BackgroundTransparency = 0.45, ZIndex = 20, Parent = self.root })
+	local box = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(520, 270), BackgroundColor3 = C.panel, BackgroundTransparency = 0.05, ZIndex = 21, Parent = cover }, { Ui.corner(5), Ui.stroke(r.won and C.gold or C.line, 2, 0) })
+	local train = r.mode == "Training"
+	local title = train and "صرت جاهزاً" or r.draw and "تعادل" or r.won and "النصر لك" or "هذه المرة سقطت"
+	local ended = story == #Story.Steps and r.won
+	local sub = train and "جرّب الآن مبارزة ضد بوت «مبتدئ»." or ended and "انتهت القصة. القَسَم عاد كاملاً." or story and (r.won and Story.Chapters[Story.Steps[story].chapter].Ar or "كل محاولة تُضعف خصمك قليلاً. ارجع له.") or ("النتيجة  %d - %d"):format(math.max(r.score[1], r.score[2]), math.min(r.score[1], r.score[2]))
+	Ui.text({ Position = UDim2.fromOffset(20, 26), Size = UDim2.new(1, -40, 0, 56), Text = title, FontFace = Ui.Bold, TextSize = 40, TextColor3 = r.won and C.gold or C.text, ZIndex = 22, Parent = box })
+	Ui.text({ Position = UDim2.fromOffset(20, 88), Size = UDim2.new(1, -40, 0, 50), Text = sub, TextSize = 19, TextColor3 = C.dim, ZIndex = 22, Parent = box })
+	local nextStep = story and r.won and story < #Story.Steps and story + 1
+	local acts = {}
+	if nextStep then acts[#acts + 1] = { "النزال التالي", "NEXT", function() self.section, self.sel.step = "Story", nextStep self:refresh() self:tell(nextStep) end }
+	elseif train then acts[#acts + 1] = { "إلى المبارزة", "DUEL", function() self.sel.mode, self.sel.level, self.sel.online = "Duel", 1, false self:open("Play") self:start() end }
+	elseif request and not ended then
+		acts[#acts + 1] = { "مرة ثانية", "AGAIN", function()
+			self:waiting(request.online and "نبحث عن خصم… اضغط للإلغاء" or "ندخل الحلبة…")
+			self.hooks.play(request)
+		end }
+	end
+	acts[#acts + 1] = { "القائمة", "MENU", function() end }
+	for i, a in acts do
+		Ui.button({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(#acts == 1 and 0.5 or i == 1 and 0.73 or 0.27, 0, 1, -28), Size = UDim2.fromOffset(220, 66), Ar = a[1], En = a[2], primary = i == 1, ZIndex = 22, Parent = box, onClick = function()
+			Audio.ui("click")
+			cover:Destroy()
+			a[3]()
+		end })
+	end
+	self.cover, self.acts = cover, acts
+end
+
 function Menu:show(on)
+	if not on and self.cover then self.cover:Destroy() self.cover = nil end
 	self.root.Visible = on
 	if on then
 		self:waiting(nil)

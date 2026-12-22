@@ -821,7 +821,8 @@ local function palette(L, skin)
 	}
 end
 
-local cache = {}
+local cache, pending, recent = {}, {}, {}
+Builder.CacheSize = 10 -- phones should not keep every hero in memory
 
 local function assemble(heroId, skin)
 	local L = assert(Looks[heroId], "no look for " .. heroId)
@@ -865,7 +866,10 @@ local function assemble(heroId, skin)
 	end
 	local pal = palette(L, skin)
 	local scale = L.scale or 1
+	-- mesh parts are made asynchronously, so all pieces are requested together
+	local left = #order
 	for _, e in order do
+		task.spawn(function()
 		if scale ~= 1 then
 			for i, p in e.g.v do e.g.v[i] = p * scale end
 			for _, p in e.g.prims do p.cf, p.size = CF(p.cf.Position * scale) * p.cf.Rotation, p.size * scale end
@@ -878,7 +882,11 @@ local function assemble(heroId, skin)
 			w.Parent = part
 			part.Parent = model
 		end
+		left = left - 1
+		end)
 	end
+	local t0 = os.clock()
+	while left > 0 and os.clock() - t0 < 12 do task.wait() end
 	model:SetAttribute("Scale", scale)
 	model:SetAttribute("Hero", heroId)
 	return model
@@ -888,13 +896,27 @@ end
 function Builder.build(heroId, skin)
 	skin = skin or 1
 	local key = heroId .. ":" .. skin .. ":" .. Forge.Segments
-	if not cache[key] then cache[key] = assemble(heroId, skin) end
+	while pending[key] do task.wait() end -- someone else is already building this one
+	if not cache[key] then
+		pending[key] = true
+		local ok, made = pcall(assemble, heroId, skin)
+		pending[key] = nil
+		if not ok then error(made, 0) end
+		cache[key] = made
+		recent[#recent + 1] = key
+		if #recent > Builder.CacheSize then
+			local old = table.remove(recent, 1)
+			if cache[old] then cache[old]:Destroy() end
+			cache[old] = nil
+		end
+	end
 	return cache[key]:Clone()
 end
 
 function Builder.clearCache()
 	for _, m in cache do m:Destroy() end
 	table.clear(cache)
+	table.clear(recent)
 end
 
 return Builder

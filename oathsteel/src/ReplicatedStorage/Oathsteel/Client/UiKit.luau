@@ -1,5 +1,6 @@
 -- OATHSTEEL interface kit: one palette, one scale rule, a few building blocks.
 local TweenService = game:GetService("TweenService")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local Ui = {}
 
@@ -48,7 +49,9 @@ end
 -- The host decides where a layer is mounted; tests replace it with a surface in the 3D view.
 function Ui.host(name, order)
 	local g = new("ScreenGui", { Name = name, DisplayOrder = order, ResetOnSpawn = false, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets })
-	g.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local pg = Players.LocalPlayer:WaitForChild("PlayerGui")
+	pcall(function() pg.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor end)
+	g.Parent = pg
 	return g
 end
 
@@ -58,7 +61,7 @@ function Ui.layer(name, order)
 	local gui = Ui.host(name, order)
 	local scale = new("UIScale", {})
 	local root = new("Frame", { Name = "Root", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = gui }, { scale })
-	local layer = { gui = gui, root = root, scale = scale, w = 1280, h = 720 }
+	local layer = { gui = gui, root = root, scale = scale, w = 1280, h = 720, top = 0 }
 	local function fit()
 		local v = gui.AbsoluteSize
 		if v.X < 10 or v.Y < 10 then return end
@@ -66,6 +69,9 @@ function Ui.layer(name, order)
 		scale.Scale = s
 		root.Size = UDim2.fromScale(1 / s, 1 / s)
 		layer.w, layer.h = v.X / s, v.Y / s
+		-- height of the Roblox top bar in layout units; nothing important sits under it
+		layer.top = math.max(0, GuiService:GetGuiInset().Y) / s
+		if layer.onFit then layer.onFit(layer) end
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	fit()
@@ -94,6 +100,7 @@ function Ui.button(props)
 	else
 		Ui.text({ Name = "Ar", Size = UDim2.new(1, -8, 1, 0), Position = UDim2.fromOffset(4, 0), Text = Ar or En, FontFace = Ui.Bold, TextSize = small and 15 or 20, TextColor3 = col, Parent = b })
 	end
+	for _, t in b:GetChildren() do if t:IsA("TextLabel") then t.ZIndex = b.ZIndex + 1 end end
 	local rest = b.BackgroundColor3
 	b.MouseEnter:Connect(function() if b.Active then Ui.tween(b, 0.12, { BackgroundColor3 = (b:GetAttribute("Rest") or rest):Lerp(C.white, 0.14) }) end end)
 	b.MouseLeave:Connect(function() Ui.tween(b, 0.18, { BackgroundColor3 = b:GetAttribute("Rest") or rest }) end)

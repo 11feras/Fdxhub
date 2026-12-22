@@ -35,6 +35,7 @@ Config.State = {
 Config.Combat = {
 	ParryEarly = 0.24, -- earliest press before impact that still parries
 	ParryLate = 0.02,
+	Ease = 0.07, -- people get this much extra room on parry, deflect and grab break; bots do not
 	DodgeTime = 0.62,
 	DodgeIFrom = 0.08,
 	DodgeITo = 0.36,
@@ -102,6 +103,8 @@ Config.Modes = {
 	Duel = { Teams = 2, Size = 1, Rounds = 3, En = "DUEL 1v1", Ar = "مبارزة 1 ضد 1", Ready = true },
 	Brawl = { Teams = 2, Size = 2, Rounds = 3, En = "BRAWL 2v2", Ar = "اشتباك 2 ضد 2", Ready = true },
 	Conquest = { Teams = 2, Size = 4, Rounds = 1, En = "BANNERS 4v4", Ar = "الرايات 4 ضد 4", Ready = false },
+	Story = { Teams = 2, Size = 1, Rounds = 1, En = "STORY", Ar = "القصة", Ready = true, Hidden = true },
+	Training = { Teams = 2, Size = 1, Rounds = 1, En = "TRAINING", Ar = "التدريب", Ready = true, Hidden = true },
 }
 Config.RoundTime = 150
 Config.IntroTime = 4.2

@@ -164,7 +164,7 @@ end
 function Sim:press(id, action, arg)
 	local f = self.f[id]
 	if not f or f.dead or self.frozen then return end
-	if action == "gb" and f.st == S.Held and f.t <= C.BreakWindow then
+	if action == "gb" and f.st == S.Held and f.t <= C.BreakWindow + (f.ease or 0) + (f.lag or 0) then
 		local o = f.other and self.f[f.other]
 		if o then
 			self:emit("break", { id = f.id, by = o.id })
@@ -184,7 +184,7 @@ function Sim:tryParry(f)
 		local m = o.move
 		local left = self:impactIn(o)
 		if left and m.k ~= "bash" and m.k ~= "shot" and m.k ~= "grab" and o.target == f.id
-			and left <= C.ParryEarly and left >= C.ParryLate and guardMatches(f, o.dir) then
+			and left <= C.ParryEarly + (f.ease or 0) and left >= C.ParryLate and guardMatches(f, o.dir) then
 			f.parry = o.id
 			f.parryT = left + 0.05
 			return true
@@ -227,6 +227,12 @@ function Sim:start(f, name)
 	if not f.target then
 		local o, d = self:nearestEnemy(f)
 		if o and d < 16 then f.target = o.id end
+	end
+	-- bashes and shots can only be dodged, so a person on a slow connection gets the time back
+	if m.k == "bash" or m.k == "shot" then
+		local o = f.target and self.f[f.target]
+		local late = o and math.min(o.lag or 0, 0.12) or 0
+		f.wind, f.len = f.wind + late, f.len + late
 	end
 	self:emit("start", { id = f.id, move = m.index, dir = f.dir, ub = self:unblockable(f) or nil })
 	return true
@@ -447,8 +453,8 @@ function Sim:resolve(f, v)
 
 	-- 1. evasion and deflects
 	if v.st == S.Dodge then
-		local inI = v.t >= C.DodgeIFrom and v.t <= C.DodgeITo
-		if directional and v.hero.deflect and v.t >= C.DeflectFrom and v.t <= C.DeflectTo then
+		local inI = v.t >= C.DodgeIFrom - (v.lag or 0) and v.t <= C.DodgeITo
+		if directional and v.hero.deflect and v.t >= C.DeflectFrom and v.t <= C.DeflectTo + (v.ease or 0) then
 			local side = v.dside > 0.4 and 3 or v.dside < -0.4 and 2 or 1
 			if side == MIRROR[f.dir] or (f.dir == 1 and side ~= 1) then
 				v.deflectT = 0.45

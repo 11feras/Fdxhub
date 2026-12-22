@@ -4,8 +4,10 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Oathsteel"):WaitForChild("Shared")
 local Config = require(Shared.Config) :: any
 local Heroes = require(Shared.Heroes) :: any
+local Story = require(Shared.Story) :: any
 
 local Guard = {}
+Guard.now = os.clock -- tests run on their own clock
 
 local ACTIONS = { light = true, heavy = true, gb = true, dodge = true, feint = true, special = true, wrath = true }
 type Bucket = { tokens: number, at: number }
@@ -17,7 +19,7 @@ function Guard.allow(player: Player, kind: string, capacity: number, refill: num
 		mine = {}
 		buckets[player] = mine
 	end
-	local now = os.clock()
+	local now = Guard.now()
 	local b = mine[kind]
 	if not b then
 		b = { tokens = capacity, at = now }
@@ -58,14 +60,21 @@ function Guard.request(r: any): any?
 	local mode = type(r.mode) == "string" and Config.Modes[r.mode]
 	if not mode or not mode.Ready then return nil end
 	if type(r.hero) ~= "string" or not Heroes.ById[r.hero] then return nil end
+	-- a story request names a step; whether it is unlocked is checked against the saved progress
+	local story = nil
+	if r.mode == "Story" then
+		if not finite(r.story) or r.story % 1 ~= 0 or not Story.Steps[r.story] then return nil end
+		story = r.story
+	end
 	local foe = type(r.foe) == "string" and Heroes.ById[r.foe] and r.foe or nil
 	return {
 		mode = r.mode,
 		hero = r.hero,
 		skin = (r.skin == 2 or r.skin == 3) and r.skin or 1,
 		level = (r.level == 1 or r.level == 3) and r.level or 2,
-		online = r.online == true,
+		online = r.online == true and not mode.Hidden,
 		foe = foe,
+		story = story,
 	}
 end
 

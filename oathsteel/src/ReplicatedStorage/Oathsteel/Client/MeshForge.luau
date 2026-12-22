@@ -7,6 +7,7 @@ local Forge = {}
 Forge.__index = Forge
 Forge.Segments = 12
 Forge.MeshApi = true
+local misses = 0 -- one failed piece falls back alone; repeated failures switch the API off
 
 local sin, cos, abs, sign, rad, floor = math.sin, math.cos, math.abs, math.sign, math.rad, math.floor
 local V3 = Vector3.new
@@ -240,15 +241,21 @@ function Forge:bake(look)
 				local pa, pb, pc = self.v[a], self.v[b], self.v[c]
 				if (pb - pa):Cross(pc - pa).Magnitude > 1e-7 then em:AddTriangle(ids[a], ids[b], ids[c]) end
 			end
-			return AssetService:CreateMeshPartAsync(Content.fromObject(em), { CollisionFidelity = Enum.CollisionFidelity.Box })
+			if Forge.TestDelay then task.wait(Forge.TestDelay) end
+			local made = AssetService:CreateMeshPartAsync(Content.fromObject(em), { CollisionFidelity = Enum.CollisionFidelity.Box })
+			return made
 		end)
 		if ok and part then
+			misses = 0
 			style(part, look)
 			part.DoubleSided = look.double or false
 			return { { part, CFrame.new(mid) } }
 		end
-		Forge.MeshApi = false
-		warn("[Oathsteel] Mesh API unavailable, using primitive armour: " .. tostring(part))
+		misses = misses + 1
+		if misses >= 4 and Forge.MeshApi then
+			Forge.MeshApi = false
+			warn("[Oathsteel] Mesh API unavailable, using simple armour. Turn on 'Enable Mesh / Image APIs' in the experience settings. " .. tostring(part))
+		end
 	end
 	local out = {}
 	for _, p in self.prims do

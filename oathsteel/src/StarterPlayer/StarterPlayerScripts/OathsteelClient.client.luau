@@ -46,7 +46,7 @@ Remotes.Event.OnClientEvent:Connect(function(name, data) core:event(name, data) 
 Remotes.Snapshot.OnClientEvent:Connect(function(b) core:snapshot(b) end)
 
 local reported = 0
-RunService:BindToRenderStep("Oathsteel", Enum.RenderPriority.Camera.Value, function(dt)
+RunService:BindToRenderStep("Oathsteel", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local ok, err = xpcall(core.step, debug.traceback, core, dt)
 	if not ok and reported < 5 then
 		reported = reported + 1
