@@ -30,7 +30,21 @@ local function sector(v) -- screen vector (y down) to guard direction
 end
 
 function Input:act(a)
-	if self.on then self.hooks.act(a) end
+	if self.on and not self.quiet then self.hooks.act(a) end
+end
+-- between rounds and during finishers the buttons do nothing, so they leave the screen
+function Input:hush(on)
+	if self.quiet == on then return end
+	self.quiet = on
+	if self.pad then self.pad.root.Visible = self.on and not on end
+end
+-- lights up a touch button while its action is available
+function Input:glow(id, on)
+	local b = self.buttons and self.buttons[id]
+	if not b or b:GetAttribute("Glow") == on then return end
+	b:SetAttribute("Glow", on)
+	Ui.tween(b, 0.2, { BackgroundColor3 = on and C.gold:Lerp(C.ink, 0.35) or C.panel })
+	b:FindFirstChildOfClass("UIStroke").Thickness = on and 4.5 or 2.5
 end
 
 function Input:listen()
@@ -99,7 +113,7 @@ end
 function Input:enable(on)
 	self.on = on
 	self.move, self.thumb = Vector2.zero, nil
-	if self.pad then self.pad.root.Visible = on end
+	if self.pad then self.pad.root.Visible = on and not self.quiet end
 	if not self.touch then
 		pcall(function()
 			UserInputService.MouseBehavior = on and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
@@ -195,7 +209,8 @@ function Input:buildTouch()
 		Ui.text({ Name = "En", Size = UDim2.new(1, -4, 0, 14), Position = UDim2.new(0, 2, 0.5, 5), Text = En, TextSize = 11, TextColor3 = C.dim, TextWrapped = false, Parent = b })
 		b.InputBegan:Connect(function(i)
 			if i.UserInputType ~= T.Touch and i.UserInputType ~= T.MouseButton1 then return end
-			b.BackgroundTransparency = 0
+			b.BackgroundTransparency, b.Size = 0, UDim2.fromOffset(r * 1.76, r * 1.76)
+			Ui.tween(b, 0.18, { Size = UDim2.fromOffset(r * 2, r * 2) }, Enum.EasingStyle.Back)
 			if id == "lock" then
 				if self.on then self.hooks.lock() end
 			else

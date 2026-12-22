@@ -111,22 +111,37 @@ function World.build()
 	local rng = Random.new(77)
 	local R = Config.Arena.Radius
 
-	-- floor: great stone drum with inlaid rings and worn slabs
-	disc(ring, CF(0, -6, 0), R + 3, 12, M.Slate, STONE2)
-	for i, r in { R + 1.5, R - 3, R - 11, R - 19, 13, 5 } do
-		disc(ring, CF(0, -0.5 + i * 0.012, 0), r, 1, i % 2 == 0 and M.Cobblestone or M.Slate, i % 2 == 0 and STONE or Color3.fromRGB(98, 90, 88))
+	-- floor: a stone drum paved with rings of cut slabs; tops stay between 0 and 0.07 so nobody floats
+	disc(ring, CF(0, -6.06, 0), R + 3, 12, M.Slate, Color3.fromRGB(58, 56, 64))
+	local PAVE, PAVE2, BRONZE = Color3.fromRGB(112, 112, 122), Color3.fromRGB(70, 70, 80), Color3.fromRGB(112, 86, 50)
+	local function slab(r0, r1, a, wide, lift, color, mat)
+		return part(ring, { Name = "Slab", CastShadow = false, Size = V3(wide, 0.6, r1 - r0), CFrame = A(0, a, 0) * CF(0, lift - 0.3, (r0 + r1) / 2), Material = mat, Color = color })
 	end
-	for i = 1, 46 do
-		local a, d = rng:NextNumber(0, math.pi * 2), math.sqrt(rng:NextNumber(0.05, 1)) * (R - 3)
-		part(ring, { Size = V3(rng:NextNumber(3, 6.5), 0.2, rng:NextNumber(2.4, 5)), CFrame = CF(math.cos(a) * d, 0.0, math.sin(a) * d) * A(0, rng:NextNumber(0, 6), 0), Material = rng:NextNumber() < 0.5 and M.Slate or M.Concrete, Color = STONE:Lerp(DARKSTONE, rng:NextNumber(0, 0.6)) })
-	end
-	for i = 0, 9 do
-		if i ~= 2 and i ~= 7 then
-			local a = i / 10 * math.pi * 2
-			part(ring, { Size = V3(6.2, 0.1, 0.9), CFrame = CF(0, 0.12, 0) * A(0, a, 0) * CF(0, 0, 9.6), Material = M.Metal, Color = Color3.fromRGB(150, 112, 62) })
+	for i, d in { { 5.5, 8.4, 13 }, { 8.6, 12, 17 }, { 13, 17.4, 21 }, { 17.6, 22.4, 26 }, { 22.6, 27.8, 31 }, { 28, 33.4, 36 }, { 33.6, 39, 41 }, { 39.2, 42.9, 46 } } do
+		for k = 1, d[3] do
+			local a = (k + i * 0.37) / d[3] * math.pi * 2
+			local worn = rng:NextNumber()
+			local tone = PAVE:Lerp(PAVE2, rng:NextNumber(0, 0.75) * (i % 2 == 0 and 1 or 0.7))
+			slab(d[1], d[2], a, (d[1] * 0.08 + d[2] * 0.92) * 2 * math.pi / d[3] - 0.12, worn < 0.08 and -0.03 or rng:NextNumber(0.01, 0.045), tone, worn > 0.7 and M.Limestone or M.Slate).CFrame *= A(rad(rng:NextNumber(-0.25, 0.25)), rad(rng:NextNumber(-0.6, 0.6)), 0)
 		end
 	end
-	part(ring, { Size = V3(0.8, 0.1, 25), CFrame = CF(0, 0.14, 0) * A(0, rad(18), 0), Material = M.Metal, Color = Color3.fromRGB(150, 112, 62) })
+	-- a thin bronze ring marks striking distance around the seal of the oath
+	for k = 1, 44 do slab(12.32, 12.68, k / 44 * math.pi * 2, 1.82, 0.055, BRONZE, M.CorrodedMetal) end
+	disc(ring, CF(0, -0.27, 0), 5.35, 0.6, M.Limestone, PAVE:Lerp(PAVE2, 0.35))
+	for k = 1, 30 do slab(4.85, 5.2, k / 30 * math.pi * 2, 1.12, 0.06, BRONZE, M.CorrodedMetal) end
+	for i = 0, 9 do
+		if i ~= 2 and i ~= 7 then slab(2.7, 3.35, i / 10 * math.pi * 2, 1.75, 0.055, BRONZE, M.CorrodedMetal) end
+	end
+	part(ring, { Name = "Slab", CastShadow = false, Size = V3(0.5, 0.6, 9), CFrame = CF(0, -0.23, 0) * A(0, rad(18), 0), Material = M.CorrodedMetal, Color = BRONZE })
+	-- cracked stones hang over the two open sides, so the drop reads from anywhere in the ring
+	for _, s in { 0, math.pi } do
+		for k = -4, 4 do
+			local a = s + k * 0.1
+			local out = R + 3.4 + rng:NextNumber(0, 2.2)
+			part(ring, { Size = V3(rng:NextNumber(2.4, 4.2), rng:NextNumber(0.8, 1.8), rng:NextNumber(3, 5)), CFrame = CF(math.cos(a) * out, -0.9 - rng:NextNumber(0, 0.7), math.sin(a) * out) * A(rad(rng:NextNumber(-14, 14)), -a + rad(rng:NextNumber(-20, 20)), rad(rng:NextNumber(-14, 14))), Material = M.Slate, Color = PAVE2:Lerp(DARKSTONE, rng:NextNumber(0, 0.7)) })
+			if k % 2 == 0 then part(ring, { Size = V3(0.9, 0.5, 0.8) * rng:NextNumber(0.6, 1.3), CFrame = CF(math.cos(a) * (R + 1.4), 0.2, math.sin(a) * (R + 1.4)) * A(rng:NextNumber(0, 3), rng:NextNumber(0, 6), 0), Material = M.Slate, Color = PAVE }) end
+		end
+	end
 
 	-- walls, battlements and columns; two sides are broken open over the drop
 	for deg = 0, 350, 10 do
@@ -221,9 +236,10 @@ function World.build()
 		for k = 0, 9 do
 			local u = k / 9
 			local jx, jz = rng:NextNumber(-1, 1) * 7 * (1 - u), rng:NextNumber(-1, 1) * 7 * (1 - u)
-			T:FillCylinder(CF(math.cos(a) * d + jx, -72 + h * (u + 0.05), math.sin(a) * d + jz) * A(rng:NextNumber(-0.12, 0.12), 0, rng:NextNumber(-0.12, 0.12)), h / 8, math.max(4, base * (1 - u) ^ 1.25), h > 125 and u > 0.75 and M.Snow or u > 0.3 and M.Rock or M.Basalt)
+			T:FillCylinder(CF(math.cos(a) * d + jx, -72 + h * (u + 0.05), math.sin(a) * d + jz) * A(rng:NextNumber(-0.12, 0.12), 0, rng:NextNumber(-0.12, 0.12)), h / 8, math.max(4, base * (1 - u) ^ 1.25), u > 0.3 and M.Rock or M.Basalt)
 		end
 	end
+	if not T:FindFirstChildOfClass("Clouds") then Instance.new("Clouds").Parent = T end
 	T:SetMaterialColor(M.CrackedLava, Color3.fromRGB(255, 92, 28))
 	T:SetMaterialColor(M.Rock, Color3.fromRGB(74, 66, 72))
 	T:SetMaterialColor(M.Basalt, Color3.fromRGB(48, 42, 48))
@@ -254,7 +270,11 @@ function World.mood(kind)
 	local a = fx("Atmosphere")
 	a.Density, a.Offset, a.Glare, a.Haze = menu and 0.3 or 0.3, 0.1, 0.35, menu and 1.6 or 1.9
 	a.Color, a.Decay = Color3.fromRGB(206, 150, 120), Color3.fromRGB(96, 52, 58)
+	-- low broken cloud lit from below by the sunset
+	local sky = workspace.Terrain:FindFirstChildOfClass("Clouds")
+	if sky then sky.Cover, sky.Density, sky.Color = 0.6, 0.5, Color3.fromRGB(255, 184, 146) end
 	local c = fx("ColorCorrectionEffect")
+	World.low = 0
 	c.Brightness, c.Contrast, c.Saturation, c.TintColor = 0.01, 0.16, 0.04, Color3.fromRGB(255, 243, 230)
 	local s = fx("SunRaysEffect")
 	s.Intensity, s.Spread = 0.09, 0.75
@@ -263,6 +283,13 @@ function World.mood(kind)
 	local d = fx("DepthOfFieldEffect")
 	d.Enabled = menu
 	d.FocusDistance, d.InFocusRadius, d.NearIntensity, d.FarIntensity = 13, 9, 0, 0.35
+end
+
+-- colour drains a little as the player comes close to falling; v runs from 0 to 1
+function World.drain(v)
+	if math.abs(v - (World.low or 0)) < 0.02 then return end
+	World.low = v
+	fx("ColorCorrectionEffect").Saturation = 0.04 - 0.42 * v
 end
 
 function World.quality(name)
@@ -277,7 +304,9 @@ function World.quality(name)
 				i.Rate = base * q.Particles
 			elseif i:IsA("PointLight") then
 				i.Shadows = name == "Ultra"
-				i.Range = name == "Low" and 14 or 24
+				local base = i:GetAttribute("Base") or i.Range
+				i:SetAttribute("Base", base)
+				i.Range = name == "Low" and base * 0.6 or base
 			end
 		end
 	end

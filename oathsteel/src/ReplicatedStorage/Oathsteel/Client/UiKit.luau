@@ -102,11 +102,27 @@ function Ui.button(props)
 	end
 	for _, t in b:GetChildren() do if t:IsA("TextLabel") then t.ZIndex = b.ZIndex + 1 end end
 	local rest = b.BackgroundColor3
-	b.MouseEnter:Connect(function() if b.Active then Ui.tween(b, 0.12, { BackgroundColor3 = (b:GetAttribute("Rest") or rest):Lerp(C.white, 0.14) }) end end)
+	b.MouseButton1Down:Connect(function() b.BackgroundColor3 = (b:GetAttribute("Rest") or rest):Lerp(C.white, 0.34) end)
+	b.MouseButton1Up:Connect(function() Ui.tween(b, 0.22, { BackgroundColor3 = b:GetAttribute("Rest") or rest }) end)
+	b.MouseEnter:Connect(function() if b.Active then if Ui.onHover and not Ui.touch then Ui.onHover() end Ui.tween(b, 0.12, { BackgroundColor3 = (b:GetAttribute("Rest") or rest):Lerp(C.white, 0.14) }) end end)
 	b.MouseLeave:Connect(function() Ui.tween(b, 0.18, { BackgroundColor3 = b:GetAttribute("Rest") or rest }) end)
 	if click then b.Activated:Connect(function() click(b) end) end
 	return b
 end
+-- colour that lives on the four edges of the screen; set strength from 0 to 1
+function Ui.edges(parent, color, z)
+	local e = { v = 0 }
+	for i, d in { { 0, 0, 1, 0.36, 90 }, { 0, 1, 1, 0.36, -90 }, { 0, 0, 0.24, 1, 0 }, { 1, 0, 0.24, 1, 180 } } do
+		e[i] = new("Frame", { AnchorPoint = Vector2.new(d[1], d[2]), Position = UDim2.fromScale(d[1], d[2]), Size = UDim2.fromScale(d[3], d[4]), BackgroundColor3 = color, BackgroundTransparency = 1, ZIndex = z, Parent = parent }, { new("UIGradient", { Rotation = d[5], Transparency = NumberSequence.new(0, 1) }) })
+	end
+	function e.set(v)
+		if math.abs(v - e.v) < 0.01 and v > 0 or v == e.v then return end
+		e.v = v
+		for i = 1, 4 do e[i].BackgroundTransparency = 1 - v end
+	end
+	return e
+end
+
 function Ui.mark(b, on, color)
 	local C = Ui.C
 	local rest = on and (color or C.gold):Lerp(C.ink, 0.55) or C.raised

@@ -605,6 +605,17 @@ end
 function Animator:showPose(kind)
 	local g = self:guardPose(1)
 	if kind == "guard" then return self:guardPose(3) end
+	if kind == "victory" then
+		-- the weapon goes up, the chest opens, the chin follows the blade
+		local p = pose(g, { y = -0.02, h = V3(2, -14, 0), c = V3(9, -6, 0), n = V3(14, 12, 0), fl = V3(-0.55, 0, -0.35), fr = V3(0.55, 0, 0.4), off = 0, l = lh(-1.05, 3.1, -0.1) })
+		if self.class == "pole" then p.w = W(1.0, 5.2, -0.2, 0.12, 1, 0.02)
+		elseif self.class == "heavy2" then p.w = W(0.85, 5.1, -0.45, 0.3, 0.95, 0.1, 0, 0.1, -1)
+		elseif self.class == "dual" then p.w, p.l = W(1.05, 5.3, -0.3, 0.3, 0.95, 0, 0, 0, -1), W(-1.05, 5.3, -0.3, -0.3, 0.95, 0, 0, 0, -1)
+		else p.w = W(0.85, 5.4, -0.35, 0.12, 0.98, -0.08, 0, 0, -1) end
+		if self.class == "shield" then p.l = lh(-0.95, 3.7, -0.65, 30)
+		elseif self.class == "offhand" then p.l = self.pistol and W(-1.0, 3.2, -0.5, 0, -0.9, -0.4, 0, 0, -1) or lh(-1.1, 3.7, -0.6) end
+		return p
+	end
 	local cl = self.class
 	local p = pose(g, { y = -0.04, h = V3(0, -10, 0), c = V3(2, 4, 0), n = V3(2, 8, 0), fl = V3(-0.4, 0, -0.25), fr = V3(0.45, 0, 0.3), off = 0, l = lh(-1.0, 3.15, -0.15) })
 	if cl == "pole" then p.w = W(1.15, 3.9, -0.35, 0.02, 1, 0.05)

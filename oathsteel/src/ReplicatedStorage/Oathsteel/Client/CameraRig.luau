@@ -5,11 +5,14 @@ local Rig = {}
 Rig.__index = Rig
 
 function Rig.new(camera)
-	local self = setmetatable({ cam = camera, mode = "menu", cf = CF(Config.Stage + V3(0, 5, 14)), fov = 45, shakeT = 0, yaw = 0, pitch = -0.16, t = 0, spin = 0, side = 1, menuShift = 2.9, seed = math.random() * 100 }, Rig)
+	local self = setmetatable({ cam = camera, mode = "menu", cf = CF(Config.Stage + V3(0, 5, 14)), fov = 45, shakeT = 0, kick = 0, yaw = 0, pitch = -0.16, t = 0, spin = 0, side = 1, seed = math.random() * 100 }, Rig)
 	return self
 end
 
 function Rig:shake(p) self.shakeT = math.min(1, self.shakeT + p) end
+
+-- a quick push in on a big moment
+function Rig:punch(p) self.kick = math.min(1, self.kick + p) end
 
 function Rig:cut(mode)
 	self.mode, self.t, self.snap = mode, 0, true
@@ -26,7 +29,9 @@ function Rig:step(dt, c)
 		local sway = math.sin(self.t * 0.21) * 0.1
 		local eye = focus + V3(math.sin(sway) * 14.5, 4.6 + math.sin(self.t * 0.33) * 0.12, math.cos(sway) * 14.5)
 		goal = CFrame.lookAt(eye, focus + V3(0, 3.35, 0))
-		goal = goal + goal.RightVector * -self.menuShift
+		-- c.centre: where across the screen (0 to 1) the hero stands, so the page never covers them
+		local v = self.cam.ViewportSize
+		goal = goal - goal.RightVector * ((c.centre or 0.5) - 0.5) * 2 * 14.5 * math.tan(math.rad(20)) * (v.X / math.max(v.Y, 1))
 		fov, k = 40, 4
 	elseif self.mode == "intro" and c.me and c.foe then
 		-- slow pass across both fighters before the first blow
@@ -34,13 +39,20 @@ function Rig:step(dt, c)
 		local d = flat(c.foe - c.me)
 		d = d.Magnitude > 0.1 and d.Unit or V3(0, 0, -1)
 		local right = V3(-d.Z, 0, d.X)
-		local u = math.clamp(self.t / 3.4, 0, 1)
+		local u = math.clamp(self.t / (self.introTime or 3.4), 0, 1)
 		u = u * u * (3 - 2 * u)
 		local a = math.rad(70) * (1 - u)
 		local dist = 21 - 7 * u
 		local eye = c.me + V3(0, 3.4 + 2.2 * (1 - u), 0) - (d * math.cos(a) + right * -math.sin(a)) * dist * (0.55 + 0.1 * u) + right * 2.4 * u
 		goal = CFrame.lookAt(eye, mid + V3(0, 3.2, 0))
 		fov, k = 50, 6
+	elseif self.mode == "victory" and c.hero then
+		-- low, slow turn around whoever is still standing
+		local a = c.heroYaw + self.side * (math.rad(38) + self.t * 0.16)
+		local far = 9.2 - math.min(self.t, 4) * 0.35
+		local eye = c.hero + V3(-math.sin(a) * far, 2.1 + math.min(self.t, 4) * 0.2, -math.cos(a) * far)
+		goal = CFrame.lookAt(eye, c.hero + V3(0, 3.7, 0))
+		fov, k = 48, 3.2
 	elseif self.mode == "execute" and c.ex then
 		local a, b = c.ex.a, c.ex.b
 		local mid = (a + b) / 2
@@ -59,10 +71,10 @@ function Rig:step(dt, c)
 			local right = V3(-d.Z, 0, d.X)
 			self.yaw = math.atan2(-d.X, -d.Z)
 			-- the player stands left of centre so the enemy is never hidden, even in a clinch
-			local near = math.clamp((9 - dist) / 5, 0, 1)
-			local back = (c.wide and 13.5 or 10.5) + near * 1.2
-			local eye = c.me - d * back + right * (3.9 + near * 1.6) + V3(0, 6.0 + near * 0.9, 0)
-			goal = CFrame.lookAt(eye, c.me:Lerp(c.foe, 0.7) + right * (1.7 - near * 0.5) + V3(0, 3.0, 0))
+			local near = math.clamp((10 - dist) / 5, 0, 1)
+			local back = (c.wide and 12.5 or 9.4) + near * 1.3
+			local eye = c.me - d * back + right * (5.4 + near * 1.5) + V3(0, 5.5 + near * 0.8, 0)
+			goal = CFrame.lookAt(eye, c.me:Lerp(c.foe, 0.72) + right * (0.9 - near * 0.3) + V3(0, 3.1, 0))
 		else
 			local l = c.look or Vector2.zero
 			self.yaw = self.yaw - l.X
@@ -89,6 +101,7 @@ function Rig:step(dt, c)
 		self.cf = self.cf:Lerp(goal, u)
 		self.fov = self.fov + (fov - self.fov) * u
 	end
+	self.kick = self.kick * math.exp(-7 * dt)
 	self.shakeT = math.max(0, self.shakeT - dt * 2.4)
 	local s = self.shakeT * self.shakeT
 	local n = self.t * 24 + self.seed
@@ -98,7 +111,7 @@ function Rig:step(dt, c)
 	end
 	self.cam.CFrame = out
 	self.cam.Focus = CF(out.Position + out.LookVector * 14)
-	self.cam.FieldOfView = self.fov
+	self.cam.FieldOfView = self.fov - self.kick * 9
 end
 
 return Rig

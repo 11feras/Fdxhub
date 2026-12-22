@@ -123,6 +123,42 @@ function Effects:detach(rig)
 	end
 end
 
+-- soft contact shadow, so feet stay on the ground when real shadows are switched off
+function Effects:shadow(rig)
+	local set = {}
+	for i, r in { 2.1, 1.35 } do
+		local p = ghost(self.folder, "Shadow")
+		p.Shape, p.Material, p.Color = Enum.PartType.Cylinder, Enum.Material.SmoothPlastic, Color3.new(0, 0, 0)
+		p.Size = V3(0.02, r * 2 * rig.scale, r * 2 * rig.scale)
+		set[i] = p
+	end
+	return set
+end
+function Effects:shadowStep(set, pos, strong)
+	local lift = math.clamp(-pos.Y / 6, 0, 1) -- fades away under someone who falls off the edge
+	for i, p in set do
+		p.Transparency = 1 - (strong and 0.34 or 0.16) * (1 - lift)
+		p.CFrame = CF(pos.X, 0.075 + i * 0.012, pos.Z) * CFrame.Angles(0, 0, math.pi / 2)
+	end
+end
+
+-- the line a blade leaves as it bites: thin, bright, gone in a blink
+function Effects:cut(at, face, lean, size, color)
+	local p = ghost(self.folder, "Cut")
+	p.Material, p.Color, p.Transparency = Enum.Material.Neon, color or rgb(255, 232, 214), 0.05
+	local cf = CFrame.lookAt(at, at + face) * CFrame.Angles(0, 0, lean)
+	p.Size, p.CFrame = V3(0.12, size * 0.4, 0.05), cf
+	TweenService:Create(p, TweenInfo.new(0.17, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Size = V3(0.01, size, 0.02), Transparency = 1 }):Play()
+	task.delay(0.22, p.Destroy, p)
+end
+-- a ball of light that bursts outward when steel meets steel at the right moment
+function Effects:clash(at, color, size)
+	local p = ghost(self.folder, "Clash")
+	p.Shape, p.Material, p.Color, p.Transparency, p.Size, p.CFrame = Enum.PartType.Ball, Enum.Material.Neon, color, 0.35, V3(0.4, 0.4, 0.4), CF(at)
+	TweenService:Create(p, TweenInfo.new(0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Size = V3(size, size, size), Transparency = 1 }):Play()
+	task.delay(0.25, p.Destroy, p)
+end
+
 -- a bright streak for shots, thrown chains and gusts
 function Effects:streak(from, to, color, width, time)
 	local d = to - from

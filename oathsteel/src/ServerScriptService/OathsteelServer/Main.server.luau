@@ -48,6 +48,7 @@ local net = {
 }
 local matches, matchOf, queues = {}, {}, {}
 local nextId = 0
+local waiting = {} -- players whose story request is waiting for their saved progress
 local rng = Random.new()
 
 local function randomHero()
@@ -104,8 +105,20 @@ Remotes.Lobby.OnServerEvent:Connect(function(player, what, data)
 		local r = Guard.request(data)
 		if not r or matchOf[player] then return end
 		if r.story then
+			-- saved progress may still be loading when an eager player presses the button
+			if waiting[player] then return end
+			waiting[player] = true
+			for _ = 1, 80 do
+				if Profile.get(player) or not player.Parent then break end
+				task.wait(0.1)
+			end
+			waiting[player] = nil
 			local p = Profile.get(player)
-			if not p or r.story > p.story + 1 then return end
+			if not player.Parent or matchOf[player] then return end
+			if not p or r.story > p.story + 1 then
+				net.event(player, "lobby", { left = true }) -- gives the menu back at once
+				return
+			end
 		end
 		unqueue(player)
 		local ticket = { player = player, story = r.story, hero = r.hero, skin = r.skin, level = r.level, at = os.clock() }

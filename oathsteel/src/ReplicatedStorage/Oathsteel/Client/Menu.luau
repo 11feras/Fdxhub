@@ -235,8 +235,15 @@ function PAGES.Settings(self, p)
 end
 
 function Menu:open(id)
+	local moved = self.section ~= nil and self.section ~= id
 	self.section = id
 	self:refresh(true)
+	if moved then
+		local at = UDim2.fromOffset(278, self.touch and 18 or 28)
+		self.page.Position = at + UDim2.fromOffset(34, 0)
+		Ui.tween(self.page, 0.24, { Position = at }, Enum.EasingStyle.Quart)
+		Audio.ui("page")
+	end
 end
 function Menu:refresh(top)
 	local at = self.page.CanvasPosition

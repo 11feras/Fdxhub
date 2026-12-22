@@ -47,7 +47,7 @@ function Hud.new(touch)
 
 	-- centre messages, prompts and subtitles
 	self.big = Ui.text({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.27), Size = UDim2.new(0.9, 0, 0, 74), Text = "", FontFace = Ui.Bold, TextSize = 58, TextTransparency = 1, TextStrokeTransparency = 1, ZIndex = 8, Parent = root })
-	self.bigSub = Ui.text({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.27, 38), Size = UDim2.new(0.9, 0, 0, 30), Text = "", FontFace = Ui.Title, TextSize = 26, TextColor3 = C.gold, TextTransparency = 1, TextStrokeTransparency = 1, ZIndex = 8, Parent = root })
+	self.bigSub = Ui.text({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.27, 42), Size = UDim2.new(0.9, 0, 0, 30), Text = "", FontFace = Ui.Title, TextSize = 26, TextColor3 = C.gold, TextTransparency = 1, TextStrokeTransparency = 1, ZIndex = 8, Parent = root })
 	self.promptBox = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.74), Size = UDim2.fromOffset(330, 44), BackgroundColor3 = C.ink, BackgroundTransparency = 0.25, Visible = false, ZIndex = 7, Parent = root }, { Ui.corner(4), Ui.stroke(C.gold, 2, 0) })
 	self.promptText = Ui.text({ Size = UDim2.fromScale(1, 1), Text = "", FontFace = Ui.Bold, TextSize = 20, ZIndex = 8, Parent = self.promptBox })
 	self.sub = Ui.text({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, touch and -16 or -34), Size = UDim2.new(touch and 0.4 or 0.6, 0, 0, 58), Text = "", TextSize = 20, TextStrokeTransparency = 0.35, TextTransparency = 1, RichText = true, TextYAlignment = Enum.TextYAlignment.Bottom, ZIndex = 7, Parent = root })
@@ -57,7 +57,9 @@ function Hud.new(touch)
 	self.drillHow = Ui.text({ Position = UDim2.fromOffset(12, 36), Size = UDim2.new(1, -24, 0, 26), Text = "", TextSize = 16, TextColor3 = C.gold, ZIndex = 6, Parent = self.drillBox })
 	local track = new("Frame", { Position = UDim2.new(0, 14, 1, -14), Size = UDim2.new(1, -28, 0, 6), BackgroundColor3 = C.black, BackgroundTransparency = 0.4, ZIndex = 6, Parent = self.drillBox }, { Ui.corner(3) })
 	self.drillFill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.green, ZIndex = 7, Parent = track }, { Ui.corner(3) })
-	self.pain = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(120, 10, 6), BackgroundTransparency = 1, ZIndex = 1, Parent = root })
+	self.pain, self.painV = Ui.edges(root, Color3.fromRGB(150, 12, 8), 1), 0
+	self.rule = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.27, 37), Size = UDim2.fromOffset(0, 2), BackgroundColor3 = C.gold, ZIndex = 8, Parent = root }, { new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) }) }) })
+	self.keysLine = Ui.text({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -10), Size = UDim2.new(0.9, 0, 0, 22), Text = "", TextSize = 15, TextColor3 = C.dim, TextStrokeTransparency = 0.6, TextTransparency = 1, ZIndex = 5, Parent = root })
 	self.barsTop = new("Frame", { Size = UDim2.new(1, 0, 0, 0), BackgroundColor3 = C.black, ZIndex = 6, Parent = root })
 	self.barsLow = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 0), BackgroundColor3 = C.black, ZIndex = 6, Parent = root })
 	return self
@@ -112,7 +114,9 @@ function Hud:begin(roster, you, mode)
 	self:score({ 0, 0 }, 1)
 	if self.single then self.roundText.Text = training and "تدريب" or "نزال القصة" end
 	self.root.Visible = true
-	self.promptBox.Visible = false
+	self.promptBox.Visible, self.promptNow = false, nil
+	self.painV, self.shown = 0, nil
+	self.pain.set(0)
 	self.sub.TextTransparency = 1
 end
 
@@ -120,15 +124,24 @@ function Hud:score(score, round)
 	for team = 1, 2 do
 		local shown = team == 1 and self.myTeam or 3 - self.myTeam
 		for i, p in self.pips[team] do
-			p.BackgroundColor3 = score[shown] >= i and C.gold or C.black
-			p.BackgroundTransparency = score[shown] >= i and 0 or 0.4
+			local on = score[shown] >= i
+			if on and p.BackgroundTransparency > 0 then
+				-- a newly won round lands on the scoreboard
+				p.Size = UDim2.fromOffset(34, 34)
+				Ui.tween(p, 0.5, { Size = UDim2.fromOffset(13, 13) }, Enum.EasingStyle.Back)
+			end
+			p.BackgroundColor3 = on and C.gold or C.black
+			p.BackgroundTransparency = on and 0 or 0.4
 		end
 	end
 	if round and not self.single then self.roundText.Text = "الجولة " .. round end
 end
 
-function Hud:banner(ar, en, color, time)
+-- low = lower third of the screen, so it never covers the winner's face
+function Hud:banner(ar, en, color, time, low)
 	self.bannerId = (self.bannerId or 0) + 1
+	local y = low and 0.72 or 0.27
+	self.big.Position, self.bigSub.Position, self.rule.Position = UDim2.fromScale(0.5, y), UDim2.new(0.5, 0, y, 42), UDim2.new(0.5, 0, y, 37)
 	local id = self.bannerId
 	self.big.Text, self.big.TextColor3 = ar, color or C.text
 	self.bigSub.Text = en or ""
@@ -136,10 +149,22 @@ function Hud:banner(ar, en, color, time)
 		l.TextTransparency, l.TextStrokeTransparency = 1, 1
 		Ui.tween(l, 0.18, { TextTransparency = 0, TextStrokeTransparency = 0.55 })
 	end
+	self.big.TextSize = 78
+	Ui.tween(self.big, 0.28, { TextSize = 58 }, Enum.EasingStyle.Quart)
+	self.rule.BackgroundColor3, self.rule.Size = color or C.gold, UDim2.fromOffset(0, 2)
+	Ui.tween(self.rule, 0.5, { Size = UDim2.fromOffset(460, 2) }, Enum.EasingStyle.Quart)
 	task.delay(time or 1.4, function()
 		if self.bannerId ~= id then return end
 		for _, l in { self.big, self.bigSub } do Ui.tween(l, 0.4, { TextTransparency = 1, TextStrokeTransparency = 1 }) end
+		Ui.tween(self.rule, 0.35, { Size = UDim2.fromOffset(0, 2) })
 	end)
+end
+
+-- key reminder along the bottom edge, for keyboards only
+function Hud:legend(text, time)
+	self.keysLine.Text = text
+	Ui.tween(self.keysLine, 0.4, { TextTransparency = 0 })
+	task.delay(time, function() Ui.tween(self.keysLine, 0.8, { TextTransparency = 1 }) end)
 end
 
 function Hud:subtitle(who, line, time)
@@ -168,8 +193,7 @@ function Hud:prompt(text, color)
 end
 
 function Hud:hurt(power)
-	self.pain.BackgroundTransparency = 1 - 0.34 * power
-	Ui.tween(self.pain, 0.45, { BackgroundTransparency = 1 })
+	self.painV = math.max(self.painV, 0.3 + 0.55 * power)
 end
 function Hud:letterbox(on)
 	local h = on and 58 or 0
@@ -196,11 +220,26 @@ function Hud:update(dt, d)
 	local me = d.rows[self.you]
 	if not me then return end
 	local left = math.max(0, math.ceil(d.left or 0))
-	self.clock.Text = d.left and string.format("%d:%02d", left // 60, left % 60) or ""
+	if left ~= self.shown then
+		self.shown = left
+		self.clock.Text = d.left and string.format("%d:%02d", left // 60, left % 60) or ""
+		local late = d.left ~= nil and left <= 10 and left > 0 and not d.over
+		self.clock.TextColor3 = late and C.red or C.text
+		if late then
+			self.clock.TextSize = 44
+			Ui.tween(self.clock, 0.4, { TextSize = 34 })
+			if self.onTick then self.onTick(left) end
+		end
+	end
+	-- the edges redden with each blow and keep beating while health is low
+	self.painV = self.painV * math.exp(-4.2 * dt)
+	local low = not d.over and me.st ~= S.Dead and me.st ~= S.Executed and d.low or 0
+	self.pain.set(math.max(self.painV > 0.02 and self.painV or 0, low > 0 and (0.2 + 0.32 * low) * (0.72 + 0.28 * math.sin(self.t * 6.5)) or 0))
+	self.leave.Visible = not d.cine and not d.over
 	local foe = d.foe and d.rows[d.foe]
 	for key, r in { me = me, foe = foe or false } do
 		local p = self.panels[key]
-		p.frame.Visible = r ~= false and not d.cine
+		p.frame.Visible = r ~= false and not d.cine and not d.over
 		if r then
 			local info = self.roster[r.slot]
 			local hero = Heroes.ById[info.hero]
@@ -216,7 +255,7 @@ function Hud:update(dt, d)
 	end
 	for i, f in self.floats do
 		local r = d.rows[i]
-		local at = r and r.st ~= S.Dead and r.st ~= S.Executed and not d.cine and d.project(d.posOf(i) + Vector3.new(0, 7.4, 0))
+		local at = r and r.st ~= S.Dead and r.st ~= S.Executed and not d.cine and not d.over and d.project(d.posOf(i) + Vector3.new(0, 7.4, 0))
 		-- the locked enemy already has a panel, so the small bar is only for everyone else
 		f.frame.Visible = at ~= nil and at ~= false and i ~= d.foe
 		if f.frame.Visible then
@@ -226,7 +265,7 @@ function Hud:update(dt, d)
 	end
 
 	local sign = self.sign
-	local alive = foe and foe.st ~= S.Dead and foe.st ~= S.Executed and me.st ~= S.Dead and not d.cine
+	local alive = foe and foe.st ~= S.Dead and foe.st ~= S.Executed and me.st ~= S.Dead and not d.cine and not d.over
 	local at = alive and d.project(d.posOf(d.foe) + Vector3.new(0, 4.1, 0))
 	sign.frame.Visible = at ~= nil and at ~= false
 	if not sign.frame.Visible then return end

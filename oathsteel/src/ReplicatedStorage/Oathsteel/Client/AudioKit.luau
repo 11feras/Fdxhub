@@ -154,6 +154,7 @@ function AudioKit.one(kind, pos)
 	elseif kind == "chain" then play("chain", { pos = pos, vol = 0.4, rate = 1.2 }) play("draw", { pos = pos, vol = 0.3, rate = 1.1, cut = 0.4 })
 	elseif kind == "wrath" then play("blast", { pos = pos, vol = 0.9, rate = 0.8, low = 6 }) play("bass", { pos = pos, vol = 0.9, rate = 0.4 })
 	elseif kind == "fire" then play("boom", { pos = pos, vol = 0.18, rate = 1.8, cut = 0.8, high = -8 })
+	elseif kind == "warn" then play("draw", { pos = pos, vol = 0.4, rate = 2.7, cut = 0.16, high = 4 })
 	elseif kind == "dry" then play("click", { pos = pos, vol = 0.6, rate = 0.8 })
 	elseif kind == "reload" then play("switch", { pos = pos, vol = 0.5, rate = 1.1 })
 	elseif kind == "fall" then play("land", { pos = pos, vol = 0.9, rate = 0.5, low = 6 })
@@ -164,8 +165,21 @@ function AudioKit.ui(kind)
 	if kind == "go" then
 		play("draw", { vol = 0.6, rate = 0.9 })
 		play("bass", { vol = 0.6, rate = 0.5 })
-	elseif kind == "hover" then play("click", { vol = 0.1, rate = 1.4 })
+	elseif kind == "hover" then play("click", { vol = 0.08, rate = 1.4 })
+	elseif kind == "guard" then play("cloth", { vol = 0.06, rate = 2.1, cut = 0.12 })
+	elseif kind == "tick" then play("switch", { vol = 0.35, rate = 1.5, vary = 0 })
+	elseif kind == "page" then play("cloth", { vol = 0.14, rate = 1.5, cut = 0.25 })
+	elseif kind == "win" then
+		for i, r in { 0.5, 0.63, 0.75, 1 } do task.delay((i - 1) * 0.13, function() play("bass", { vol = 0.5, rate = r, vary = 0, group = "Music" }) end) end
+		play("draw", { vol = 0.6, rate = 1.1 })
+	elseif kind == "lose" then
+		for i, r in { 0.6, 0.5, 0.4 } do task.delay((i - 1) * 0.28, function() play("bass", { vol = 0.5, rate = r, vary = 0, group = "Music" }) end) end
 	else play("switch", { vol = 0.25, rate = 0.9 }) end
+end
+-- two soft beats, felt more than heard
+function AudioKit.heart(v)
+	play("collide", { vol = 0.22 + 0.25 * v, rate = 0.36, vary = 0, cut = 0.16 })
+	task.delay(0.19, function() play("collide", { vol = 0.14 + 0.18 * v, rate = 0.31, vary = 0, cut = 0.16 }) end)
 end
 function AudioKit.drum(big)
 	play("collide", { vol = big and 0.9 or 0.45, rate = big and 0.32 or 0.42, group = "Music", vary = 0.02 })

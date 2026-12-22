@@ -55,14 +55,14 @@ end
 function Match:begin()
 	for _, seat in self.seats do
 		if seat.player then
-			self.net.event(seat.player, "match", { mode = self.modeName, you = seat.slot, roster = self:roster(), score = self.score, round = self.round, intro = Config.IntroTime })
+			self.net.event(seat.player, "match", { mode = self.modeName, you = seat.slot, roster = self:roster(), score = self.score, round = self.round, intro = self.clock })
 		end
 	end
 end
 
 function Match:startRound()
 	self.round = self.round + 1
-	self.phase, self.clock = "intro", Config.IntroTime
+	self.phase, self.clock = "intro", self.round == 1 and Config.EntranceTime or Config.IntroTime
 	self.sim.frozen = true
 	local size, placed = { 0, 0 }, { 0, 0 }
 	for _, seat in self.seats do size[seat.team] = size[seat.team] + 1 end

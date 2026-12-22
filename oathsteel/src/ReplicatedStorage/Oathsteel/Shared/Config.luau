@@ -66,6 +66,7 @@ Config.Combat = {
 	ExecuteTime = 2.9,
 	ExecuteHeal = 40,
 	BodyRadius = 1.6,
+	Spacing = 4.8, -- two standing fighters never come closer than this, so their models do not merge
 }
 
 Config.Stamina = {
@@ -107,8 +108,9 @@ Config.Modes = {
 	Training = { Teams = 2, Size = 1, Rounds = 1, En = "TRAINING", Ar = "التدريب", Ready = true, Hidden = true },
 }
 Config.RoundTime = 150
-Config.IntroTime = 4.2
-Config.RoundEndTime = 4.5
+Config.IntroTime = 3 -- later rounds; the first one also has the entrance
+Config.EntranceTime = 5.2
+Config.RoundEndTime = 5
 Config.QueueFill = 12 -- seconds before bots fill an online queue
 
 Config.Arena = { Center = Vector3.new(0, 0, 0), Radius = 40, FloorY = 0, SpawnDistance = 11 }

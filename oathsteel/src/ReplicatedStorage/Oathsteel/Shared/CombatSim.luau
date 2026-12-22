@@ -788,7 +788,7 @@ function Sim:step(dt)
 			if not a.dead and not b.dead then
 				local dx, dz = b.x - a.x, b.z - a.z
 				local d = sqrt(dx * dx + dz * dz)
-				local need = C.BodyRadius * 2 + 0.4
+				local need = C.Spacing
 				if d < need then
 					if d < 0.01 then dx, dz, d = 1, 0, 1 end
 					local p = (need - d) / 2
