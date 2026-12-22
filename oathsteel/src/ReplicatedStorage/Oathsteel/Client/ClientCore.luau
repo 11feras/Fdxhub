@@ -1,5 +1,7 @@
 -- OATHSTEEL client: turns server snapshots and events into living fighters, camera, sound and HUD.
--- It never decides a hit; it only sends intent and shows what the server says.
+-- Your own fighter answers at once through Predict; every hit, block and result comes from the server.
+local GuiService = game:GetService("GuiService")
+local UserInputService = game:GetService("UserInputService")
 local Shared = script.Parent.Parent.Shared
 local Config = require(Shared.Config)
 local Heroes = require(Shared.Heroes)
@@ -14,14 +16,19 @@ local Audio = require(script.Parent.AudioKit)
 local Effects = require(script.Parent.Effects)
 local CameraRig = require(script.Parent.CameraRig)
 local InputKit = require(script.Parent.InputKit)
+local Predict = require(script.Parent.Predict)
 local Hud = require(script.Parent.Hud)
 local Menu = require(script.Parent.Menu)
+local Pause = require(script.Parent.Pause)
 local Ui = require(script.Parent.UiKit)
+local Glyph = require(script.Parent.Glyph)
+local Focus = require(script.Parent.Focus)
 local Curtain = require(script.Parent.Curtain)
 local Haptics = require(script.Parent.Haptics)
 local V3, CF, S = Vector3.new, CFrame.new, Config.State
 local FloorY = Config.Arena.FloorY + 0.12
 local DELAY = 0.075 -- others are shown this far in the past so motion stays smooth
+local LEDGES = { { -0.42, 0.42 }, { 2.72, -2.72 } } -- must match MatchService
 local BANNER = {}
 for _, f in Heroes.Factions do BANNER[f.id] = Color3.fromRGB(table.unpack(f.color)) end
 
@@ -31,7 +38,10 @@ Core.__index = Core
 -- env: send = {lobby, intent, move}, camera, touch, parent, audioParent
 function Core.start(env)
 	Ui.touch = env.touch
-	local self = setmetatable({ env = env, state = "menu", clock = 0, snaps = {}, rigs = {}, now = os.clock, sendAt = 0, beats = {}, inbox = {}, want = 0, rtt = 0.08, pingAt = 0, profile = { story = 0, wins = 0, losses = 0 } }, Core)
+	local self = setmetatable({
+		env = env, state = "menu", clock = 0, snaps = {}, rigs = {}, now = os.clock, sendAt = 0, beats = {}, inbox = {}, want = 0, rtt = 0.08, pingAt = 0,
+		n = 0, echo = {}, aimT = -9, profile = { story = 0, wins = 0, losses = 0 },
+	}, Core)
 	Forge.Segments = Config.Quality[env.touch and "Low" or "High"].Segments
 	self.shutAt = 0
 	self.curtain = Curtain.new()
@@ -44,25 +54,21 @@ function Core.start(env)
 	self.fx = Effects.new(env.parent)
 	self.cam = CameraRig.new(env.camera)
 	self.input = InputKit.new({
-		act = function(a) env.send.intent("act", a) end,
+		act = function(a) self:press(a) end,
 		guard = function(d)
+			if self.phase ~= "fight" then return end
 			env.send.intent("guard", d)
-			if self.phase == "fight" then Audio.ui("guard") end
+			self.pred:guard(d)
+			Audio.ui("guard")
 		end,
-		lock = function() self:cycleLock() end,
-		leave = function()
-			-- the mouse is captured during a fight, so desktop players leave with a double press
-			if self.leaveUntil and self.clock < self.leaveUntil then
-				self.leaveUntil = nil
-				env.send.lobby("leave")
-			else
-				self.leaveUntil = self.clock + 2.5
-				self.hud:banner("انسحاب؟", "PRESS M AGAIN TO LEAVE", Ui.C.red, 2)
-			end
-		end,
+		lock = function(on) self:aimAt(on and self:choose() or nil) end,
+		target = function() self:nextFoe() end,
+		pause = function(force) self:pause(force) end,
+		ui = function(what, v) self:navigate(what, v) end,
+		device = function(d) self:device(d) end,
 	}, env.touch)
 	self.hud = Hud.new(env.touch)
-	self.hud.onLeave = function() env.send.lobby("leave") end
+	self.hud.onPause = function() self:pause() end
 	self.hud.onTick = function() Audio.ui("tick") end
 	self.menu = Menu.new({
 		play = function(r) self:play(r) end,
@@ -70,9 +76,19 @@ function Core.start(env)
 		hero = function(id, skin) self:display(id, skin) self:remember() end,
 		show = function(id, skin) self:display(id, skin) end,
 		quality = function(q) self:quality(q) self:remember() end,
-		volume = function(b, v) self:volume(b, v) self:remember() end,
-		sens = function(v) self.input.sens = v self:remember() end,
+		set = function(name, v) self:apply(name, v) self:remember() end,
 	}, env.touch)
+	self.panel = Pause.new({
+		close = function() Audio.ui("click") self:resume() end,
+		leave = function() Audio.ui("click") env.send.lobby("leave") end,
+		get = function() return self.menu.set end,
+		hints = function(on) Audio.ui("click") self.menu:change("hints", on) end,
+		strength = function(n) Audio.ui("click") self.menu:change("strength", n) env.send.lobby("strength", n) end,
+	})
+	pcall(function() GuiService.MenuOpened:Connect(function() self:pause(true) end) end)
+	pcall(function() UserInputService.WindowFocusReleased:Connect(function() self:pause(true) end) end)
+	self:device(self.input.device)
+	for k, v in self.menu.set do self:apply(k, v) end
 	self:quality(self.menu.quality)
 	self:toMenu()
 	env.send.lobby("hello")
@@ -84,9 +100,25 @@ function Core:dark(time, hold)
 	self.shutAt = self.clock
 	self.curtain:close(time, hold)
 end
-
-function Core:volume(b, v)
-	if b == "Music" then Audio.musicLevel(v) else Audio.volume(b, v) end
+-- the player picked up a pad, the mouse or touched the screen: every sign on the screen follows
+function Core:device(d)
+	if not self.menu then return end -- the input module reports its first device before the rest exists
+	self.hud:use(d)
+	self.menu:use(d)
+	if self.panel.on then self.panel:draw() end
+end
+-- one setting changed or was loaded
+function Core:apply(name, v)
+	if name == "Music" then Audio.musicLevel(v)
+	elseif name == "Sfx" or name == "Voice" then Audio.volume(name, v)
+	elseif name == "sens" then self.input.sens = v
+	elseif name == "lock" then self.input.lockMode = v
+	elseif name == "rumble" then Haptics.level = v
+	elseif name == "hints" then self.hud.hints = v
+	elseif name == "icons" then
+		Glyph.style = v
+		self:device(self.input.device)
+	end
 end
 -- choices are sent once they settle, not on every tap
 function Core:remember()
@@ -114,6 +146,16 @@ function Core:quality(name)
 end
 
 ---------------------------------------------------------------- menu
+-- pad and arrow keys while no fight is going on
+function Core:navigate(what, v)
+	if self.panel.on then
+		if what == "move" then if Focus.move(v) then Audio.ui("hover") end
+		elseif what == "pick" then Focus.press()
+		elseif what == "back" then self:resume() end
+	elseif self.state == "menu" and not self.entering and not self.curtain.shut then
+		self.menu:ui(what, v)
+	end
+end
 function Core:display(id, skin)
 	if self.modelId == id and self.modelSkin == skin then return end
 	self.modelId, self.modelSkin = id, skin
@@ -139,11 +181,14 @@ function Core:display(id, skin)
 end
 function Core:toMenu()
 	self.state = "menu"
-	self.ready, self.waitUntil = false, nil
+	self.ready, self.waitUntil, self.paused = false, nil, false
+	self.panel:close()
 	self:clear()
 	self.input:enable(false)
+	self.input:pause(false)
 	self.hud:close()
 	World.mood("menu")
+	World.drain(0)
 	if self.low then World.quality("Low") end
 	self:display(self.menu.sel.hero, self.menu.sel.skin)
 	self.cam:cut("menu")
@@ -161,14 +206,45 @@ function Core:clear()
 	table.clear(self.rigs)
 	table.clear(self.snaps)
 	table.clear(self.beats)
-	self.off, self.cine, self.foe, self.victor = nil, nil, nil, nil
+	table.clear(self.echo)
+	self.off, self.cine, self.foe, self.victor, self.pred, self.phase = nil, nil, nil, nil, nil, nil
+end
+
+---------------------------------------------------------------- pause
+-- Against bots the server stops the fight; against people the menu opens on top of a running one.
+-- force: open only, never close (the pad was unplugged, the Roblox menu opened, the app lost focus)
+function Core:pause(force)
+	if self.state ~= "match" or self.entering or self.curtain.shut then return end
+	if self.panel.on then
+		if not force then self:resume() end
+		return
+	end
+	if force and not self:alone() then return end
+	Audio.ui("page")
+	self.input:pause(true)
+	if self:alone() then self.env.send.lobby("pause", true) end
+	self.panel:open({ solo = self:alone(), bots = self:alone() and self.mode ~= "Training" })
+end
+function Core:resume()
+	if not self.panel.on then return end
+	self.panel:close()
+	self.input:pause(false)
+	if self:alone() then self.env.send.lobby("pause", false) end
+end
+function Core:alone()
+	for i, r in self.roster do if i ~= self.you and not r.bot then return false end end
+	return true
 end
 
 ---------------------------------------------------------------- match flow
 local on = {}
 
+function on.pause(self, m)
+	self.paused = m.on
+	self.off = nil -- the server's clock stood still, so the offset to it is measured again
+end
 function on.match(self, m)
-	self.waitUntil, self.result = nil, nil
+	self.waitUntil, self.result, self.drill = nil, nil, nil
 	local got = os.clock()
 	self.entering = true
 	self:dark(0.22, true)
@@ -176,7 +252,13 @@ function on.match(self, m)
 	for i, r in m.roster do
 		local h = Heroes.ById[r.hero]
 		local list = r.team == m.roster[m.you].team and sides.mine or sides.foes
-		table.insert(list, i == m.you and 1 or #list + 1, { Ar = h.Ar, En = h.En, name = r.name, color = BANNER[h.faction], sign = h.faction })
+		table.insert(list, i == m.you and 1 or #list + 1, { hero = h.En, name = r.name, color = BANNER[h.faction], sign = h.faction })
+	end
+	self.you, self.roster, self.mode = m.you, m.roster, m.mode
+	if m.mode == "Training" then sides.note = "TRAINING"
+	elseif self:alone() then
+		local n = self.menu.set.strength
+		sides.note = "BOT STRENGTH " .. n .. ": " .. Config.Strength.Names[n]:upper()
 	end
 	self.curtain:versus(sides)
 	-- every fighter is built before the arena is shown; packets that arrive meanwhile are kept
@@ -193,7 +275,7 @@ function on.match(self, m)
 	if self.model then self.model:destroy() self.model = nil end
 	self.modelId = nil
 	self.menu:show(false)
-	self.state, self.you, self.roster, self.mode = "match", m.you, m.roster, m.mode
+	self.state = "match"
 	self.team = m.roster[m.you].team
 	self.score = m.score
 	World.mood("arena")
@@ -212,6 +294,7 @@ function on.match(self, m)
 		self.rigs[i] = entry
 		Audio.warm(r.hero)
 	end
+	self.pred = Predict.new(m.roster[m.you].hero, { radius = Config.Arena.Radius, ledges = LEDGES })
 	self.ready = true
 	self.hud:begin(m.roster, m.you, m.mode)
 	Audio.music(nil) -- the menu theme fades out softly as the fight begins
@@ -223,25 +306,24 @@ end
 
 function Core:intro(round, time)
 	self.phase, self.left = "intro", Config.RoundTime
-	self.foe = nil
+	self.aim, self.aimT, self.foe = nil, -9, nil
 	self.cine, self.victor = nil, nil
 	self.hud:letterbox(false)
-	self.hud:prompt(nil)
 	self.input:hush(false)
 	self.cam.introTime = time
 	self.input:enable(true)
-	self.input.locked = true
+	if self.panel.on then self.input:pause(true) end
+	self.input.free = false
 	self.input.guard = 0
 	self.input:setGuard(1)
 	self.cam:cut(round == 1 and "intro" or "duel")
 	local step = self.mode == "Story" and self.request and Story.Steps[self.request.story]
 	if step then
-		local ch = Story.Chapters[step.chapter]
-		self.hud:banner(ch.Ar, ch.En, Ui.C.gold, time - 1.4)
+		self.hud:banner(Story.Chapters[step.chapter].En:upper(), "CHAPTER " .. step.chapter, Ui.C.gold, time - 1.4)
 	elseif self.mode == "Training" then
-		self.hud:banner("التدريب", "TRAINING", Ui.C.gold, time - 1.4)
+		self.hud:banner("TRAINING", "Follow the card at the top", Ui.C.gold, time - 1.4)
 	else
-		self.hud:banner("الجولة " .. round, "ROUND " .. round, nil, time - 1.4)
+		self.hud:banner("ROUND " .. round, round == 1 and "First to two rounds" or nil, nil, time - 1.4)
 	end
 	Audio.drum(true)
 	for _, r in self.rigs do r.fall, r.last, r.rig.wasExecuted = 0, {}, false end
@@ -263,25 +345,29 @@ end
 function on.fight(self, m)
 	self.phase, self.left = "fight", m.time
 	self.cam.mode = "duel"
-	self.hud:banner("قاتل!", "FIGHT", Ui.C.gold, 0.8)
+	self.hud:banner("FIGHT!", nil, Ui.C.gold, 0.8)
 	Audio.drum(true)
 	Audio.music("fight")
-	if not self.env.touch and self.mode ~= "Training" and not self.told then
-		self.told = true
-		self.hud:legend("الماوس: اتجاه الحراسة   •   يسار: خفيفة   •   يمين: ثقيلة   •   E مسك   •   Space تفادي   •   Q خدعة   •   F مهارة   •   R غضب", 12)
+	-- newcomers keep the list of buttons on the screen; everyone else sees it for a moment
+	local p = self.profile
+	local green = self.mode == "Training" or not p.trained and p.wins + p.losses < 3
+	if self.hud.hints and (green or not self.told) then
+		self.hud:buttons(true)
+		if not green then self:after(12, function() self.hud:buttons(false) end) end
 	end
+	self.told = true
 	self.env.send.intent("guard", self.input.guard)
+	self.pred:guard(self.input.guard)
 end
 local function ending(self, m, final)
 	self.phase = "end"
 	self.score = m.score
 	self.hud:score(m.score)
-	self.hud:prompt(nil)
+	self.pred:move(0, 0, false)
 	local won, draw = m.winner == self.team, m.winner == 0
-	local ar = draw and "تعادل" or final and (won and "النصر لك" or "سقطت") or (won and "الجولة لك" or "خسرت الجولة")
-	local en = draw and "DRAW" or final and (won and "VICTORY" or "DEFEAT") or (won and "ROUND WON" or "ROUND LOST")
-	if self.mode == "Training" then ar, en = "أنهيت التدريب", "TRAINING COMPLETE" end
-	self.hud:banner(ar, en, (won or self.mode == "Training") and Ui.C.gold or draw and Ui.C.text or Ui.C.red, final and 3.8 or 3.2, true)
+	local text = draw and "DRAW" or final and (won and "VICTORY" or "DEFEAT") or (won and "ROUND WON" or "ROUND LOST")
+	if self.mode == "Training" then text = "WELL DONE" end
+	self.hud:banner(text, nil, (won or self.mode == "Training") and Ui.C.gold or draw and Ui.C.text or Ui.C.red, final and 3.8 or 3.2, true)
 	self.result = final and { won = won, draw = draw, score = m.score, mode = self.mode } or nil
 	Audio.music(nil)
 	Audio.ui((won or self.mode == "Training") and "win" or "lose")
@@ -303,7 +389,7 @@ function Core:honour(team)
 end
 function on.roundEnd(self, m) ending(self, m, false) end
 function on.result(self, m) ending(self, m, true) end
-function on.queued(self) self.menu:waiting("نبحث عن خصم… اضغط للإلغاء") end
+function on.queued(self) self.menu:waiting("SEARCHING...  PRESS TO CANCEL") end
 function on.lobby(self, m)
 	local r = self.result
 	self.result = nil
@@ -313,15 +399,17 @@ function on.lobby(self, m)
 end
 function on.swap(self, d)
 	local r = self.roster and self.roster[d.slot]
-	if self.state == "match" and r then self.hud:note(r.name .. " انسحب، وبوت يكمل مكانه", Ui.C.gold) end
+	if self.state == "match" and r then
+		r.bot = true
+		self.hud:note(r.name:upper() .. " LEFT: A BOT TAKES OVER", Ui.C.gold)
+	end
 end
 function on.drill(self, d)
-	local t = Drills[d.step]
 	local fresh = self.drill ~= d.step
 	self.drill = d.step
-	self.hud:drill(t, d, self.env.touch and t.touch or t.keys)
+	self.hud:drill(Drills[d.step], d)
 	if d.done >= d.need then
-		self.hud:note("ممتاز!", Ui.C.green)
+		self.hud:note("GOOD!", Ui.C.green)
 		Audio.ui("go")
 	elseif not fresh then
 		Audio.ui("click")
@@ -333,8 +421,7 @@ function on.profile(self, p)
 	self.profileIn = true
 	self.menu:profile(p, first)
 	if first then
-		for _, b in { "Music", "Sfx", "Voice" } do self:volume(b, p.set[b]) end
-		self.input.sens = p.set.sens
+		for k, v in self.menu.set do self:apply(k, v) end
 		if p.set.quality and not (p.set.quality == "Ultra" and self.env.touch) then
 			self.menu.quality = p.set.quality
 			self:quality(p.set.quality)
@@ -348,10 +435,14 @@ function Core:handle(name, data)
 		on[name](self, data)
 	elseif name == "fx" and self.state == "match" then
 		for _, e in data do
-			local h = self.fxOn[e.e]
-			if h and self.rigs[e.id] then h(self, e, self.rigs[e.id], e.by and self.rigs[e.by], e.on and self.rigs[e.on]) end
+			-- our own swing, dodge or feint was already shown the moment the button went down
+			if not (e.id == self.you and self:heard(e.e)) then self:show(e) end
 		end
 	end
+end
+function Core:show(e)
+	local h = self.fxOn[e.e]
+	if h and self.rigs[e.id] then h(self, e, self.rigs[e.id], e.by and self.rigs[e.by], e.on and self.rigs[e.on]) end
 end
 -- Events are handled strictly in order, one at a time, because entering a match has to wait for the
 -- fighters to be built. An error in one event never blocks the ones behind it.
@@ -384,7 +475,46 @@ function Core:speak(slot, kind)
 	local r = self.rigs[slot]
 	if not r then return end
 	local line = Audio.say(r.hero.id, kind, r.pos + V3(0, 5, 0))
-	self.hud:subtitle(r.hero.Ar, line[2], kind == "cry" and 1.3 or 3, line[1])
+	self.hud:subtitle(r.hero.En, line, kind == "cry" and 1.3 or 3)
+end
+
+---------------------------------------------------------------- your own fighter
+-- the stick as a direction in the arena, seen from the camera
+function Core:way()
+	local m = self.input.move
+	local a = CFrame.Angles(0, self.cam.yaw, 0)
+	local w = a.RightVector * m.X - a.LookVector * m.Y
+	return w.X, w.Z
+end
+function Core:press(a)
+	if self.phase ~= "fight" or self.paused or not self.ready then return end
+	self.n = (self.n + 1) % 256
+	local x, z = self:way()
+	if a == "dodge" then
+		-- the way the stick points travels with the press, so a side dodge never comes out as a hop back
+		self.env.send.intent("act", a, self.n, x, z)
+		self.pred:move(x, z, self.input.sprint)
+	else
+		self.env.send.intent("act", a, self.n)
+	end
+	self.pred:press(a, self.n)
+end
+-- shows what the private copy of the rules says we just did, and remembers it so the server's own
+-- message about the same thing stays silent
+function Core:own(e)
+	local list = self.echo[e.e] or {}
+	self.echo[e.e] = list
+	list[#list + 1] = self.clock + self.rtt + 0.7
+	e.id = self.you
+	if e.e == "swing" then self:after(math.min(self.rtt, 0.2), function() if self.state == "match" then self:show(e) end end)
+	else self:show(e) end
+end
+function Core:heard(kind)
+	local list = self.echo[kind]
+	while list and list[1] do
+		if table.remove(list, 1) >= self.clock then return true end
+	end
+	return false
 end
 
 ---------------------------------------------------------------- combat events
@@ -399,7 +529,7 @@ local function moveOf(r, e) return r.hero.moves[r.hero.moveIds[e.move or 0]] end
 
 function fxOn.start(self, e, r)
 	local m = moveOf(r, e)
-	-- a battle cry in the fighter's own language on some of the strongest blows, a grunt on the others
+	-- a battle cry on some of the strongest blows, a grunt on the others
 	if m and e.ub and mine(self, { id = e.id, on = r.last.target }) and self.clock > (self.cryAt or 0) and math.random() < 0.6 then
 		self.cryAt = self.clock + 8
 		self:speak(e.id, "cry")
@@ -407,7 +537,7 @@ function fxOn.start(self, e, r)
 		Audio.grunt(r.hero.id, "effort", chest(r))
 	end
 	-- a thin ring of steel warns that this one cannot be blocked
-	if e.ub and r.last.target == self.you then Audio.one("warn", chest(r)) end
+	if m and (e.ub or m.k == "bash" or m.k == "shot") and e.id ~= self.you and r.last.target == self.you then Audio.one("warn", chest(r)) end
 end
 function fxOn.swing(self, e, r)
 	local m = moveOf(r, e)
@@ -469,10 +599,12 @@ function fxOn.hit(self, e, v, by)
 		self.cam:shake(heavy and 0.55 or 0.3)
 		Haptics.play(heavy and "big" or "hit")
 		self.hud:hurt(math.clamp(e.dmg / 30, 0.25, 1))
+		if e.dmg > 0 then self.hud:pop("-" .. e.dmg, Ui.C.red, at + V3(0, 2.4, 0), heavy) end
 	elseif e.by == self.you then
 		self.cam:shake(heavy and 0.32 or 0.14)
 		if heavy then self.cam:punch(0.4) end
 		Haptics.play("tap")
+		if e.dmg > 0 then self.hud:pop(tostring(e.dmg), heavy and Ui.C.gold or Ui.C.text, at + V3(0, 2.4, 0), heavy) end
 	end
 end
 function fxOn.block(self, e, v, by)
@@ -484,7 +616,13 @@ function fxOn.block(self, e, v, by)
 	by.rig:hitstop(0.04)
 	v.rig:hitstop(0.04)
 	if mine(self, e) then self.cam:shake(e.heavy and 0.24 or 0.12) end
-	if e.id == self.you then Haptics.play("tap") end
+	if e.id == self.you then
+		Haptics.play("block")
+		self.hud:note("BLOCKED", Ui.C.text)
+	elseif e.by == self.you then
+		Haptics.play("tap")
+		self.hud:note("THEY BLOCKED: CHANGE SIDE", Ui.C.dim)
+	end
 end
 function fxOn.parry(self, e, v, by)
 	if not by then return end
@@ -499,9 +637,9 @@ function fxOn.parry(self, e, v, by)
 	if mine(self, e) then
 		self.cam:shake(0.42)
 		self.cam:punch(0.8)
-		Haptics.play("big")
+		Haptics.play("parry")
 	end
-	if e.id == self.you then self.hud:note("صد مثالي!", Ui.C.gold) elseif e.by == self.you then self.hud:note("انصدّت ضربتك", Ui.C.red) end
+	if e.id == self.you then self.hud:note("PARRY!", Ui.C.gold) elseif e.by == self.you then self.hud:note("YOU WERE PARRIED", Ui.C.red) end
 end
 function fxOn.deflect(self, e, v, by)
 	if not by then return end
@@ -509,18 +647,18 @@ function fxOn.deflect(self, e, v, by)
 	self.fx:burst("spark", at, chest(by) - chest(v), 26)
 	self.fx:flash(at, ICE, 6, 0.2)
 	self.fx:clash(at, ICE, 3.4)
-	if mine(self, e) then self.cam:punch(0.5) Haptics.play("hit") end
+	if mine(self, e) then self.cam:punch(0.5) Haptics.play("parry") end
 	Audio.parry(at)
-	if e.id == self.you then self.hud:note("انحراف! اضرب الآن", Ui.C.blue) end
+	if e.id == self.you then self.hud:note("DEFLECT! STRIKE NOW", Ui.C.blue) end
 end
 function fxOn.superior(self, e, v, by)
 	if not by then return end
 	self.fx:burst("spark", between(v, by), V3(0, 1, 0), 18)
 	Audio.block(true, between(v, by))
-	if e.id == self.you then self.hud:note("صد متفوّق", Ui.C.gold) end
+	if e.id == self.you then self.hud:note("STRONG BLOCK", Ui.C.gold) end
 end
 function fxOn.miss(self, e)
-	if e.on == self.you then self.hud:note("تفاديت", Ui.C.blue) end
+	if e.on == self.you then self.hud:note("DODGED", Ui.C.blue) elseif e.id == self.you then self.hud:note("THEY DODGED", Ui.C.dim) end
 end
 function fxOn.dodge(self, e, r)
 	r.rig.dodgeSide = e.side
@@ -531,12 +669,13 @@ function fxOn.feint(self, e, r) Audio.one("feint", chest(r)) end
 fxOn["break"] = function(self, e, v, by)
 	if by then self.fx:burst("spark", between(v, by), V3(0, 1, 0), 8) end
 	Audio.one("break", chest(v))
-	if e.id == self.you then self.hud:note("فكّيت المسكة", Ui.C.green) end
+	if e.id == self.you then self.hud:note("YOU BROKE FREE", Ui.C.green) elseif e.by == self.you then self.hud:note("THEY BROKE FREE", Ui.C.dim) end
 end
 function fxOn.held(self, e, v)
 	Audio.one("grab", chest(v))
 	Audio.grunt(v.hero.id, "effort", chest(v))
-	if e.by == self.you then self.hud:note("مسكته!", Ui.C.gold) end
+	if e.by == self.you then self.hud:note("GRABBED!", Ui.C.gold) end
+	if e.id == self.you then Haptics.play("hit") end
 end
 fxOn["throw"] = function(self, e, r, by, v)
 	Audio.one("throw", chest(r))
@@ -550,6 +689,7 @@ function fxOn.wrath(self, e, r)
 	self.fx:flash(chest(r), Color3.fromRGB(255, 190, 90), 10, 0.5)
 	Audio.one("wrath", chest(r))
 	self.cam:shake(0.5)
+	Haptics.play("big")
 	self:speak(e.id, "wrath")
 end
 function fxOn.wall(self, e, r)
@@ -568,17 +708,13 @@ function fxOn.death(self, e, r, by)
 		by.rig:hitstop(0.2)
 	end
 	if e.kind == "fall" then
-		if mine(self, e) then self.hud:note("سقط من الحافة", Ui.C.red) end
+		if mine(self, e) then self.hud:note(e.id == self.you and "YOU FELL" or "THROWN OFF THE EDGE", e.id == self.you and Ui.C.red or Ui.C.gold) end
 	else
 		self:after(0.9, function() Audio.one("fall", r.pos) self.fx:burst("dust", r.pos, V3(0, 1, 0), 12) end)
 	end
 end
-function fxOn.canExecute(self, e)
-	if e.id == self.you then self.execUntil = self.clock + Config.Combat.ExecuteWindow end
-end
 function fxOn.execute(self, e, r, _, v)
 	if not v then return end
-	self.execUntil = nil
 	v.exec = r.hero.exec
 	self.cine = { a = e.id, b = e.on, till = self.clock + Config.Combat.ExecuteTime }
 	self.cam.side = math.random() < 0.5 and 1 or -1
@@ -617,7 +753,7 @@ end
 function fxOn.executed(self) self:endCine() end
 function fxOn.dry(self, e, r)
 	Audio.one("dry", chest(r))
-	if e.id == self.you then self.hud:note(r.hero.stack and "ما فيه " .. r.hero.stack.Ar or "ما تقدر الآن", Ui.C.dim) end
+	if e.id == self.you then self.hud:note(r.hero.stack and "NOT ENOUGH " .. r.hero.stack.En or "NOT NOW", Ui.C.dim) end
 end
 function fxOn.reload(self, e, r) Audio.one("reload", chest(r)) end
 
@@ -629,22 +765,53 @@ function Core:endCine()
 end
 
 ---------------------------------------------------------------- targets
-function Core:cycleLock()
-	if self.state ~= "match" then return end
+function Core:foes()
 	local list = {}
 	for i, r in self.rigs do
-		if r.team ~= self.team and r.last.hp and r.last.hp > 0 then list[#list + 1] = i end
+		if r.team ~= self.team and (r.last.hp or 0) > 0 then list[#list + 1] = i end
 	end
 	table.sort(list)
-	if #list == 0 then return end
-	local nxt = 0
-	if self.input.locked then
-		local at = table.find(list, self.foe or 0) or 0
-		nxt = list[at + 1] or 0 -- after the last enemy the lock is released for free look
-	else
-		nxt = list[1]
+	return list
+end
+-- slot or nil. The wish counts at once; the server's own answer takes over a moment later.
+function Core:aimAt(slot)
+	if self.state ~= "match" or not self.ready then return end
+	self.aim, self.aimT = slot, self.clock
+	self.env.send.intent("lock", slot or 0)
+end
+-- the enemy in front of the camera, or the nearest one
+function Core:choose()
+	local me = self.rigs[self.you]
+	if not me then return nil end
+	local look = CFrame.Angles(0, self.cam.yaw, 0).LookVector
+	local best, score = nil, math.huge
+	for _, i in self:foes() do
+		local d = self.rigs[i].pos - me.pos
+		local far = math.max(d.Magnitude, 0.1)
+		local s = far * (1.6 - (d / far):Dot(look))
+		if s < score then best, score = i, s end
 	end
-	self.env.send.intent("lock", nxt)
+	return best
+end
+function Core:nextFoe()
+	local list = self:foes()
+	if #list == 0 then return end
+	self.input.want = true
+	local at = table.find(list, self.foe or 0) or 0
+	self:aimAt(list[at % #list + 1])
+end
+function Core:follow(row)
+	local input = self.input
+	if self.clock - self.aimT > self.rtt + 0.3 then
+		self.aim = row.target > 0 and row.target or nil
+		-- the enemy fell and others still stand: turn to the next one
+		if input.want and not self.aim and self.phase == "fight" and not self.cine and row.hp > 0 and not row.exec then
+			local nxt = self:choose()
+			if nxt then self:aimAt(nxt) end
+		end
+	end
+	self.foe = input.want and self.aim or nil
+	input.free = self.foe == nil and self.phase == "fight"
 end
 
 ---------------------------------------------------------------- snapshots
@@ -658,6 +825,12 @@ function Core:snapshot(b)
 	local off = self.now() - time
 	-- follow the fastest packet quickly and drift back slowly, so jitter does not move the clock
 	self.off = not self.off and off or off < self.off and off or self.off + (off - self.off) * 0.02
+	local row = rows[self.you]
+	if self.phase == "fight" or self.phase == "end" then
+		self.pred:server(row, math.clamp(off - self.off, 0, 0.15), self.rtt)
+	else
+		self.pred:reset(row.x, row.z, row.yaw)
+	end
 end
 
 local function turn(a, b, u)
@@ -691,103 +864,126 @@ function Core:sample(slot, time)
 	return ra, x, z, yaw, math.max(0, math.min(time - a.time, 0.15))
 end
 
+-- one fighter on the screen. s: what the animation needs; row: health, marks and other shared facts
+function Core:draw(dt, i, r, s, row)
+	r.rig:update(dt, s, CF(r.pos) * CFrame.Angles(0, r.yaw, 0))
+	self.fx:auraStep(r.aura, row)
+	self.fx:shadowStep(r.shade, r.pos, self.low)
+	-- a rim of light marks hyper armour so it can be read at a glance
+	if row.armored and not self.low then
+		if not r.rim then
+			r.rim = Instance.new("Highlight")
+			r.rim.FillTransparency, r.rim.OutlineColor, r.rim.DepthMode = 0.88, Color3.fromRGB(255, 214, 140), Enum.HighlightDepthMode.Occluded
+			r.rim.FillColor, r.rim.Adornee, r.rim.Parent = Color3.fromRGB(255, 190, 90), r.rig.model, r.rig.model
+		end
+		r.rim.Enabled = true
+	elseif r.rim then
+		r.rim.Enabled = false
+	end
+end
+
 function Core:stepMatch(dt)
 	self.pingAt = self.pingAt - dt
 	if self.pingAt <= 0 then
 		self.pingAt = 1.5
 		self.env.send.lobby("ping", self.now())
 	end
-	local you = self.you
-	local base = (self.off and self.now() - self.off or 0)
+	self.input:step(dt)
+	if self.paused or not self.off then return end
+	local you, P, input = self.you, self.pred, self.input
+	local base = self.now() - self.off
 	local rows = {}
 	for i, r in self.rigs do
-		-- your own fighter is shown closer to the present, so controls feel direct
-		local row, x, z, yaw, ahead = self:sample(i, base - (i == you and 0.02 or DELAY))
+		local row, x, z, yaw, ahead = self:sample(i, i == you and math.huge or base - DELAY)
 		if row then
-			rows[i] = row
-			r.last = row
-			local goal = V3(x, FloorY, z)
-			r.pos = (r.pos - goal).Magnitude > 7 and goal or r.pos:Lerp(goal, 1 - math.exp(-28 * dt))
-			r.yaw = turn(r.yaw, yaw, 1 - math.exp(-24 * dt))
-			if row.fell then
-				r.fall = r.fall + dt
-				r.pos = V3(r.pos.X, FloorY - 30 * r.fall * r.fall, r.pos.Z)
-			end
-			local hero = r.hero
-			r.rig:update(dt, {
-				st = row.st, t = row.t + ahead, len = row.len, wind = row.wind, seq = row.seq, dir = math.max(1, row.dir), guard = math.max(1, row.guard),
-				move = row.move > 0 and hero.moves[hero.moveIds[row.move]] or nil, stance = row.stance > 0 and hero.stanceIds[row.stance] or nil,
-				running = row.running, winded = row.winded, execStyle = r.exec, show = i == self.victor and "victory" or nil,
-			}, CF(r.pos) * CFrame.Angles(0, r.yaw, 0))
-			self.fx:auraStep(r.aura, row)
-			self.fx:shadowStep(r.shade, r.pos, self.low)
-			-- a rim of light marks hyper armour so it can be read at a glance
-			if row.armored and not self.low then
-				if not r.rim then
-					r.rim = Instance.new("Highlight")
-					r.rim.FillTransparency, r.rim.OutlineColor, r.rim.DepthMode = 0.88, Color3.fromRGB(255, 214, 140), Enum.HighlightDepthMode.Occluded
-					r.rim.FillColor, r.rim.Adornee, r.rim.Parent = Color3.fromRGB(255, 190, 90), r.rig.model, r.rig.model
+			rows[i], r.last = row, row
+			if i ~= you then
+				local goal = V3(x, FloorY, z)
+				r.pos = (r.pos - goal).Magnitude > 7 and goal or r.pos:Lerp(goal, 1 - math.exp(-28 * dt))
+				r.yaw = turn(r.yaw, yaw, 1 - math.exp(-24 * dt))
+				P:see(i, r.hero, r.pos.X, r.pos.Z, row, ahead + DELAY + self.rtt, you)
+				if row.fell then
+					r.fall = r.fall + dt
+					r.pos = V3(r.pos.X, FloorY - 30 * r.fall * r.fall, r.pos.Z)
 				end
-				r.rim.Enabled = true
-			elseif r.rim then
-				r.rim.Enabled = false
+				self:draw(dt, i, r, {
+					st = row.st, t = row.t + ahead, len = row.len, wind = row.wind, seq = row.seq, dir = math.max(1, row.dir), guard = math.max(1, row.guard),
+					move = row.move > 0 and r.hero.moves[r.hero.moveIds[row.move]] or nil, stance = row.stance > 0 and r.hero.stanceIds[row.stance] or nil,
+					running = row.running, winded = row.winded, execStyle = r.exec, show = i == self.victor and "victory" or nil,
+				}, row)
 			end
 		end
 	end
-	local me = rows[you]
-	if self.phase == "fight" and not self.cine then self.left = math.max(0, self.left - dt) end
-	if me then
-		self.foe = me.target > 0 and me.target or nil
-		-- the server owns the target; without one the mouse looks around instead of guarding
-		self.input.locked = self.foe ~= nil or self.phase ~= "fight"
+	local row = rows[you]
+	if not row then return end
+	self:follow(row)
+
+	-- our own fighter: the stick, the guard and the lock work at once; the server confirms them later
+	local f, r = P.f, self.rigs[you]
+	local wx, wz = self:way()
+	if self.phase ~= "intro" then
+		if self.phase == "fight" then P:move(wx, wz, input.sprint) end
+		P:lock(self.foe)
+		for _, e in P:step(dt) do self:own(e) end
 	end
+	local goal = V3(f.x, FloorY, f.z)
+	r.pos = (r.pos - goal).Magnitude > 7 and goal or r.pos:Lerp(goal, 1 - math.exp(-34 * dt))
+	r.yaw = turn(r.yaw, f.yaw, 1 - math.exp(-30 * dt))
+	if row.fell then
+		r.fall = r.fall + dt
+		r.pos = V3(f.x, FloorY - 30 * r.fall * r.fall, f.z)
+	end
+	self:draw(dt, you, r, {
+		st = f.st, t = P:shown(self.rtt), len = f.len, wind = f.wind, seq = f.seq, dir = f.dir or 1, guard = math.max(1, input.guard), move = f.move,
+		stance = f.stance and r.hero.stanceIds[f.stance.index] or nil, running = f.running, winded = row.winded, execStyle = r.exec, show = you == self.victor and "victory" or nil,
+	}, row)
+	-- what the screen says about us: the server's facts, our own newest state
+	local me = setmetatable({ st = f.st, t = f.t, len = f.len, guard = input.guard, stance = f.stance and f.stance.index or 0 }, { __index = row })
+	rows[you] = me
+
+	if self.phase == "fight" and not self.cine then self.left = math.max(0, self.left - dt) end
 	if self.cine and self.clock > self.cine.till + 0.3 then self:endCine() end
 
-	-- close to death: colour drains and the heart is heard
+	-- close to death: colour drains and the heart is heard and felt
 	local low = 0
-	if me and self.phase == "fight" and not self.cine and me.hp > 0 then low = math.clamp((0.34 - me.hp / (self.roster[you].hp or 100)) / 0.34, 0, 1) end
+	if self.phase == "fight" and not self.cine and me.hp > 0 then low = math.clamp((0.34 - me.hp / (self.roster[you].hp or 100)) / 0.34, 0, 1) end
 	World.drain(low)
 	if low > 0 and self.clock > (self.heartAt or 0) then
 		self.heartAt = self.clock + 1.05 - 0.4 * low
 		Audio.heart(low)
+		Haptics.play("heart")
 	end
-	self.input:hush(self.cine ~= nil or self.phase == "end" or self.cam.mode == "intro")
-	if me then self.input:glow("wrath", me.wrath >= 100) end
+	input:hush(self.cine ~= nil or self.phase == "end" or self.cam.mode == "intro")
 
 	-- movement goes out at a steady rate, relative to the camera
-	self.input:step(dt)
 	self.sendAt = self.sendAt - dt
 	if self.sendAt <= 0 and self.phase == "fight" then
 		self.sendAt = 1 / Config.MoveSendRate
-		local m = self.input.move
-		local a = CFrame.Angles(0, self.cam.yaw, 0)
-		local w = a.RightVector * m.X - a.LookVector * m.Y
-		self.env.send.move(w.X, w.Z, self.input.sprint)
+		self.env.send.move(wx, wz, input.sprint)
 	end
 
-	local mineR = self.rigs[you]
 	local foeR = self.foe and self.rigs[self.foe]
 	if self.phase == "intro" and not foeR then
-		for _, r in self.rigs do if r.team ~= self.team then foeR = foeR or r end end
+		for _, o in self.rigs do if o.team ~= self.team then foeR = foeR or o end end
 	end
 	local ex = self.cine and self.rigs[self.cine.a] and { a = self.rigs[self.cine.a].pos, b = self.rigs[self.cine.b].pos } or nil
-	self.cam:step(dt, { me = mineR.pos * V3(1, 0, 1) + V3(0, FloorY, 0), foe = foeR and foeR.pos * V3(1, 0, 1) + V3(0, FloorY, 0), look = self.input:takeLook(), ex = ex, hero = self.victor and self.rigs[self.victor].pos, heroYaw = self.victor and self.rigs[self.victor].yaw, wide = #self.roster > 2 })
+	local flat = V3(1, 0, 1)
+	self.cam:step(dt, { me = r.pos * flat + V3(0, FloorY, 0), foe = foeR and foeR.pos * flat + V3(0, FloorY, 0), look = input:takeLook(), ex = ex, hero = self.victor and self.rigs[self.victor].pos, heroYaw = self.victor and self.rigs[self.victor].yaw, wide = #self.roster > 2 })
+	self:tell(dt, me, rows, low)
+end
 
-	-- what should the player do right now?
-	local prompt, color
-	if me and not self.cine then
-		local key = self.env.touch
-		if me.st == S.Held and me.t <= Config.Combat.BreakWindow + Config.Combat.Ease then prompt, color = key and "فكّ المسكة: اضغط مسك" or "فكّ المسكة: E", Ui.C.red
-		elseif self.execUntil and self.clock < self.execUntil then prompt, color = key and "الإجهاز: اضغط ثقيلة أو خفيفة" or "الإجهاز: زر الماوس الأيمن أو الأيسر", Ui.C.gold
-		elseif me.st == S.Holding then prompt = key and "ثقيلة: ضربة مضمونة  •  مسك: رمية" or "ثقيلة: ضربة مضمونة  •  E: رمية"
-		elseif me.st == S.Dead and self.phase == "fight" then prompt = "زميلك يكمل القتال" end
-	end
-	self.hud:prompt(prompt, color)
+-- everything the screen and the pad say about this moment
+function Core:tell(dt, me, rows, low)
+	local hud, input, f = self.hud, self.input, self.pred.f
 	-- gui positions are measured below the top bar, viewport points from the real corner
-	local cam, scale = self.env.camera, self.hud.layer.scale.Scale
-	local inset = self.hud.root.AbsolutePosition + game:GetService("GuiService"):GetGuiInset()
-	self.hud:update(dt, {
-		lead = DELAY + self.rtt, rows = rows, low = low, over = self.phase == "end", foe = self.foe, left = self.mode ~= "Training" and self.left or nil, cine = self.cine ~= nil or self.phase == "intro" and self.cam.mode == "intro",
+	local cam, scale = self.env.camera, hud.layer.scale.Scale
+	local inset = hud.root.AbsolutePosition + GuiService:GetGuiInset()
+	local mates = false
+	for i, o in self.rigs do if i ~= self.you and o.team == self.team and (o.last.hp or 0) > 0 then mates = true end end
+	local live = self.phase == "fight" and not self.cine
+	hud:update(dt, {
+		lead = DELAY + self.rtt, rows = rows, low = low, over = self.phase == "end", live = live, foe = self.foe, left = self.mode ~= "Training" and self.left or nil,
+		cine = self.cine ~= nil or self.phase == "intro" and self.cam.mode == "intro", finish = live and me.exec, unlocked = input.free, hold = input.lockMode == "Hold", mates = mates,
 		posOf = function(i) return self.rigs[i].pos end,
 		project = self.env.project or function(w)
 			local p, seen = cam:WorldToViewportPoint(w)
@@ -795,22 +991,42 @@ function Core:stepMatch(dt)
 			return Vector2.new(p.X - inset.X, p.Y - inset.Y) / scale
 		end,
 	})
+	-- the pad under the thumb shows the same danger, and the moment to parry can be felt
+	local danger = live and hud.threat or nil
+	local now = danger ~= nil and hud.now
+	input:threat(danger, now)
+	local ripe = now and input.guard == danger
+	if ripe and not self.ripe then Haptics.play("cue") end
+	self.ripe = ripe
+	local foe = self.foe and rows[self.foe]
+	local open = foe and (foe.st == S.Parried or foe.st == S.Stagger or foe.st == S.Down) and f.st == S.Idle
+	local finish = live and me.exec
+	input:glow("heavy", live and (ripe or finish or open or me.st == S.Holding) or false)
+	input:glow("light", live and (finish or open) or false)
+	input:glow("dodge", live and hud.body or false)
+	input:glow("gb", live and me.st == S.Held or false)
+	input:glow("lock", live and input.free or false)
+	input:show("wrath", me.wrath >= 100)
+	input:glow("wrath", me.wrath >= 100)
+	input:show("feint", f.st == S.Attack and not f.done and f.move ~= nil and f.move.feint == true and f.wind - f.t > Config.Combat.FeintLock)
 end
 
 function Core:step(dt)
 	dt = math.min(dt, 0.1)
-	self.clock = self.clock + dt
-	local due = {}
-	for i = #self.beats, 1, -1 do
-		if self.clock >= self.beats[i].at then table.insert(due, 1, table.remove(self.beats, i)) end
+	if not self.paused then
+		self.clock = self.clock + dt
+		local due = {}
+		for i = #self.beats, 1, -1 do
+			if self.clock >= self.beats[i].at then table.insert(due, 1, table.remove(self.beats, i)) end
+		end
+		for _, b in due do b.fn() end
 	end
-	for _, b in due do b.fn() end
 	if self.waitUntil and self.clock > self.waitUntil then
 		-- the server never answered; give the menu back instead of waiting forever
 		self.waitUntil = nil
 		self.menu:waiting(nil)
 	end
-	if self.rememberAt and self.clock > self.rememberAt then
+	if self.rememberAt and (self.clock > self.rememberAt or self.paused) then
 		self.rememberAt = nil
 		self.env.send.lobby("settings", self.menu:choices())
 	end
@@ -821,11 +1037,11 @@ function Core:step(dt)
 		if self.state == "menu" and (self.model and self.profileIn and waited > 0.25 or waited > 8) or self.state == "match" and waited > 3 then self.curtain:open(0.5) end
 	end
 	if self.state == "menu" then
+		self.input:step(dt)
 		if self.model then
 			self.model:update(dt, { st = S.Idle, t = 0, len = 0, wind = 0, seq = 0, dir = 1, guard = 1, show = "hero" }, CF(Config.Stage + V3(0, 0.95, 0)) * CFrame.Angles(0, math.pi + 0.28 + math.sin(self.clock * 0.25) * 0.1, 0))
 		end
-		-- the free part of the screen lies between the page's right edge and the border
-		self.cam:step(dt, { centre = self.menu.page.Visible and (778 / self.menu.layer.w + 1) / 2 - 0.02 or 0.5 })
+		self.cam:step(dt, { centre = self.menu.page.Visible and self.menu.centre or 0.5 })
 	elseif self.ready then
 		self:stepMatch(dt)
 	end

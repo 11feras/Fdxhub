@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
 local SoundService = game:GetService("SoundService")
 local Root = game:GetService("ReplicatedStorage"):WaitForChild("Oathsteel")
 local Remotes = Root:WaitForChild("Remotes")
@@ -15,6 +16,9 @@ task.spawn(function()
 		local ok = pcall(function()
 			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, false)
 			StarterGui:SetCore("ResetButtonCallback", false)
+			-- the game moves its own menu focus; the built-in one would steal the pad's buttons
+			GuiService.AutoSelectGuiEnabled = false
+			GuiService.GuiNavigationEnabled = false
 		end)
 		if ok then break end
 		task.wait(0.5)
@@ -31,9 +35,11 @@ camera:GetPropertyChangedSignal("CameraType"):Connect(function()
 	if camera.CameraType ~= Enum.CameraType.Scriptable then camera.CameraType = Enum.CameraType.Scriptable end
 end)
 
+-- a small screen held in the hands gets large buttons and text, even with a mouse or pad connected
+local held = UserInputService.TouchEnabled and (not UserInputService.MouseEnabled or camera.ViewportSize.Y < 760)
 local core = require(Root.Client.ClientCore).start({
 	camera = camera,
-	touch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled,
+	touch = held,
 	parent = workspace,
 	audioParent = SoundService,
 	send = {

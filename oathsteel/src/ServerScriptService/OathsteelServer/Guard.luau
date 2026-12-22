@@ -54,7 +54,11 @@ function Guard.slot(s: unknown): number?
 	return if finite(s) and (s :: number) % 1 == 0 and (s :: number) >= 0 and (s :: number) <= 16 then s :: number else nil
 end
 
--- A lobby request: which mode, hero, skin, bot level and whether to look for real opponents.
+function Guard.strength(n: unknown): number?
+	return if finite(n) and (n :: number) >= 1 and (n :: number) <= 10 then math.floor(n :: number) else nil
+end
+
+-- A lobby request: which mode, hero, skin, bot strength and whether to look for real opponents.
 function Guard.request(r: any): any?
 	if type(r) ~= "table" then return nil end
 	local mode = type(r.mode) == "string" and Config.Modes[r.mode]
@@ -71,7 +75,7 @@ function Guard.request(r: any): any?
 		mode = r.mode,
 		hero = r.hero,
 		skin = (r.skin == 2 or r.skin == 3) and r.skin or 1,
-		level = (r.level == 1 or r.level == 3) and r.level or 2,
+		level = Guard.strength(r.level) or Config.Strength.Default,
 		online = r.online == true and not mode.Hidden,
 		foe = foe,
 		story = story,

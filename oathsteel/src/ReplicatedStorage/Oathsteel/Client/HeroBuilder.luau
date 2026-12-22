@@ -52,7 +52,7 @@ local Looks = {
 
 	Wukong = { torso = "mailgold", pauld = "beast", arms = "bracer", legs = "wrap", skirt = "tiger", cape = "scarf", helm = "monkey", bulk = 0.98, scale = 0.98, skin = { 214, 160, 118 }, hair = { 150, 92, 44 },
 		skins = { P({ 178, 40, 34 }, { 214, 140, 50 }, { 206, 160, 76 }, GOLD, { 92, 54, 36 }), P({ 224, 176, 70 }, { 150, 30, 30 }, { 236, 236, 230 }, GOLD, { 110, 70, 40 }), P({ 36, 40, 52 }, { 96, 196, 180 }, { 74, 80, 92 }, { 120, 220, 200 }, { 44, 40, 44 }) },
-		skinNames = { { "Great Sage", "الحكيم العظيم" }, { "Heaven's Equal", "ندّ السماء" }, { "Stone Born", "مولود الحجر" } } },
+		skinNames = { "Great Sage", "Heaven's Equal", "Stone Born" } },
 	Nezha = { torso = "lamellar", pauld = "leaf", arms = "bracer", legs = "wrap", skirt = "petal", cape = "scarf", helm = "buns", bulk = 0.94, scale = 0.98, skin = SKIN.fair, hair = { 26, 22, 26 }, glow = { 255, 120, 40 },
 		skins = { P({ 204, 48, 44 }, { 236, 150, 160 }, { 214, 170, 92 }, GOLD, { 110, 60, 44 }), P({ 46, 120, 120 }, { 240, 210, 130 }, STEEL, GOLD, BROWN), P({ 236, 230, 222 }, { 236, 110, 60 }, { 214, 170, 92 }, GOLD, { 120, 80, 56 }) } },
 	IronFan = { torso = "robe", pauld = "leaf", arms = "sleeve", legs = "robe", skirt = "robe", cape = "scarf", helm = "phoenix", female = true, bulk = 0.92, scale = 0.99, skin = SKIN.fair, hair = { 22, 20, 24 },
@@ -62,17 +62,17 @@ local Looks = {
 
 	Saltcrow = { torso = "coat", pauld = "none", arms = "sleeve1", legs = "boots", skirt = "coat", cape = "none", helm = "tricorn", female = true, bulk = 0.93, scale = 0.98, skin = SKIN.tan, hair = { 96, 44, 30 },
 		skins = { P({ 30, 50, 66 }, { 230, 222, 204 }, STEEL, BRASS, { 86, 52, 34 }), P({ 146, 32, 34 }, { 236, 226, 206 }, STEEL, GOLD, { 48, 34, 28 }), P({ 32, 30, 34 }, { 116, 156, 150 }, DARK, STEEL, { 60, 44, 38 }) },
-		skinNames = { { "Storm Captain", "قبطانة العاصفة" }, { "Red Admiral", "الأدميرال الأحمر" }, { "Drowned Flag", "الراية الغارقة" } } },
+		skinNames = { "Storm Captain", "Red Admiral", "Drowned Flag" } },
 	SamoomFaris = { torso = "mail", pauld = "lames", arms = "bracer", legs = "boots", skirt = "surcoat", cape = "full", helm = "faris", bulk = 1, scale = 1.01, skin = SKIN.olive, hair = { 26, 20, 18 },
 		skins = { P({ 214, 196, 160 }, { 122, 34, 32 }, { 150, 148, 142 }, GOLD, { 96, 62, 40 }), P({ 30, 34, 42 }, { 206, 160, 76 }, BLACK, GOLD, { 50, 38, 32 }), P({ 236, 232, 222 }, { 28, 92, 72 }, STEEL, GOLD, BROWN) },
-		skinNames = { { "Sands", "الرمال" }, { "Midnight Rider", "خيّال الليل" }, { "Green Banner", "الراية الخضراء" } } },
+		skinNames = { "Sands", "Midnight Rider", "Green Banner" } },
 	NightJasmine = { torso = "wrapvest", pauld = "none", arms = "wrap", legs = "sirwal", skirt = "sash", cape = "scarf", helm = "veil", female = true, bulk = 0.9, scale = 0.95, skin = SKIN.olive, hair = { 24, 18, 20 }, glow = { 140, 240, 150 },
 		skins = { P({ 40, 36, 54 }, { 120, 84, 150 }, DARK, { 206, 206, 214 }, { 54, 42, 44 }), P({ 96, 26, 40 }, { 224, 178, 90 }, STEEL, GOLD, { 60, 38, 32 }), P({ 222, 218, 206 }, { 74, 130, 120 }, STEEL, GOLD, BROWN) } },
 	Anchorman = { torso = "bare", pauld = "rope", arms = "bracer", legs = "boots", skirt = "sash", cape = "none", helm = "oldsalt", bulk = 1.26, scale = 1.07, skin = SKIN.fair, hair = { 206, 204, 198 },
 		skins = { P({ 48, 66, 74 }, { 160, 44, 38 }, DARK, BRASS, { 78, 54, 40 }), P({ 62, 52, 44 }, { 212, 176, 96 }, STEEL, GOLD, BROWN), P({ 36, 38, 42 }, { 70, 150, 140 }, BLACK, { 120, 190, 180 }, { 48, 40, 38 }) } },
 }
 Builder.Looks = Looks
-local DEFAULT_NAMES = { { "Origin", "الأصلي" }, { "Royal", "الملكي" }, { "Oathbound", "صاحب القسم" } }
+local DEFAULT_NAMES = { "Origin", "Royal", "Oathbound" }
 function Builder.skinName(id, i)
 	return (Looks[id].skinNames or DEFAULT_NAMES)[i]
 end

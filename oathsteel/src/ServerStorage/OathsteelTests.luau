@@ -158,7 +158,164 @@ T["snapshot survives the wire"] = function()
 	local t, rows = Codec.unpack(Codec.pack(s, { a, b }, { a = 1, b = 2 }, 12.5))
 	assert(t == 12.5 and #rows == 2 and rows[1].st == S.Attack and rows[1].dir == 3 and rows[1].target == 2)
 	assert(math.abs(rows[1].z - a.z) < 0.01 and rows[1].move == a.move.index and math.abs(rows[1].wind - a.wind) < 0.002)
-	assert(24 * 8 + 7 < 1000)
+	assert(25 * 8 + 7 < 1000)
+	a.ack = 200
+	local _, r2 = Codec.unpack(Codec.pack(s, { a, b }, { a = 1, b = 2 }, 1))
+	assert(r2[1].ack == 200 and r2[2].ack == 0, "acknowledgement")
+end
+
+T["bodies have weight"] = function()
+	local s, a = duel(nil, nil, 24)
+	s:setMove("a", 1, 0) s:step(DT)
+	local first = a.wx
+	run(s, 0.4)
+	local top = a.wx
+	assert(first > 0.5 and first < top * 0.4 and top > 6, "speeds up over a few frames: " .. first .. " " .. top)
+	local x = a.x
+	s:setMove("a", 0, 0) run(s, 0.6)
+	assert(a.x - x > 0.3 and a.x - x < 1.6 and math.abs(a.wx) < 0.1, "stops within a step: " .. a.x - x)
+	-- a parry throws the attacker back, and the weight of a blow alone never kills at a ledge
+	local e = Sim.new({ radius = 20, ledges = { { -math.pi, math.pi } } })
+	e:add("a", "Quillon", 1, 0, -12, 0) e:add("b", "Quillon", 2, 0, -19.6, math.pi)
+	e:lock("a", "b") run(e, 0.2) e:setGuard("b", 1) e:setGuard("a", 2) e:press("a", "heavy") run(e, 1.4)
+	assert(saw(e, "hit") and not e.f.b.dead, "a plain heavy must not push anyone over")
+end
+T["attacks without a lock borrow a target only for the swing"] = function()
+	local s, a = duel()
+	s:lock("a", nil) s:press("a", "light") run(s, 0.1) assert(a.target == "b", "borrowed")
+	run(s, 1.4) assert(a.st == S.Idle and a.target == nil, "given back")
+	s:lock("a", "b") s:press("a", "light") run(s, 1.5) assert(a.target == "b", "a real lock stays")
+end
+T["bot strength is a real ladder"] = function()
+	-- the same steady opponent (strength 5) meets every step; the bot must win more and more
+	local function score(n)
+		local won, dealt = 0, 0
+		for i = 1, 16 do
+			local h, o = Heroes.List[i], Heroes.List[(i + 6) % 20 + 1]
+			local s = duel(h.id, o.id, 20)
+			local x, y, t = Bot.new("a", n, i * 31 + n), Bot.new("b", 5, i * 77 + 3), 0
+			Bot.shape(s.f.a, n) Bot.shape(s.f.b, 5)
+			while t < 120 and not s.f.a.dead and not s.f.b.dead do x:step(s, DT) y:step(s, DT) s:step(DT) s:drain() t += DT end
+			if s.f.b.dead then won += 1 end
+			dealt += 1 - s.f.b.hp / s.f.b.maxHp
+		end
+		return won / 16, dealt / 16
+	end
+	local w1, d1 = score(1) local w3 = score(3) local w5 = score(5) local w8 = score(8) local w10 = score(10)
+	assert(w1 <= 0.07 and d1 < 0.4, "strength 1 is harmless: " .. w1 .. " " .. d1)
+	assert(w3 <= w5 and w5 < w8 and w8 <= w10 and w10 >= 0.9, table.concat({ w1, w3, w5, w8, w10 }, " "))
+end
+
+-- the real server rules at one end, the predicted fighter at the other, a slow wire in between
+local function wire(rtt, heroId, script, seconds, seed, foeLevel)
+	local Predict = require(RS.Oathsteel.Client.Predict)
+	local rng = Random.new(seed or 1)
+	local s = Sim.new({ radius = 40 })
+	s:add("p", heroId, 1, 0, 6, 0) s:add("b", "Quillon", 2, 0, -6, math.pi)
+	s:lock("p", "b") s:lock("b", "p")
+	local P = Predict.new(heroId, { radius = 40 })
+	P:reset(0, 6, 0)
+	local bot = foeLevel and Bot.new("b", foeLevel, seed)
+	local up, down, slots = {}, {}, { p = 1, b = 2 }
+	local out = { worst = 0, late = 0, starts = 0, taken = 0, foe = { x = 0, z = -6 }, P = P, s = s }
+	local n, snap = 0, 0
+	local function send(fn) up[#up + 1] = { t = s.time + rtt / 2, fn = fn } end
+	local pad = {}
+	function pad.press(a)
+		n = (n + 1) % 256
+		local id, before = n, P.f.seq
+		P:press(a, id)
+		send(function() s.f.p.ack = id s:press("p", a) end)
+		P:step(DT * 1.01) out.stepped = true
+		if P.f.seq ~= before then out.starts += 1 end
+	end
+	function pad.move(x, z, run) P:move(x, z, run) send(function() s:setMove("p", x, z, run) end) end
+	function pad.guard(d) P:guard(d) send(function() s:setGuard("p", d) end) end
+	for i = 1, math.ceil(seconds / DT) do
+		out.stepped = false
+		script(pad, i * DT, P, s, rng)
+		while up[1] and up[1].t <= s.time do table.remove(up, 1).fn() end
+		-- the opponent rests for the last seconds, so both ends can be compared at peace
+		if bot and i * DT < seconds - 3 then bot:step(s, DT) elseif bot then s:setMove("b", 0, 0, false) end
+		s:step(DT) s:drain()
+		snap += DT
+		if snap >= 1 / 30 then
+			snap -= 1 / 30
+			local _, rows = Codec.unpack(Codec.pack(s, { s.f.p, s.f.b }, slots, s.time))
+			if rng:NextNumber() > 0.05 then down[#down + 1] = { t = s.time + rtt / 2, at = s.time, rows = rows } end
+		end
+		while down[1] and down[1].t <= s.time do
+			local d = table.remove(down, 1)
+			out.foe = d.rows[2]
+			P:see(2, Heroes.ById.Quillon, d.rows[2].x, d.rows[2].z, d.rows[2], rtt, 1)
+			if not P.f.target then P:lock(2) end
+			P:server(d.rows[1], 0, rtt)
+		end
+		if not out.stepped then P:step(DT * 1.0001) end
+		local f = s.f.p
+		out.gap = math.sqrt((P.f.x - f.x) ^ 2 + (P.f.z - f.z) ^ 2)
+		if i > 60 then out.worst = math.max(out.worst, out.gap) end
+	end
+	return out
+end
+T["prediction answers at once and agrees with the server"] = function()
+	for _, rtt in { 0, 0.06, 0.12, 0.2 } do
+		-- walking about: close to the server the whole time, and together again after a stop
+		local w = wire(rtt, "Quillon", function(pad, t)
+			if t < 4 then pad.move(math.sin(t * 2), math.cos(t * 1.3), false) else pad.move(0, 0, false) end
+		end, 6)
+		assert(w.worst < 0.8 + rtt * 14 and w.gap < 0.15, ("walk at %.2f: worst %.2f end %.2f"):format(rtt, w.worst, w.gap))
+		-- a light shows on the very frame it is pressed, and both ends finish it
+		local seen
+		local l = wire(rtt, "Quillon", function(pad, t, P)
+			if t > 0.5 and not seen then pad.press("light") seen = P.f.st end
+		end, 2.5)
+		assert(seen == S.Attack, "pressed but nothing happened at " .. rtt)
+		assert(l.P.f.st == S.Idle and l.s.f.p.st == S.Idle and l.gap < 0.6, "both finished at " .. rtt .. " gap " .. l.gap)
+	end
+end
+T["prediction gives way when the server says no"] = function()
+	-- hit in the middle of our windup: the server's stagger replaces the swing we were showing
+	local rtt, seenHit = 0.1, false
+	local pressed, struck
+	wire(rtt, "Quillon", function(pad, t, P, s)
+		if t > 0.4 and not struck then struck = true s:setGuard("b", 2) s:start(s.f.b, "L1") end
+		if t > 0.75 and not pressed then pressed = true pad.press("heavy") end
+		if P.f.st == S.Stagger then seenHit = true end
+	end, 2.5)
+	assert(seenHit, "the hit was never shown")
+	-- refused outright (the server lost the press): the swing is taken back
+	local Predict = require(RS.Oathsteel.Client.Predict)
+	local s = Sim.new({ radius = 40 }) s:add("p", "Quillon", 1, 0, 0, 0)
+	local P = Predict.new("Quillon", { radius = 40 }) P:reset(0, 0, 0) P:press("heavy", 5)
+	for i = 1, 90 do
+		P:step(DT * 1.0001) s:step(DT)
+		if i % 2 == 0 then local _, r = Codec.unpack(Codec.pack(s, { s.f.p }, { p = 1 }, s.time)) P:server(r[1], 0, 0.05) end
+		if i == 10 then assert(P.f.st == S.Attack, "shown first") end
+	end
+	assert(P.f.st == S.Idle, "then taken back")
+end
+T["prediction never drifts in a real fight"] = function()
+	for i, h in Heroes.List do
+		local acts = { "light", "heavy", "light", "heavy", "dodge", "special", "gb", "feint" }
+		local bad, frames = 0, 0
+		local o = wire(0.09, h.id, function(pad, t, P, s, rng)
+			if t > 9 then pad.move(0, 0, false) return end
+			if rng:NextNumber() < 0.03 then pad.press(acts[rng:NextInteger(1, #acts)]) end
+			if rng:NextNumber() < 0.03 then pad.guard(rng:NextInteger(1, 3)) end
+			if rng:NextNumber() < 0.05 then pad.move(rng:NextNumber(-1, 1), rng:NextNumber(-1, 1), rng:NextNumber() < 0.2) end
+			frames += 1
+			if P.f.st ~= s.f.p.st then bad += 1 end
+		end, 13, i, 4)
+		if not o.s.f.p.dead and not o.s.f.b.dead then
+			assert(o.P.f.st == o.s.f.p.st, h.id .. " ends in state " .. o.P.f.st .. " but the server says " .. o.s.f.p.st)
+			assert(o.gap < 0.5, h.id .. " ends " .. o.gap .. " studs away")
+			assert((o.P.f.stance and o.P.f.stance.id) == (o.s.f.p.stance and o.s.f.p.stance.id), h.id .. " stance")
+		end
+		shared.predict = shared.predict or {}
+		table.insert(shared.predict, ("%s worst %.1f end %.2f wrong %.0f%%"):format(h.id, o.worst, o.gap, bad / frames * 100))
+		assert(o.worst < 7 and bad / frames < 0.45, ("%s: worst %.1f studs, wrong state %.0f%%"):format(h.id, o.worst, bad / frames * 100))
+	end
 end
 
 T["story data is complete and scales"] = function()
@@ -170,6 +327,7 @@ T["story data is complete and scales"] = function()
 		local a, b = Story.foes(i, "Wukong", 3)[1], Story.foes(i, "Wukong", 3, 9)[1]
 		assert(Heroes.ById[a.hero] and a.skin >= 1 and a.skin <= 3, "foe of step " .. i)
 		assert(math.abs(b.power / a.power - 0.6) < 0.001, "mercy is capped")
+		for n = 1, 10 do local v = Story.foes(i, "Wukong", 1, 0, n)[1].level assert(v >= 1 and v <= 10, "strength of step " .. i) end
 	end
 	assert(Story.foes(11, "Saltcrow", 1)[1].hero == "Saltcrow", "last foe is the player's shadow")
 end
@@ -185,6 +343,11 @@ T["requests are checked"] = function()
 	end
 	assert(Guard.request({ mode = "Conquest", hero = "Wukong", skin = 1, level = 2 }) == nil, "closed mode")
 	assert(Guard.request({ mode = "Duel", hero = "Nobody", skin = 1, level = 2 }) == nil, "unknown hero")
+	for _, bad in { 0, 11, -3, 0 / 0, math.huge, "9", {} } do
+		assert(Guard.strength(bad) == nil, "accepted strength " .. tostring(bad))
+		assert(Guard.request({ mode = "Duel", hero = "Wukong", level = bad }).level == Config.Strength.Default, "default strength")
+	end
+	assert(Guard.request({ mode = "Duel", hero = "Wukong", level = 10 }).level == 10)
 end
 T["progress saves, reloads and survives a broken store"] = function()
 	local src = game:GetService("ServerScriptService").OathsteelServer.Profile
@@ -215,6 +378,9 @@ T["progress saves, reloads and survives a broken store"] = function()
 	local p = B.load(who)
 	assert(p.story == 2 and p.wins == 1 and p.trained and p.hero == "Saltcrow", "came back")
 	assert(p.skin == 3 and p.set.Music == 0.6 and p.set.Sfx == 1 and p.set.quality == nil, "settings are cleaned")
+	assert(p.set.strength == Config.Strength.Default and p.set.lock == "Hold" and p.set.icons == "Auto" and p.set.hints == true, "new settings have defaults")
+	local q = B.clean({ set = { strength = 7, lock = "Always", icons = "PlayStation", hints = false, rumble = 0.5 } }).set
+	assert(q.strength == 7 and q.lock == "Always" and q.icons == "PlayStation" and q.hints == false and q.rumble == 0.5, "new settings are kept")
 	-- the store fails on load: play goes on, nothing is overwritten
 	local tries = 0
 	local D = server({ GetAsync = function() tries += 1 error("down") end, UpdateAsync = good.UpdateAsync })
@@ -295,7 +461,7 @@ return function(pairings)
 		for k = 1, pairings or 5 do
 			local o = Heroes.List[(i + k * 3 - 1) % 20 + 1]
 			local s = duel(h.id, o.id, 20)
-			local x, y = Bot.new("a", 3, i * 100 + k), Bot.new("b", 3, i * 977 + k)
+			local x, y = Bot.new("a", 10, i * 100 + k), Bot.new("b", 10, i * 977 + k)
 			local t = 0
 			local ok, err = pcall(function()
 				while t < 240 and not s.f.a.dead and not s.f.b.dead do

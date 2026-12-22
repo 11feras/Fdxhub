@@ -3,9 +3,9 @@
 local Config = require(script.Parent.Config)
 local Heroes = require(script.Parent.Heroes)
 
-local S, C, ST, W, V = Config.State, Config.Combat, Config.Stamina, Config.Wrath, Config.Speed
+local S, C, ST, W, V, KN = Config.State, Config.Combat, Config.Stamina, Config.Wrath, Config.Speed, Config.Knock
 local MIRROR = Config.Mirror
-local sin, cos, atan2, sqrt, min, max, abs, pi = math.sin, math.cos, math.atan2, math.sqrt, math.min, math.max, math.abs, math.pi
+local sin, cos, atan2, sqrt, min, max, abs, pi, exp = math.sin, math.cos, math.atan2, math.sqrt, math.min, math.max, math.abs, math.pi, math.exp
 
 local Sim = {}
 Sim.__index = Sim
@@ -45,7 +45,10 @@ local function setState(f, st, len)
 	f.st, f.t, f.len = st, 0, len or 0
 	f.seq = (f.seq + 1) % 256
 	if st ~= S.Attack then f.move = nil end
+	-- a swing without a lock only borrows its target
+	if st == S.Idle and f.loose then f.loose, f.target = nil, nil end
 end
+Sim.setState = setState
 
 function Sim:add(id, heroId, team, x, z, yaw)
 	local h = assert(Heroes.ById[heroId], "unknown hero " .. tostring(heroId))
@@ -85,8 +88,10 @@ function Sim:reset(id, x, z, yaw)
 	f.dots = {}
 	f.slowT, f.ripT, f.regenLock, f.armorCd, f.deflectT, f.evadeT = 0, 0, 0, 0, 0, 0
 	f.winded, f.dead, f.exec = false, false, nil
+	f.fell, f.executed, f.parry = false, false, nil
 	f.buf, f.bufT, f.bufArg = nil, 0, nil
-	f.vx, f.vz, f.vT = 0, 0, 0
+	f.vx, f.vz, f.vT, f.vLen, f.soft = 0, 0, 0, 1, false
+	f.wx, f.wz, f.loose = 0, 0, nil
 	setState(f, S.Idle)
 end
 
@@ -122,7 +127,7 @@ function Sim:lock(id, targetId)
 	local f = self.f[id]
 	local o = targetId and self.f[targetId]
 	if not f then return end
-	f.target = (o and o.team ~= f.team and not o.dead) and targetId or nil
+	f.target, f.loose = (o and o.team ~= f.team and not o.dead) and targetId or nil, nil
 end
 
 -- seconds until an attack from `a` lands, or nil
@@ -151,6 +156,7 @@ function Sim:setMove(id, mx, mz, sprint)
 	if not f then return end
 	local l = sqrt(mx * mx + mz * mz)
 	if l > 1 then mx, mz = mx / l, mz / l end
+	if sprint == nil then sprint = f.sprint end
 	f.mx, f.mz, f.sprint = mx, mz, sprint and l > 0.5
 end
 
@@ -220,13 +226,13 @@ function Sim:start(f, name)
 	setState(f, S.Attack)
 	f.move = m
 	f.dir = m.dir or f.guard
-	f.wind = m.t * (f.winded and ST.WindedSlow or 1)
+	f.wind = m.t * (f.winded and ST.WindedSlow or 1) * (f.slow or 1)
 	f.len = f.wind + m.r
 	f.done, f.landed, f.lunged = false, false, 0
 	f.stance, f.ripT, f.deflectT, f.exec = nil, 0, 0, nil
 	if not f.target then
 		local o, d = self:nearestEnemy(f)
-		if o and d < 16 then f.target = o.id end
+		if o and d < 16 then f.target, f.loose = o.id, true end
 	end
 	-- bashes and shots can only be dodged, so a person on a slow connection gets the time back
 	if m.k == "bash" or m.k == "shot" then
@@ -260,7 +266,7 @@ function Sim:beginGrab(f)
 	f.done = false
 	if not f.target then
 		local o = self:nearestEnemy(f)
-		f.target = o and o.id
+		f.target, f.loose = o and o.id, true
 	end
 	self:emit("grab", { id = f.id })
 end
@@ -302,12 +308,18 @@ function Sim:release(f)
 	f.other = nil
 end
 
-function Sim:shove(o, from, studs, time)
+-- pushes o away from `from`: fast at first, then sliding to a stop. A soft shove is only the weight of a
+-- blow; it never throws anyone over a ledge or into a wall.
+function Sim:shove(o, from, studs, time, soft)
 	local dx, dz = o.x - from.x, o.z - from.z
 	local l = max(0.01, sqrt(dx * dx + dz * dz))
 	time = time or 0.3
-	o.vx, o.vz, o.vT = dx / l * studs / time, dz / l * studs / time, time
-	o.pusher = from.id
+	if soft and o.vT > 0 and not o.soft then return end
+	o.vx, o.vz, o.vT, o.vLen = dx / l * studs / time, dz / l * studs / time, time, time
+	o.pusher, o.soft = from.id, soft
+end
+local function knock(self, o, from, studs)
+	self:shove(o, from, studs, KN.Time, true)
 end
 
 function Sim:tryExecute(f)
@@ -391,8 +403,8 @@ function Sim:act(f)
 				local dx, dz = f.mx, f.mz
 				if dx * dx + dz * dz < 0.05 then dx, dz = -sin(f.yaw), -cos(f.yaw) end
 				local l = sqrt(dx * dx + dz * dz)
-				v.vx, v.vz, v.vT = dx / l * C.ThrowDistance / C.ThrowTime, dz / l * C.ThrowDistance / C.ThrowTime, C.ThrowTime
-				v.pusher = f.id
+				v.vx, v.vz, v.vT, v.vLen = dx / l * C.ThrowDistance / C.ThrowTime, dz / l * C.ThrowDistance / C.ThrowTime, C.ThrowTime, C.ThrowTime
+				v.pusher, v.soft = f.id, false
 				f.other, v.other = nil, nil
 				setState(v, S.Thrown, C.ThrowTime + 0.2)
 				setState(f, S.Recoil, 0.45)
@@ -482,6 +494,7 @@ function Sim:resolve(f, v)
 		self:gainWrath(v, W.PerParry)
 		spend(f, ST.ParriedLoss)
 		setState(f, S.Parried, m.k == "light" and C.ParriedLight or C.ParriedHeavy)
+		knock(self, f, v, KN.Parried)
 		self:emit("parry", { id = v.id, by = f.id, dir = f.dir, heavy = m.k == "heavy" })
 		return "parry"
 	end
@@ -502,7 +515,8 @@ function Sim:resolve(f, v)
 			self:gainWrath(v, W.PerBlock)
 			if m.k == "heavy" then self:hurt(v, m.d * C.ChipHeavy, f, "chip") end
 			self:emit("block", { id = v.id, by = f.id, dir = f.dir, heavy = m.k == "heavy" })
-			if m.k == "light" then setState(f, S.Recoil, C.RecoilLight) end
+			if m.k == "light" then setState(f, S.Recoil, C.RecoilLight) knock(self, f, v, KN.Recoil) end
+			knock(self, v, f, m.k == "heavy" and KN.BlockHeavy or KN.Block)
 			if full and v.winded and not v.dead then self:stagger(v, 0.8) end
 			return "block"
 		end
@@ -515,6 +529,7 @@ function Sim:resolve(f, v)
 		if m.healper then f.hp = min(f.maxHp, f.hp + m.healper * f.stacks) end
 	end
 	if f.wrathT > 0 then dmg = dmg * W.Damage end
+	dmg = dmg * (f.might or 1)
 	local armored = self:armored(v)
 	if armored then dmg = dmg * C.ArmorTaken end
 	if v.hero.passiveArmor and m.k == "light" and v.armorCd <= 0 and v.st ~= S.Stagger then
@@ -531,7 +546,7 @@ function Sim:resolve(f, v)
 	if m.sap then spend(v, m.sap) end
 	if m.slow then v.slowT = m.slow end
 	if not armored or m.down then
-		if m.push then self:shove(v, f, m.push) end
+		if m.push then self:shove(v, f, m.push) else knock(self, v, f, m.k == "light" and KN.Light or KN.Heavy) end
 		if m.pull then self:shove(v, f, -min(m.pull, max(0, self:dist(f, v) - 5)), 0.35) end
 		local stun = m.stun or (m.k == "light" and C.StaggerLight or C.StaggerHeavy)
 		self:stagger(v, m.down and max(stun, 1.05) or stun, m.down)
@@ -585,7 +600,7 @@ end
 function Sim:bounds(f)
 	local r = sqrt(f.x * f.x + f.z * f.z)
 	if r <= self.radius then return end
-	if f.vT > 0 and self:ledgeAt(f.x, f.z) and not f.dead then
+	if f.vT > 0 and not f.soft and self:ledgeAt(f.x, f.z) and not f.dead then
 		local by = f.pusher and self.f[f.pusher]
 		f.hp, f.dead = 0, true
 		self:release(f)
@@ -596,7 +611,7 @@ function Sim:bounds(f)
 	end
 	if f.dead and f.fell then return end
 	f.x, f.z = f.x / r * self.radius, f.z / r * self.radius
-	if f.vT > 0 and (f.st == S.Thrown or f.st == S.Stagger) then
+	if f.vT > 0 and not f.soft and (f.st == S.Thrown or f.st == S.Stagger) then
 		f.vT = 0
 		setState(f, S.Stagger, C.WallStun)
 		self:emit("wall", { id = f.id })
@@ -629,8 +644,19 @@ function Sim:locomote(f, dt)
 		local o = f.target and self.f[f.target]
 		if o and self:dist(f, o) > 4 then vx, vz = -sin(f.yaw) * 11, -cos(f.yaw) * 11 end
 	end
+	-- feet push off, brake and build up a sprint; other actions lose the walking speed in a step
+	local gain = f.st ~= S.Idle and 14 or f.running and V.Build or vx * vx + vz * vz > f.wx * f.wx + f.wz * f.wz and V.Accel or V.Brake
+	local k = 1 - exp(-gain * dt)
+	if f.st == S.Idle then
+		f.wx, f.wz = f.wx + (vx - f.wx) * k, f.wz + (vz - f.wz) * k
+		vx, vz = f.wx, f.wz
+	else
+		f.wx, f.wz = f.wx * (1 - k), f.wz * (1 - k)
+		vx, vz = vx + f.wx, vz + f.wz
+	end
 	if f.vT > 0 then
-		vx, vz = vx * 0.2 + f.vx, vz * 0.2 + f.vz
+		local fade = 2 * f.vT / f.vLen
+		vx, vz = vx * 0.2 + f.vx * fade, vz * 0.2 + f.vz * fade
 		f.vT = f.vT - dt
 	end
 	f.x, f.z = f.x + vx * dt, f.z + vz * dt

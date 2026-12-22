@@ -1,20 +1,23 @@
 -- OATHSTEEL curtain: covers every change of place. Before a match it shows who is fighting and a tip,
 -- which also hides the moment the fighters are being built.
 local Ui = require(script.Parent.UiKit)
+local Glyph = require(script.Parent.Glyph)
 local new, C = Ui.new, Ui.C
 local Curtain = {}
 Curtain.__index = Curtain
 
 Curtain.Tips = {
-	"حراستك تصد الجهة اللي توجّهها فقط. راقب المثلث فوق خصمك.",
-	"لما يبيضّ الاتجاه اضغط ثقيلة: هذا هو الصد المثالي.",
-	"المعيّن البرتقالي يعني لا تصد… تفادى.",
-	"إذا وقف خصمك يصد طول الوقت، امسكه وارمه.",
-	"الخدعة تلغي الضربة الثقيلة قبل ما توصل. استعملها ضد اللي يحب الصد المثالي.",
-	"إذا فرغت طاقتك صرت بطيئاً. ابعد خطوة وتنفّس.",
-	"الحافتان المكسورتان في الحلبة تقتلان. لا تعطهما ظهرك.",
-	"أسقط خصمك بضربة ثقيلة، ثم اضغط مرة ثانية للإجهاز عليه.",
-	"مقياس الغضب يمتلئ من الضرب والصد. فعّله لما تحتاج درعاً.",
+	"You only block the side your guard points to. Watch the arrow on the sign.",
+	"When the arrow turns WHITE, press {heavy}. That is a parry, and the enemy is yours for a moment.",
+	"ORANGE means it cannot be blocked. Push a side and press {dodge}.",
+	"If the enemy blocks everything, grab with {gb}, then press {heavy} for a free hit.",
+	"{feint} cancels your own heavy. Use it on enemies who wait for the parry.",
+	"An empty blue bar makes you slow. Step back and breathe.",
+	"The two broken edges of the arena kill. Do not stand with your back to them.",
+	"Kill with a heavy, then press {heavy} again for an execution. It gives health back.",
+	"The gold bar fills when you hit and block. When it is full, press {wrath}.",
+	"Too hard or too easy? Open the menu with {menu} and change the bot strength at any time.",
+	"Attack from a side the enemy is not guarding: the white blade shows their guard.",
 }
 
 function Curtain.new()
@@ -29,38 +32,41 @@ end
 
 function Curtain:title()
 	self.card:ClearAllChildren()
-	Ui.emblem(self.card, "Oath", 104, C.gold, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -136) })
-	Ui.text({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -26), Size = UDim2.fromOffset(800, 90), Text = "OATHSTEEL", FontFace = Ui.Title, TextSize = 84, TextWrapped = false, Parent = self.card })
-	Ui.text({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 38), Size = UDim2.fromOffset(800, 40), Text = "قَسَم الفولاذ", FontFace = Ui.Bold, TextSize = 28, TextColor3 = C.gold, TextWrapped = false, Parent = self.card })
+	Ui.emblem(self.card, "Oath", 104, C.gold, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -116) })
+	Ui.text({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -6), Size = UDim2.fromOffset(690, 90), Text = "OATHSTEEL", FontFace = Ui.Title, TextSize = 84, TextWrapped = false, Parent = self.card })
+	Ui.text({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 54), Size = UDim2.fromOffset(690, 30), Text = "FIVE NATIONS. ONE BROKEN SWORD.", FontFace = Ui.Bold, TextSize = 16, TextColor3 = C.gold, TextWrapped = false, Parent = self.card })
 end
 
--- sides: { mine = { {Ar, En, name, color, sign}, ... }, foes = { ... } }
+-- sides: { mine = { {hero, name, color, sign}, ... }, foes = { ... }, note }
 function Curtain:versus(sides)
 	self.card:ClearAllChildren()
+	local tight = self.layer.w < 980
 	for i, list in { sides.mine, sides.foes } do
 		local right = i == 2
 		local ax = right and 1 or 0
 		local col = list[1].color
-		local band = new("Frame", { AnchorPoint = Vector2.new(ax, 0.5), Position = UDim2.fromScale(ax, 0.44), Size = UDim2.new(0.46, 0, 0, 176), BackgroundColor3 = col, BackgroundTransparency = 0.25, Parent = self.card }, { new("UIGradient", { Rotation = right and 180 or 0, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) }) }) })
-		if #list == 1 then
-			Ui.emblem(band, list[1].sign, 128, col:Lerp(C.white, 0.35), { AnchorPoint = Vector2.new(ax, 0.5), Position = UDim2.new(ax, right and -36 or 36, 0.5, 0) })
+		local band = new("Frame", { AnchorPoint = Vector2.new(ax, 0.5), Position = UDim2.fromScale(ax, 0.44), Size = UDim2.new(0.47, 0, 0, 176), BackgroundColor3 = col, BackgroundTransparency = 0.25, Parent = self.card }, { new("UIGradient", { Rotation = right and 180 or 0, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) }) }) })
+		local sign = #list == 1 and (tight and 76 or 128) or 0
+		if sign > 0 then
+			Ui.emblem(band, list[1].sign, sign, col:Lerp(C.white, 0.35), { AnchorPoint = Vector2.new(ax, 0.5), Position = UDim2.new(ax, right and -24 or 24, 0.5, 0) })
 		end
-		local inset = #list == 1 and 190 or 70
+		local inset = sign > 0 and sign + (tight and 38 or 56) or 40
 		local xa = right and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
 		for n, h in list do
-			local y = #list == 1 and 34 or (n - 1) * 84 + 8
-			local text = new("Frame", { Position = UDim2.fromOffset(right and 0 or inset, y), Size = UDim2.new(1, -inset, 0, 108), BackgroundTransparency = 1, Parent = band })
-			Ui.text({ Size = UDim2.new(1, 0, 0, 44), Text = h.Ar, FontFace = Ui.Bold, TextSize = #list == 1 and 38 or 27, TextXAlignment = xa, TextWrapped = false, Parent = text })
-			Ui.text({ Position = UDim2.fromOffset(0, #list == 1 and 44 or 38), Size = UDim2.new(1, 0, 0, 28), Text = h.En, FontFace = Ui.Title, TextSize = #list == 1 and 24 or 18, TextColor3 = col:Lerp(C.white, 0.45), TextXAlignment = xa, TextWrapped = false, Parent = text })
-			if #list == 1 then Ui.text({ Position = UDim2.fromOffset(0, 74), Size = UDim2.new(1, 0, 0, 24), Text = h.name, TextSize = 17, TextColor3 = C.dim, TextXAlignment = xa, TextWrapped = false, Parent = text }) end
+			local y = #list == 1 and 48 or (n - 1) * 78 + 18
+			local text = new("Frame", { Position = UDim2.fromOffset(right and 0 or inset, y), Size = UDim2.new(1, -inset, 0, 84), BackgroundTransparency = 1, Parent = band })
+			local room = self.layer.w * 0.47 - inset
+			Ui.text({ Size = UDim2.new(1, 0, 0, 44), Text = h.hero, FontFace = Ui.Title, TextSize = math.min(#list == 1 and 40 or 28, room / (#h.hero * 0.72)), TextXAlignment = xa, TextWrapped = false, Parent = text })
+			Ui.text({ Position = UDim2.fromOffset(0, #list == 1 and 44 or 38), Size = UDim2.new(1, 0, 0, 24), Text = h.name, FontFace = Ui.Bold, TextSize = 15, TextColor3 = col:Lerp(C.white, 0.5), TextXAlignment = xa, TextWrapped = false, Parent = text })
 		end
 		band.Position = band.Position + UDim2.fromOffset(right and 90 or -90, 0)
 		Ui.tween(band, 0.4, { Position = UDim2.fromScale(ax, 0.44) }, Enum.EasingStyle.Quart)
 	end
-	local mark = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.44), Size = UDim2.fromOffset(62, 62), Rotation = 45, BackgroundColor3 = C.ink, Parent = self.card }, { Ui.stroke(C.gold, 2.5, 0) })
-	Ui.text({ Size = UDim2.fromScale(1, 1), Rotation = -45, Text = "ضد", FontFace = Ui.Bold, TextSize = 24, TextColor3 = C.gold, Parent = mark })
+	local mark = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.44), Size = UDim2.fromOffset(58, 58), Rotation = 45, BackgroundColor3 = C.ink, ZIndex = 3, Parent = self.card }, { Ui.stroke(C.gold, 2.5, 0) })
+	Ui.text({ Size = UDim2.fromScale(1, 1), Rotation = -45, Text = "VS", FontFace = Ui.Title, TextSize = 28, TextColor3 = C.gold, ZIndex = 4, Parent = mark })
+	if sides.note then Ui.text({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.44, 100), Size = UDim2.new(0.9, 0, 0, 26), Text = sides.note, FontFace = Ui.Bold, TextSize = 15, TextColor3 = C.gold, Parent = self.card }) end
 	self.tip = self.tip % #Curtain.Tips + 1
-	Ui.text({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -44), Size = UDim2.new(0.8, 0, 0, 52), Text = sides.tip or Curtain.Tips[self.tip], TextSize = 19, TextColor3 = C.dim, Parent = self.card })
+	Ui.text({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -40), Size = UDim2.new(0.86, 0, 0, 56), Text = Glyph.text(Curtain.Tips[self.tip]), RichText = true, TextSize = 18, TextColor3 = C.text, Parent = self.card })
 end
 
 -- hold = return only once the screen is dark

@@ -32,10 +32,34 @@ function Match.new(id, modeName, seats, net)
 		self.fighters[i] = self.sim:add(fid, seat.hero, seat.team, 0, 0, 0)
 		if not seat.player and modeName == "Training" then
 			self.trainer = Trainer.new(fid, seats[1].id, function(d) self:send("drill", d) end)
-		elseif not seat.player then self.bots[#self.bots + 1] = BotBrain.new(fid, seat.level or 2, os.time() * 31 + i * 7919 + id * 101) end
+		elseif not seat.player then
+			self.bots[#self.bots + 1] = BotBrain.new(fid, seat.level, os.time() * 31 + i * 7919 + id * 101)
+			BotBrain.shape(self.fighters[i], self.bots[#self.bots].level)
+		end
 	end
 	self:startRound()
 	return self
+end
+
+-- only a player who is alone against bots may stop the clock or change how strong they are
+function Match:solo()
+	local n = 0
+	for _, s in self.seats do if s.player then n = n + 1 end end
+	return n == 1
+end
+function Match:pause(on)
+	if on and (not self:solo() or self.phase == "over") then return end
+	if (self.paused or false) == on then return end
+	self.paused = on
+	self:send("pause", { on = on })
+end
+function Match:setStrength(n)
+	if not self:solo() then return end
+	for _, b in self.bots do
+		local seat = self.seats[self.slots[b.id]]
+		b:setStrength(n + (seat.shift or 0))
+		BotBrain.shape(self.sim.f[b.id], b.level)
+	end
 end
 
 function Match:send(...)
@@ -158,6 +182,7 @@ function Match:tick(dt)
 end
 
 function Match:step(dt)
+	if self.paused then return end
 	self.acc = math.min(self.acc + dt, 0.25)
 	while self.acc >= Config.Tick and not self.over do
 		self.acc = self.acc - Config.Tick
@@ -196,9 +221,10 @@ function Match:leave(player)
 	local seat = self:seatOf(player)
 	if not seat then return end
 	seat.player = nil
+	self:pause(false)
 	self.pingAt = 0
 	self.sim:setMove(seat.id, 0, 0, false)
-	self.bots[#self.bots + 1] = BotBrain.new(seat.id, 2, os.time())
+	self.bots[#self.bots + 1] = BotBrain.new(seat.id, 5, os.time())
 	self:send("swap", { slot = seat.slot })
 	for _, s in self.seats do
 		if s.player then return end

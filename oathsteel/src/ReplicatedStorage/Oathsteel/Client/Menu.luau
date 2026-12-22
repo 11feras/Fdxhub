@@ -1,248 +1,376 @@
--- OATHSTEEL main menu: a live 3D hall with the chosen hero, and five sections on top of it.
+-- OATHSTEEL main menu: a live 3D hall with the chosen hero, and six pages on top of it. It works with a
+-- finger, a mouse, arrow keys or a pad, and folds its tabs to the top on narrow or square screens.
 local Config = require(script.Parent.Parent.Shared.Config)
 local Heroes = require(script.Parent.Parent.Shared.Heroes)
 local Story = require(script.Parent.Parent.Shared.Story)
+local Drills = require(script.Parent.Parent.Shared.Drills)
 local Ui = require(script.Parent.UiKit)
 local Audio = require(script.Parent.AudioKit)
 local Builder = require(script.Parent.HeroBuilder)
+local Glyph = require(script.Parent.Glyph)
+local Focus = require(script.Parent.Focus)
+local Pause = require(script.Parent.Pause)
 local new, C = Ui.new, Ui.C
+local LEFT, RIGHT, TOP = Enum.TextXAlignment.Left, Enum.TextXAlignment.Right, Enum.TextYAlignment.Top
 local Menu = {}
 Menu.__index = Menu
 
 local SECTIONS = {
-	{ id = "Play", En = "PLAY", Ar = "اللعب" },
-	{ id = "Story", En = "STORY MODE", Ar = "وضع القصة" },
-	{ id = "Heroes", En = "HEROES", Ar = "الأبطال" },
-	{ id = "Custom", En = "CUSTOMIZATION", Ar = "التخصيص" },
-	{ id = "Settings", En = "SETTINGS", Ar = "الإعدادات" },
+	{ id = "Play", En = "PLAY" },
+	{ id = "Story", En = "STORY" },
+	{ id = "Heroes", En = "HEROES" },
+	{ id = "Style", En = "STYLE" },
+	{ id = "Learn", En = "HOW TO PLAY", short = "LEARN" },
+	{ id = "Settings", En = "SETTINGS", short = "SETTINGS" },
 }
-local LEVELS = { { "Recruit", "مبتدئ" }, { "Veteran", "محارب" }, { "Oathbound", "محلَّف" } }
+local TAB = { Crown = "CROWN", Rime = "RIME", Lantern = "LANTERN", Jade = "JADE", Tide = "TIDE" }
 local FAC = {}
 for _, f in Heroes.Factions do FAC[f.id] = Color3.fromRGB(table.unpack(f.color)) end
 
--- hooks: play(request), hero(id, skin), show(id, skin), quality(name), volume(bus, v), sens(v), cancel()
+-- hooks: play(request), hero(id, skin), show(id, skin), quality(name), set(name, value), cancel()
 function Menu.new(hooks, touch)
 	local layer = Ui.layer("OathMenu", 5)
-	local self = setmetatable({ hooks = hooks, touch = touch, layer = layer, root = layer.root, sel = { hero = "Wukong", skin = 1, mode = "Duel", level = 1, online = false, faction = "Jade" }, vols = { Music = 0.6, Sfx = 1, Voice = 1 }, quality = touch and "Low" or "High", sens = 1, nav = {}, prof = { story = 0, wins = 0, losses = 0, trained = false } }, Menu)
+	local self = setmetatable({
+		hooks = hooks, touch = touch, layer = layer, root = layer.root, device = touch and "touch" or "keys", centre = 0.7,
+		sel = { hero = "Wukong", skin = 1, mode = "Duel", online = false, faction = "Jade" },
+		set = { Music = 0.6, Sfx = 1, Voice = 1, sens = 1, strength = Config.Strength.Default, lock = "Hold", icons = "Auto", rumble = 1, hints = true },
+		quality = touch and "Low" or "High", nav = {}, prof = { story = 0, wins = 0, losses = 0, trained = false },
+	}, Menu)
 	local root = layer.root
-	self.shade = new("Frame", { Name = "Shade", Size = UDim2.new(0.68, 0, 1, 0), BackgroundColor3 = C.black, BackgroundTransparency = 0.25, Parent = root }, { new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(0.65, 0.4), NumberSequenceKeypoint.new(1, 1) }) }) })
-	-- the left column starts under the Roblox top bar
-	local y = math.max(touch and 14 or 24, layer.top - 6)
-	local head1 = Ui.text({ Position = UDim2.fromOffset(34, y), Size = UDim2.fromOffset(300, 44), Text = "OATHSTEEL", FontFace = Ui.Title, TextSize = 42, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = false, Parent = root })
-	local head2 = Ui.text({ Position = UDim2.fromOffset(34, y + 42), Size = UDim2.fromOffset(226, 28), Text = Config.GameNameAr, FontFace = Ui.Bold, TextSize = 22, TextColor3 = C.gold, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = false, Parent = root })
-	local nav = new("Frame", { Position = UDim2.fromOffset(34, y + 82), Size = UDim2.fromOffset(222, 420), BackgroundTransparency = 1, Parent = root }, { Ui.list(8) })
-	self.side = { head1, head2, nav }
+	self.shade = new("Frame", { Name = "Shade", Size = UDim2.new(0.74, 0, 1, 0), BackgroundColor3 = C.black, BackgroundTransparency = 0.25, Parent = root }, { new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(0.65, 0.4), NumberSequenceKeypoint.new(1, 1) }) }) })
+	self.head = Ui.text({ Size = UDim2.fromOffset(300, 44), Text = "OATHSTEEL", FontFace = Ui.Title, TextSize = 42, TextXAlignment = LEFT, TextWrapped = false, Parent = root })
+	self.tabs = new("Frame", { Name = "Tabs", BackgroundTransparency = 1, Parent = root })
 	for i, s in SECTIONS do
-		self.nav[s.id] = Ui.button({ Size = UDim2.new(1, 0, 0, touch and 64 or 66), En = s.En, Ar = s.Ar, LayoutOrder = i, Parent = nav, onClick = function() Audio.ui("click") self:open(s.id) end })
+		self.nav[s.id] = Ui.button({ Name = s.id, text = s.En, key = "tab" .. s.id, small = true, LayoutOrder = i, Parent = self.tabs, onClick = function() Audio.ui("click") self:open(s.id) end })
 	end
-	self.page = new("ScrollingFrame", { Position = UDim2.fromOffset(278, touch and 18 or 28), Size = UDim2.new(0, 500, 1, touch and -104 or -124), BackgroundColor3 = C.panel, BackgroundTransparency = 0.18, ScrollBarThickness = 5, ScrollBarImageColor3 = C.gold, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = root }, { Ui.corner(4), Ui.stroke(C.line, 1, 0.3) })
-	self.go = Ui.button({ Position = UDim2.new(0, 278, 1, touch and -74 or -84), Size = UDim2.fromOffset(500, 60), En = "FIGHT", Ar = "ابدأ القتال", primary = true, Parent = root, onClick = function() self:start() end })
+	self.page = new("ScrollingFrame", { Name = "Page", BackgroundColor3 = C.panel, BackgroundTransparency = 0.14, ScrollBarThickness = 5, ScrollBarImageColor3 = C.gold, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y, Selectable = false, Parent = root }, { Ui.corner(4), Ui.stroke(C.line, 1, 0.3) })
+	self.go = Ui.button({ text = "FIGHT", key = "go", primary = true, Parent = root, onClick = function() self:start() end })
+	self.go.Main.TextSize = 24
 	-- hero plate beside the live model
-	local plate = new("Frame", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -30, 1, -24), Size = UDim2.new(1, -830, 0, 104), BackgroundTransparency = 1, Parent = root }, { new("UISizeConstraint", { MaxSize = Vector2.new(400, 200) }) })
-	self.plate = plate
-	self.record = Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -30, 0, math.max(20, layer.top + 2)), Size = UDim2.fromOffset(300, 24), Text = "", TextSize = 15, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Right, TextStrokeTransparency = 0.7, TextWrapped = false, Parent = root })
-	self.plateEn = Ui.text({ Size = UDim2.new(1, 0, 0, 38), Text = "", FontFace = Ui.Title, TextSize = 34, TextXAlignment = Enum.TextXAlignment.Right, TextStrokeTransparency = 0.6, TextWrapped = false, Parent = plate })
-	self.plateAr = Ui.text({ Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, 38), Text = "", FontFace = Ui.Bold, TextSize = 19, TextXAlignment = Enum.TextXAlignment.Right, TextStrokeTransparency = 0.6, TextWrapped = false, Parent = plate })
-	self.plateLine = Ui.text({ Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 64), Text = "", TextSize = 15, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Top, TextStrokeTransparency = 0.7, Parent = plate })
+	self.plate = new("Frame", { AnchorPoint = Vector2.new(1, 1), BackgroundTransparency = 1, Parent = root })
+	self.plateName = Ui.text({ Size = UDim2.new(1, 0, 0, 40), Text = "", FontFace = Ui.Title, TextSize = 34, TextXAlignment = RIGHT, TextStrokeTransparency = 0.5, TextWrapped = false, Parent = self.plate })
+	self.plateWho = Ui.text({ Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 40), Text = "", FontFace = Ui.Bold, TextSize = 14, TextXAlignment = RIGHT, TextStrokeTransparency = 0.6, TextWrapped = false, Parent = self.plate })
+	self.plateLine = Ui.text({ Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 62), Text = "", TextSize = 14, TextColor3 = C.dim, TextXAlignment = RIGHT, TextYAlignment = TOP, TextStrokeTransparency = 0.6, Parent = self.plate })
+	self.record = Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -24, 0, 16), Size = UDim2.fromOffset(240, 24), Text = "", FontFace = Ui.Bold, TextSize = 14, TextColor3 = C.dim, TextXAlignment = RIGHT, TextStrokeTransparency = 0.7, TextWrapped = false, Parent = root })
+	self.help = new("Frame", { Name = "Help", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -22, 1, -14), Size = UDim2.fromOffset(300, 24), BackgroundTransparency = 1, Visible = false, Parent = root })
+	layer.onFit = function() self:fit() end
+	self:fit()
 	self:open("Play")
 	return self
 end
 
-local function head(parent, ar, en, order)
-	local f = new("Frame", { Size = UDim2.new(1, 0, 0, 24), BackgroundTransparency = 1, LayoutOrder = order, Parent = parent })
-	Ui.text({ Size = UDim2.fromScale(1, 1), Text = ar, FontFace = Ui.Bold, TextSize = 18, TextColor3 = C.gold, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false, Parent = f })
-	Ui.text({ Size = UDim2.fromScale(1, 1), Text = en, FontFace = Ui.Title, TextSize = 15, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = false, Parent = f })
-	return f
+-- wide screens keep the tabs on the left; narrow and square ones move them to the top, so the hero
+-- always has room to be seen
+function Menu:fit()
+	local w, h, bar = self.layer.w, self.layer.h, self.layer.top
+	local wide = w >= 980
+	self.wide = wide
+	local hx = bar > 0 and 70 or wide and 30 or 18 -- beside the Roblox button, not under it
+	self.head.Position, self.head.TextSize = UDim2.fromOffset(hx, 10), wide and 38 or 32
+	local px, py, pw, ph
+	if wide then
+		local y = math.max(64, bar + 8)
+		local bh = math.clamp((h - y - 16 - 40) / 6, 40, 58)
+		self.tabs.Position, self.tabs.Size = UDim2.fromOffset(26, y), UDim2.fromOffset(212, 6 * (bh + 8))
+		for i, s in SECTIONS do
+			local b = self.nav[s.id]
+			b.Position, b.Size, b.Main.Text, b.Main.TextSize = UDim2.fromOffset(0, (i - 1) * (bh + 8)), UDim2.fromOffset(212, bh), s.En, 17
+		end
+		px, py, pw = 256, 16, math.clamp(w * 0.42, 440, 540)
+	else
+		local y = math.max(52, bar + 2)
+		local bw = (w - 32 - 25) / 6
+		self.tabs.Position, self.tabs.Size = UDim2.fromOffset(16, y), UDim2.fromOffset(w - 32, 40)
+		for i, s in SECTIONS do
+			local b = self.nav[s.id]
+			b.Position, b.Size, b.Main.Text, b.Main.TextSize = UDim2.fromOffset((i - 1) * (bw + 5), 0), UDim2.fromOffset(bw, 40), s.short or s.En, 13
+		end
+		px, py, pw = 16, y + 50, math.clamp(w * 0.6, 380, 480)
+	end
+	ph = h - py - 82
+	self.at = UDim2.fromOffset(px, py)
+	self.page.Position, self.page.Size = self.at, UDim2.fromOffset(pw, ph)
+	self.go.Position, self.go.Size = UDim2.fromOffset(px, h - 72), UDim2.fromOffset(pw, 56)
+	local free = w - px - pw
+	self.plate.Position, self.plate.Size = UDim2.new(1, -20, 1, -44), UDim2.fromOffset(math.min(420, free - 36), 104)
+	self.inner = pw - 32
+	self.centre = (px + pw + w) / 2 / w
+	if self.section then self:refresh() end
+end
+
+function Menu:use(device)
+	self.device = device
+	self.help:ClearAllChildren()
+	self.help.Visible = device == "pad"
+	if device == "pad" then
+		local x = 0
+		for _, k in { { "back", "BACK" }, { "pick", "SELECT" }, { "next", "" }, { "prev", "PAGES" } } do
+			local f, fw = Glyph.item(self.help, k[1], k[2], 22)
+			if k[2] == "" then fw = fw - 8 end
+			x = x + fw
+			f.Position = UDim2.new(1, -x, 0, 0)
+			x = x + (k[2] == "PAGES" and 0 or 10)
+		end
+	end
+	if self.section and self.root.Visible then self:refresh() end
+end
+
+---------------------------------------------------------------- building blocks
+local function head(parent, text, order)
+	return Ui.text({ Size = UDim2.new(1, 0, 0, 20), Text = text, FontFace = Ui.Bold, TextSize = 14, TextColor3 = C.gold, TextXAlignment = LEFT, TextWrapped = false, LayoutOrder = order, Parent = parent })
 end
 local function row(parent, h, order, gap)
-	return new("Frame", { Size = UDim2.new(1, 0, 0, h), BackgroundTransparency = 1, LayoutOrder = order, Parent = parent }, { Ui.list(gap or 8, true) })
+	return new("Frame", { Size = UDim2.new(1, 0, 0, h), BackgroundTransparency = 1, LayoutOrder = order, Parent = parent }, { Ui.list(gap or 6, true) })
 end
 local function para(parent, text, order, color, size)
-	return Ui.text({ Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = text, TextSize = size or 16, TextColor3 = color or C.text, TextXAlignment = Enum.TextXAlignment.Right, LayoutOrder = order, Parent = parent })
+	return Ui.text({ Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = Glyph.text(text), RichText = true, TextSize = size or 15, TextColor3 = color or C.text, TextXAlignment = LEFT, LayoutOrder = order, Parent = parent })
+end
+function Menu:dial(parent, order)
+	return Ui.strength(parent, { order = order, get = function() return self.set.strength end, set = function(n) Audio.ui("click") self:change("strength", n) end })
+end
+function Menu:change(name, value)
+	self.set[name] = value
+	self.hooks.set(name, value)
+end
+-- a row of buttons where one is chosen
+function Menu:choice(parent, h, order, list, now, pick)
+	local r = row(parent, h, order)
+	for i, o in list do
+		local b = Ui.button({ Size = UDim2.new(1 / #list, -6 * (#list - 1) / #list, 1, 0), text = o[2], sub = o[3], key = o[1], small = true, LayoutOrder = i, Parent = r, onClick = function()
+			Audio.ui("click")
+			pick(o[1])
+		end })
+		Ui.mark(b, now == o[1])
+		if o.off then Ui.lock(b) end
+	end
+	return r
 end
 
 -- five faction tabs and the four heroes of the open faction
 function Menu:picker(p, order)
-	local tabs = row(p, 58, order, 6)
+	local tabs = row(p, 56, order, 5)
 	for i, f in Heroes.Factions do
-		local b = Ui.button({ Size = UDim2.new(0.2, -5, 1, 0), Ar = f.Ar, small = true, LayoutOrder = i, Parent = tabs, onClick = function()
+		local b = Ui.button({ Size = UDim2.new(0.2, -4, 1, 0), text = TAB[f.id], key = "fac" .. f.id, small = true, LayoutOrder = i, Parent = tabs, onClick = function()
 			Audio.ui("click")
 			self.sel.faction = f.id
 			self:choose(Heroes.ofFaction(f.id)[1].id)
 		end })
-		b.Ar.TextSize, b.Ar.Position, b.Ar.Size = 13, UDim2.new(0, 2, 1, -25), UDim2.new(1, -4, 0, 24)
+		b.Main.TextSize, b.Main.Position, b.Main.Size = 11, UDim2.new(0, 2, 1, -22), UDim2.new(1, -4, 0, 20)
 		Ui.emblem(b, f.id, 26, FAC[f.id]:Lerp(C.white, 0.25), { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), ZIndex = b.ZIndex + 1 })
 		Ui.mark(b, self.sel.faction == f.id, FAC[f.id])
 	end
 	local fac
 	for _, f in Heroes.Factions do if f.id == self.sel.faction then fac = f end end
-	para(p, fac.blurbAr, order + 1, C.dim, 14)
-	local grid = new("Frame", { Size = UDim2.new(1, 0, 0, 148), BackgroundTransparency = 1, LayoutOrder = order + 2, Parent = p }, { new("UIGridLayout", { CellSize = UDim2.new(0.5, -4, 0, 70), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	para(p, fac.blurb, order + 1, C.dim, 13)
+	local grid = new("Frame", { Size = UDim2.new(1, 0, 0, 122), BackgroundTransparency = 1, LayoutOrder = order + 2, Parent = p }, { new("UIGridLayout", { CellSize = UDim2.new(0.5, -4, 0, 57), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
 	for i, h in Heroes.ofFaction(self.sel.faction) do
-		local b = Ui.button({ En = h.En .. (h.featured and "  ★" or ""), Ar = h.Ar, small = true, LayoutOrder = i, Parent = grid, onClick = function()
+		local ease = h.level == 1 and "EASY" or h.level == 2 and "MEDIUM" or "HARD"
+		local b = Ui.button({ text = h.En, sub = ease, key = "hero" .. h.id, small = true, LayoutOrder = i, Parent = grid, onClick = function()
 			Audio.ui("click")
 			self:choose(h.id)
 		end })
-		b.Ar.TextSize = 17
+		b.Main.TextSize = math.min(15, self.inner / 2 / (#h.En * 0.68))
 		Ui.mark(b, self.sel.hero == h.id, FAC[h.faction])
 	end
 end
 
+-- how a move is done, read from the move tables themselves so it can never be out of date
+local ORDER = { "light", "heavy", "special", "gb", "dodge" }
+local function how(h, id)
+	local function find(t)
+		for _, a in ORDER do
+			local ref = t and t[a]
+			if ref == id or type(ref) == "table" and ref.stance == id then return a end
+		end
+		return nil
+	end
+	local a = find(h.open)
+	if a then return "Press {" .. a .. "}" end
+	a = find(h.dodge)
+	if a then return "{dodge}, then {" .. a .. "}" end
+	if h.deflect == id then return "{dodge} into the blow, then {light}" end
+	a = find(h.riposte)
+	if a then return "After a parry, {" .. a .. "}" end
+	if h.sprint == id then return "{sprint}, then {heavy}" end
+	for _, s in h.stances or {} do
+		a = find(s.open)
+		if a then return s.En .. ", then {" .. a .. "}" end
+	end
+	for _, name in h.moveIds do
+		local m = h.moves[name]
+		a = find(m.nxt)
+		if a then return (m.k == "light" and "{light}" or "{heavy}") .. ", then {" .. a .. "}" end
+	end
+	for _, name in h.moveIds do
+		a = find(h.moves[name].soft)
+		if a then return "{heavy}, then {" .. a .. "} before it lands" end
+	end
+	return nil
+end
+Menu.how = how
+
+---------------------------------------------------------------- pages
 local PAGES = {}
 function PAGES.Play(self, p)
-	head(p, "نوع القتال", "MODE", 1)
-	local modes = row(p, 66, 2)
-	for i, id in { "Training", "Duel", "Brawl", "Conquest" } do
-		local m = Config.Modes[id]
-		local b = Ui.button({ Size = UDim2.new(0.25, -6, 1, 0), Ar = m.Ready and m.Ar or m.Ar .. " قريباً", En = m.En, small = true, LayoutOrder = i, Parent = modes, onClick = function()
-			if not m.Ready then return end
-			Audio.ui("click")
-			self.sel.mode = id
-			self:refresh()
+	local fresh = not self.prof.trained and self.prof.wins + self.prof.losses == 0
+	if fresh then
+		local b = Ui.button({ Size = UDim2.new(1, 0, 0, 66), text = "NEW HERE? LEARN TO FIGHT", sub = "Two minutes, one button at a time", key = "learn", LayoutOrder = 1, Parent = p, onClick = function()
+			self.sel.mode = "Training"
+			self:start()
 		end })
-		b.Ar.TextSize = 14
-		Ui.mark(b, self.sel.mode == id)
-		if not m.Ready then b.BackgroundTransparency, b.Ar.TextTransparency, b.En.TextTransparency = 0.6, 0.5, 0.5 end
+		b:SetAttribute("Rest", C.green:Lerp(C.ink, 0.45))
+		b.BackgroundColor3 = b:GetAttribute("Rest")
 	end
-	if self.sel.mode == "Training" then
-		para(p, "مدرّب يمشي معك خطوة خطوة: الحركة، الحراسة، الصد، الصد المثالي، التفادي، المسك والإجهاز. ما فيه وقت ولا خسارة.", 3, C.dim, 15)
-		head(p, "الفصيل والبطل", "FACTION & HERO", 8)
-		self:picker(p, 9)
-		return
+	head(p, "MODE", 2)
+	local list = {}
+	for i, id in { "Duel", "Brawl", "Training" } do
+		local m = Config.Modes[id]
+		list[i] = { id, m.En }
 	end
-	if not self.prof.trained and self.prof.wins + self.prof.losses == 0 then
-		para(p, "أول مرة؟ ابدأ بـ «التدريب»، ياخذ منك دقيقتين.", 3, C.green, 15)
+	self:choice(p, 50, 3, list, self.sel.mode, function(id) self.sel.mode = id self:refresh() end)
+	para(p, Config.Modes[self.sel.mode].note .. ".", 4, C.dim, 13)
+	if self.sel.mode ~= "Training" then
+		head(p, "OPPONENT", 5)
+		self:choice(p, 44, 6, { { "bot", "BOTS" }, { "people", "ONLINE PLAYERS" } }, self.sel.online and "people" or "bot", function(id) self.sel.online = id == "people" self:refresh() end)
+		if self.sel.online then para(p, "If nobody is found in " .. Config.QueueFill .. " seconds, a bot takes the place.", 7, C.dim, 13) end
+		self:dial(p, 8)
 	end
-	head(p, "الخصم", "OPPONENT", 3)
-	local foes = row(p, 50, 4)
-	for i, o in { { false, "بوت ذكي" }, { true, "لاعبون أونلاين" } } do
-		local b = Ui.button({ Size = UDim2.new(0.5, -4, 1, 0), Ar = o[2], LayoutOrder = i, small = true, Parent = foes, onClick = function() Audio.ui("click") self.sel.online = o[1] self:refresh() end })
-		Ui.mark(b, self.sel.online == o[1])
-	end
-	if self.sel.online then
-		para(p, "إذا ما لقينا لاعبين خلال " .. Config.QueueFill .. " ثانية يكمّل البوت مكانهم.", 5, C.dim, 14)
-	end
-	head(p, "مستوى البوت", "BOT LEVEL", 6)
-	local lv = row(p, 54, 7)
-	for i, l in LEVELS do
-		local b = Ui.button({ Size = UDim2.new(1 / 3, -6, 1, 0), Ar = l[2], En = l[1], small = true, LayoutOrder = i, Parent = lv, onClick = function() Audio.ui("click") self.sel.level = i self:refresh() end })
-		Ui.mark(b, self.sel.level == i)
-	end
-	head(p, "الفصيل والبطل", "FACTION & HERO", 8)
-	self:picker(p, 9)
+	head(p, "YOUR HERO", 9)
+	self:picker(p, 10)
 end
 function PAGES.Story(self, p)
-	head(p, "القَسَم المكسور", "THE BROKEN OATH", 1)
-	para(p, "انكسر السيف الذي أقسمت عليه خمس أمم، وبقي مقبضه في يدك. اجمع القطع، واعرف من كسره.", 2, C.dim, 15)
+	head(p, "THE BROKEN OATH", 1)
+	para(p, "Five nations swore on one sword. It broke, and only its hilt is left, in your hand. Find the pieces, and who broke it.", 2, C.dim, 14)
 	local cleared = self.prof.story
-	para(p, ("التقدّم: %d من %d  •  بطلك: %s (غيّره من صفحة الأبطال)"):format(cleared, #Story.Steps, Heroes.ById[self.sel.hero].Ar), 3, C.gold, 15)
-	if self.prof.saved == false then para(p, "الحفظ غير متاح الآن: تقدّمك يبقى لهذه الجلسة فقط.", 3, C.orange, 14) end
+	para(p, ("Won: %d of %d     Your hero: %s"):format(cleared, #Story.Steps, Heroes.ById[self.sel.hero].En), 3, C.text, 14)
+	if self.prof.saved == false then para(p, "Saving is not available right now, so progress lasts only for this visit.", 4, C.orange, 13) end
+	self:dial(p, 5)
 	self.sel.step = math.clamp(self.sel.step or cleared + 1, 1, math.min(cleared + 1, #Story.Steps))
 	for c, ch in Story.Chapters do
 		local open = cleared + 1 >= ch.first
-		local line = new("Frame", { Size = UDim2.new(1, 0, 0, 58), BackgroundTransparency = 1, LayoutOrder = 3 + c, Parent = p })
-		Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0.44, 0, 0, 34), Text = c .. ". " .. ch.Ar, FontFace = Ui.Bold, TextSize = 18, TextColor3 = open and C.text or C.dim, TextXAlignment = Enum.TextXAlignment.Right, Parent = line })
-		Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 32), Size = UDim2.new(0.44, 0, 0, 20), Text = ch.En, FontFace = Ui.Title, TextSize = 15, TextColor3 = open and FAC[ch.faction] or C.dim, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false, Parent = line })
+		local card = new("Frame", { Size = UDim2.new(1, 0, 0, 88), BackgroundColor3 = C.raised, BackgroundTransparency = 0.55, LayoutOrder = 5 + c, Parent = p }, { Ui.corner(3) })
+		Ui.text({ Position = UDim2.fromOffset(10, 5), Size = UDim2.new(1, -20, 0, 24), Text = c .. ".  " .. ch.En, FontFace = Ui.Title, TextSize = 18, TextColor3 = open and FAC[ch.faction]:Lerp(C.white, 0.3) or C.dim, TextXAlignment = LEFT, TextWrapped = false, Parent = card })
 		for n, s in ch.steps do
 			local i = s.index
 			local can, done = i <= cleared + 1, i <= cleared
-			local foe = s.foes[1].hero == "mirror" and "ظلّك" or Heroes.ById[s.foes[1].hero].Ar
-			local b = Ui.button({ Size = UDim2.new(0.27, 0, 0, 56), Position = UDim2.new((n - 1) * 0.28, 0, 0, 2), Ar = can and foe or "مقفل", En = done and "WON" or can and "OPEN" or "LOCKED", small = true, Parent = line, onClick = function()
+			local foe = s.foes[1].hero == "mirror" and "YOUR SHADOW" or Heroes.ById[s.foes[1].hero].En
+			local b = Ui.button({ Size = UDim2.new(0.5, -12, 0, 48), Position = UDim2.new((n - 1) * 0.5, 8, 0, 33), text = can and foe or "LOCKED", sub = done and "WON" or can and "FIGHT" or "Win the fight before", key = "step" .. i, small = true, Parent = card, onClick = function()
 				if not can then return end
 				Audio.ui("click")
 				self.sel.step = i
 				self:refresh()
 			end })
-			b.Ar.TextSize = 14
+			b.Main.TextSize = 13
 			Ui.mark(b, self.sel.step == i, FAC[ch.faction])
-			if done then b.En.TextColor3 = C.green end
-			if not can then b.BackgroundTransparency, b.Ar.TextTransparency = 0.6, 0.5 end
+			if done then b.Sub.TextColor3 = C.green end
+			if not can then Ui.lock(b) end
 		end
 	end
 end
 function PAGES.Heroes(self, p)
-	head(p, "اختر البطل", "CHOOSE A HERO", 1)
+	head(p, "CHOOSE A HERO", 1)
 	self:picker(p, 2)
 	local h = Heroes.ById[self.sel.hero]
-	head(p, h.Ar, h.En, 6)
-	para(p, h.roleAr, 7)
-	para(p, ("الصحة %d   •   اللياقة %d   •   الصعوبة %s"):format(h.hp, h.st, string.rep("◆", h.level) .. string.rep("◇", 3 - h.level)), 8, C.dim)
-	head(p, "أبرز الحركات", "SIGNATURE MOVES", 9)
+	head(p, h.En .. "  /  " .. h.person:upper(), 6)
+	para(p, h.role, 7)
+	local bars = new("Frame", { Size = UDim2.new(1, 0, 0, 66), BackgroundTransparency = 1, LayoutOrder = 8, Parent = p })
+	for i, s in { { "HEALTH", h.hp / 150, C.green }, { "STAMINA", h.st / 140, C.blue }, { "SPEED", (h.speed - 0.7) / 0.45, C.gold } } do
+		Ui.text({ Position = UDim2.fromOffset(0, (i - 1) * 22), Size = UDim2.fromOffset(80, 20), Text = s[1], FontFace = Ui.Bold, TextSize = 12, TextColor3 = C.dim, TextXAlignment = LEFT, Parent = bars })
+		local b = new("Frame", { Position = UDim2.fromOffset(86, (i - 1) * 22 + 5), Size = UDim2.new(1, -90, 0, 10), BackgroundColor3 = C.black, BackgroundTransparency = 0.5, Parent = bars }, { Ui.corner(5) })
+		new("Frame", { Size = UDim2.fromScale(math.clamp(s[2], 0.08, 1), 1), BackgroundColor3 = s[3], Parent = b }, { Ui.corner(5) })
+	end
+	head(p, "SIGNATURE MOVES", 9)
 	for i, e in h.list do
 		local m = h.moves[e[1]] or h.stances[e[1]]
-		local box = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.raised, BackgroundTransparency = 0.35, LayoutOrder = 9 + i, Parent = p }, { Ui.corner(3), Ui.pad(12, 8), Ui.list(2) })
-		Ui.text({ Size = UDim2.new(1, 0, 0, 20), Text = m.En or e[1], FontFace = Ui.Title, TextSize = 19, TextColor3 = FAC[h.faction], TextXAlignment = Enum.TextXAlignment.Right, LayoutOrder = 1, Parent = box })
-		para(box, e[2], 2, C.text, 15)
+		local box = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.raised, BackgroundTransparency = 0.45, LayoutOrder = 9 + i, Parent = p }, { Ui.corner(3), Ui.pad(12, 8), Ui.list(3) })
+		Ui.text({ Size = UDim2.new(1, 0, 0, 20), Text = (m.En or e[1]):upper(), FontFace = Ui.Title, TextSize = 18, TextColor3 = FAC[h.faction]:Lerp(C.white, 0.2), TextXAlignment = LEFT, LayoutOrder = 1, Parent = box })
+		local key = how(h, e[1])
+		if key then para(box, key, 2, C.text, 14) end
+		para(box, e[2] .. ".", 3, C.dim, 13)
 	end
 end
-function PAGES.Custom(self, p)
-	head(p, "اختر البطل", "CHOOSE A HERO", 1)
+function PAGES.Style(self, p)
+	head(p, "CHOOSE A HERO", 1)
 	self:picker(p, 2)
-	head(p, "الهيئة", "OUTFIT", 6)
-	local r = row(p, 74, 7)
-	for i = 1, 3 do
-		local n = Builder.skinName(self.sel.hero, i)
-		local b = Ui.button({ Size = UDim2.new(1 / 3, -6, 1, 0), En = n[1], Ar = n[2], small = true, LayoutOrder = i, Parent = r, onClick = function()
-			Audio.ui("click")
-			self.sel.skin = i
-			self.hooks.hero(self.sel.hero, i)
-			self:refresh()
-		end })
-		Ui.mark(b, self.sel.skin == i, FAC[self.sel.faction])
+	head(p, "OUTFIT", 6)
+	local list = {}
+	for i = 1, 3 do list[i] = { "skin" .. i, Builder.skinName(self.sel.hero, i):upper() } end
+	self:choice(p, 60, 7, list, "skin" .. self.sel.skin, function(id)
+		self.sel.skin = tonumber(id:sub(5))
+		self.hooks.hero(self.sel.hero, self.sel.skin)
+		self:refresh()
+	end)
+	para(p, "Every outfit is open. It changes the colours of armour, cloth and metal.", 8, C.dim, 13)
+end
+function PAGES.Learn(self, p)
+	Ui.button({ Size = UDim2.new(1, 0, 0, 56), text = "START TRAINING", sub = #Drills .. " short lessons with a partner", key = "learn", LayoutOrder = 1, Parent = p, onClick = function()
+		self.sel.mode = "Training"
+		self:start()
+	end })
+	head(p, "THE THREE RULES", 2)
+	for i, r in {
+		{ C.red, "RED: BLOCK", "An arrow flies to one side of the sign. Point your guard, the gold blade, to that side with {guard}." },
+		{ C.white, "WHITE: PARRY", "The arrow turns white just before it lands. Press {heavy} at that moment, and the enemy stands open." },
+		{ C.orange, "ORANGE: DODGE", "It cannot be blocked. Push {move} to a side and press {dodge}." },
+	} do
+		local box = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.raised, BackgroundTransparency = 0.45, LayoutOrder = 2 + i, Parent = p }, { Ui.corner(3), Ui.pad(12, 8), Ui.list(2), Ui.stroke(r[1], 1.5, 0.35) })
+		Ui.text({ Size = UDim2.new(1, 0, 0, 20), Text = r[2], FontFace = Ui.Bold, TextSize = 15, TextColor3 = r[1], TextXAlignment = LEFT, LayoutOrder = 1, Parent = box })
+		para(box, r[3], 2, C.text, 14)
 	end
-	para(p, "كل الهيئات مفتوحة. الهيئة تغيّر ألوان الدرع والقماش والمعدن.", 8, C.dim, 14)
+	head(p, "HOW TO WIN", 6)
+	para(p, "Attack from a side the enemy is NOT guarding. The white blade of the sign is the side they guard.\n\nEnemy blocks everything? Grab with {gb}, then {heavy}.\n\nBlue bar empty? You are slow now. Back away and breathe.", 7, C.text, 14)
+	head(p, "ALL BUTTONS", 8)
+	Pause.list(p, { LayoutOrder = 9 }, self.inner, 42, 2)
 end
 function PAGES.Settings(self, p)
-	head(p, "جودة الرسوم", "GRAPHICS", 1)
-	local r = row(p, 58, 2)
+	local s = self.set
+	head(p, "GRAPHICS", 1)
+	local list = {}
 	for i, id in { "Low", "High", "Ultra" } do
 		local q = Config.Quality[id]
-		local locked = id == "Ultra" and self.touch
-		local b = Ui.button({ Size = UDim2.new(1 / 3, -6, 1, 0), En = q.En, Ar = q.Ar, small = true, LayoutOrder = i, Parent = r, onClick = function()
-			if locked then return end
+		list[i] = { id, q.En, q.note, off = id == "Ultra" and self.touch }
+	end
+	self:choice(p, 52, 2, list, self.quality, function(id)
+		if id == "Ultra" and self.touch then return end
+		self.quality = id
+		self.hooks.quality(id)
+		self:refresh()
+	end)
+	local function cycle(label, key, order, ids, names)
+		Ui.stepper(p, { label = label, order = order, key = "set" .. key, value = function() return names[table.find(ids, s[key])] end, nudge = function(d)
 			Audio.ui("click")
-			self.quality = id
-			self.hooks.quality(id)
-			self:refresh()
+			self:change(key, ids[(table.find(ids, s[key]) - 1 + d) % #ids + 1])
+			if key == "icons" then task.defer(function() self:refresh() end) end
 		end })
-		b.Ar.TextSize = 14
-		Ui.mark(b, self.quality == id)
-		if locked then b.BackgroundTransparency, b.Ar.TextTransparency, b.En.TextTransparency = 0.6, 0.5, 0.5 end
 	end
-	head(p, "الصوت", "SOUND", 3)
-	local function step(order, label, get, set, lo, hi, by)
-		local line = new("Frame", { Size = UDim2.new(1, 0, 0, 44), BackgroundTransparency = 1, LayoutOrder = order, Parent = p })
-		Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0.42, 0, 1, 0), Text = label, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Right, Parent = line })
-		local bar = new("Frame", { Position = UDim2.new(0, 56, 0.5, -5), Size = UDim2.new(0.58, -120, 0, 10), BackgroundColor3 = C.black, BackgroundTransparency = 0.4, Parent = line }, { Ui.corner(5) })
-		local fill = new("Frame", { Size = UDim2.fromScale((get() - lo) / (hi - lo), 1), BackgroundColor3 = C.gold, Parent = bar }, { Ui.corner(5) })
-		local function nudge(s)
-			set(math.clamp(math.round((get() + s * by) * 100) / 100, lo, hi))
-			fill.Size = UDim2.fromScale((get() - lo) / (hi - lo), 1)
+	local function level(label, key, order, lo, hi, by)
+		Ui.stepper(p, { label = label, order = order, key = "set" .. key, value = function() return math.round(s[key] * 100) .. "%" end, share = function() return (s[key] - lo) / (hi - lo) end, nudge = function(d)
+			self:change(key, math.clamp(math.round((s[key] + d * by) * 100) / 100, lo, hi))
 			Audio.ui("click")
-		end
-		Ui.button({ Size = UDim2.fromOffset(46, 40), Position = UDim2.fromOffset(0, 2), Ar = "−", Parent = line, onClick = function() nudge(-1) end })
-		Ui.button({ Size = UDim2.fromOffset(46, 40), Position = UDim2.new(0.58, -54, 0, 2), Ar = "+", Parent = line, onClick = function() nudge(1) end })
+		end })
 	end
-	for i, v in { { "Music", "الموسيقى" }, { "Sfx", "المؤثرات" }, { "Voice", "أصوات الأبطال" } } do
-		step(3 + i, v[2], function() return self.vols[v[1]] end, function(n) self.vols[v[1]] = n self.hooks.volume(v[1], n) end, 0, 1, 0.1)
-	end
-	if not self.touch then step(8, "حساسية الحراسة", function() return self.sens end, function(n) self.sens = n self.hooks.sens(n) end, 0.4, 2.4, 0.2) end
-	head(p, "التحكم", "CONTROLS", 9)
-	if self.touch then
-		para(p, "العصا اليسار: الحركة، وادفعها للأمام بقوة للجري.\nالعجلة اليمين: اسحب فوق أو يسار أو يمين لاتجاه الحراسة والضربة.\nالأزرار: خفيفة، ثقيلة، مسك، تفادي، خدعة، مهارة، غضب، قفل.\nصد مثالي: وجّه الحراسة صح واضغط ثقيلة لحظة ما يبيضّ الاتجاه.", 10, C.text, 15)
-	else
-		para(p, "WASD حركة  •  Shift جري  •  حرّك الماوس لاتجاه الحراسة\nزر أيسر: خفيفة  •  زر أيمن: ثقيلة وصد مثالي  •  E مسك\nSpace تفادي  •  Q خدعة  •  F مهارة  •  R غضب  •  Tab قفل الهدف  •  M مرتين: انسحاب", 10, C.text, 15)
-	end
+	head(p, "CONTROLLER", 3)
+	cycle("GUARD MODE BUTTON", "lock", 4, { "Hold", "Toggle", "Always" }, { "HOLD", "PRESS ONCE", "ALWAYS ON" })
+	cycle("BUTTON SIGNS", "icons", 5, { "Auto", "PlayStation", "Xbox" }, { "AUTO", "PLAYSTATION", "XBOX" })
+	level("RUMBLE", "rumble", 6, 0, 1, 0.25)
+	head(p, "FIGHT", 7)
+	self:dial(p, 8)
+	cycle("HINTS IN THE FIGHT", "hints", 9, { true, false }, { "ON", "OFF" })
+	if not self.touch then level("MOUSE GUARD SPEED", "sens", 10, 0.4, 2.4, 0.2) end
+	head(p, "SOUND", 11)
+	level("MUSIC", "Music", 12, 0, 1, 0.1)
+	level("EFFECTS", "Sfx", 13, 0, 1, 0.1)
+	level("VOICES", "Voice", 14, 0, 1, 0.1)
 end
 
+---------------------------------------------------------------- moving through the pages
 function Menu:open(id)
 	local moved = self.section ~= nil and self.section ~= id
 	self.section = id
 	self:refresh(true)
 	if moved then
-		local at = UDim2.fromOffset(278, self.touch and 18 or 28)
-		self.page.Position = at + UDim2.fromOffset(34, 0)
-		Ui.tween(self.page, 0.24, { Position = at }, Enum.EasingStyle.Quart)
+		self.page.Position = self.at + UDim2.fromOffset(34, 0)
+		Ui.tween(self.page, 0.24, { Position = self.at }, Enum.EasingStyle.Quart)
 		Audio.ui("page")
 	end
 end
@@ -252,23 +380,25 @@ function Menu:refresh(top)
 	Ui.corner(4).Parent = self.page
 	Ui.stroke(C.line, 1, 0.3).Parent = self.page
 	Ui.pad(16, 14).Parent = self.page
-	Ui.list(10).Parent = self.page
+	Ui.list(8).Parent = self.page
 	PAGES[self.section](self, self.page)
 	self.page.CanvasPosition = top and Vector2.zero or at
 	for id, b in self.nav do Ui.mark(b, id == self.section) end
 	local h = Heroes.ById[self.sel.hero]
-	self.plateEn.Text, self.plateEn.TextColor3 = h.En, FAC[h.faction]:Lerp(C.white, 0.35)
-	self.plateAr.Text = h.Ar
-	self.plateLine.Text = "«" .. Audio.Lines[h.id].intro[2] .. "»"
-	self.go.Visible = self.section ~= "Settings"
-	if self.section == "Story" then
+	self.plateName.Text, self.plateName.TextColor3 = h.En, FAC[h.faction]:Lerp(C.white, 0.35)
+	self.plateName.TextSize = math.min(34, self.plate.Size.X.Offset / (#h.En * 0.66))
+	self.plateWho.Text = h.person:upper()
+	self.plateLine.Text = '"' .. Audio.Lines[h.id].intro .. '"'
+	self.go.Visible = self.section ~= "Settings" and self.section ~= "Learn"
+	if self.section == "Story" and top then
 		-- keep the chosen chapter in sight on short screens
 		local s = Story.Steps[self.sel.step or 1]
-		task.defer(function() self.page.CanvasPosition = Vector2.new(0, s.chapter >= 5 and 400 or 0) end)
+		task.defer(function() self.page.CanvasPosition = Vector2.new(0, s.chapter >= 3 and 190 + (s.chapter - 1) * 96 or 0) end)
 	end
 	if not self.busy then self:waiting(nil) end
 	local r = self.prof
-	self.record.Text = r.wins + r.losses > 0 and ("فوز %d  •  خسارة %d"):format(r.wins, r.losses) or ""
+	self.record.Text = r.wins + r.losses > 0 and ("WON %d     LOST %d"):format(r.wins, r.losses) or ""
+	if self.root.Visible then Focus.restore() end
 end
 function Menu:choose(id)
 	if self.sel.hero ~= id then
@@ -276,6 +406,27 @@ function Menu:choose(id)
 		self.hooks.hero(id, 1)
 	end
 	self:refresh()
+end
+
+-- pad and arrow keys. what: move, pick, back, prev, next, scroll
+function Menu:ui(what, v)
+	if what == "move" then
+		if Focus.move(v) then Audio.ui("hover") end
+	elseif what == "pick" then
+		if self.sceneNext and Focus.key ~= "skip" then self.sceneNext() else Focus.press() end
+	elseif what == "scroll" then
+		self.page.CanvasPosition = Vector2.new(0, math.max(0, self.page.CanvasPosition.Y + v))
+	elseif what == "back" then
+		if self.sceneSkip then self.sceneSkip()
+		elseif self.cardBack then self.cardBack()
+		elseif self.busy then self:start()
+		elseif self.section ~= "Play" then self:open("Play") Focus.restore("go") end
+	elseif (what == "prev" or what == "next") and not self.sceneNext and not self.cardBack then
+		local at = 1
+		for i, s in SECTIONS do if s.id == self.section then at = i end end
+		self:open(SECTIONS[(at - 1 + (what == "next" and 1 or -1)) % #SECTIONS + 1].id)
+		Focus.restore(self.go.Visible and "go" or "tab" .. self.section)
+	end
 end
 
 function Menu:start()
@@ -287,26 +438,31 @@ function Menu:start()
 	Audio.ui("go")
 	local s = self.sel
 	if self.section == "Story" then return self:tell(s.step) end
-	self:waiting(s.online and "نبحث عن خصم… اضغط للإلغاء" or "ندخل الحلبة…", s.online)
-	self.hooks.play({ mode = s.mode, hero = s.hero, skin = s.skin, level = s.level, online = s.online })
+	local online = s.online and s.mode ~= "Training"
+	self:waiting(online and "SEARCHING...  PRESS TO CANCEL" or "ENTERING THE ARENA...")
+	self.hooks.play({ mode = s.mode, hero = s.hero, skin = s.skin, level = self.set.strength, online = online })
 end
 function Menu:waiting(text)
 	self.busy = text ~= nil
-	local story, train = self.section == "Story", self.section == "Play" and self.sel.mode == "Training"
-	self.go.Ar.Text = text or story and "ابدأ الفصل" or train and "ابدأ التدريب" or "ابدأ القتال"
-	self.go.En.Text = text and "OATHSTEEL" or story and "BEGIN" or train and "TRAIN" or "FIGHT"
+	local main = self.go.Main
+	main.Text = text or self.section == "Story" and "BEGIN" or self.section == "Play" and self.sel.mode == "Training" and "START TRAINING" or "FIGHT"
+	main.TextSize = text and 17 or 24
 end
+
 ---------------------------------------------------------------- saved profile
 function Menu:choices()
-	return { hero = self.sel.hero, skin = self.sel.skin, set = { Music = self.vols.Music, Sfx = self.vols.Sfx, Voice = self.vols.Voice, sens = self.sens, quality = self.quality } }
+	local set = table.clone(self.set)
+	set.quality = self.quality
+	return { hero = self.sel.hero, skin = self.sel.skin, set = set }
 end
 function Menu:profile(p, first)
 	local moved = p.story ~= self.prof.story
 	self.prof = p
 	if first then
 		self.sel.hero, self.sel.skin, self.sel.faction = p.hero, p.skin, Heroes.ById[p.hero].faction
-		self.vols = { Music = p.set.Music, Sfx = p.set.Sfx, Voice = p.set.Voice }
-		self.sens = p.set.sens
+		for k in self.set do
+			if p.set[k] ~= nil then self.set[k] = p.set[k] end
+		end
 	end
 	if moved then self.sel.step = nil end
 	self:refresh()
@@ -314,23 +470,31 @@ end
 
 ---------------------------------------------------------------- story scenes
 function Menu:chrome(on)
-	for _, i in { self.shade, self.page, self.go, self.plate, self.record } do i.Visible = on end
-	for _, i in self.side do i.Visible = on end
+	for _, i in { self.shade, self.head, self.tabs, self.page, self.go, self.plate, self.record } do i.Visible = on end
+	self.help.Visible = on and self.device == "pad"
+	if on then self:refresh() end
 end
 -- lines: { {who, text}, ... } spoken in the hall by the heroes themselves; then done()
 function Menu:scene(lines, foe, done)
 	self:chrome(false)
 	local n, finished = 0, false
 	local box = new("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 20, Parent = self.root })
-	local low = new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -26), Size = UDim2.new(1, -120, 0, 152), BackgroundColor3 = C.ink, BackgroundTransparency = 0.2, ZIndex = 21, Parent = box }, { Ui.corner(4), Ui.stroke(C.line, 1, 0.2) })
-	local who = Ui.text({ Position = UDim2.fromOffset(24, 12), Size = UDim2.new(1, -48, 0, 28), Text = "", FontFace = Ui.Bold, TextSize = 21, TextColor3 = C.gold, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 22, Parent = low })
-	local say = Ui.text({ Position = UDim2.fromOffset(24, 44), Size = UDim2.new(1, -48, 0, 74), Text = "", TextSize = 22, TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 22, Parent = low })
-	Ui.text({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 24, 1, -8), Size = UDim2.fromOffset(260, 20), Text = self.touch and "المس للمتابعة" or "اضغط للمتابعة", TextSize = 14, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22, Parent = low })
+	box.Selectable = false
+	local low = new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -20), Size = UDim2.new(1, self.wide and -160 or -32, 0, 150), BackgroundColor3 = C.ink, BackgroundTransparency = 0.12, ZIndex = 21, Parent = box }, { Ui.corner(5), Ui.stroke(C.line, 1, 0.2) })
+	local who = Ui.text({ Position = UDim2.fromOffset(22, 10), Size = UDim2.new(1, -44, 0, 26), Text = "", FontFace = Ui.Bold, TextSize = 17, TextColor3 = C.gold, TextXAlignment = LEFT, ZIndex = 22, Parent = low })
+	local say = Ui.text({ Position = UDim2.fromOffset(22, 38), Size = UDim2.new(1, -44, 0, 78), Text = "", TextSize = 19, TextXAlignment = LEFT, TextYAlignment = TOP, ZIndex = 22, Parent = low })
+	if self.device == "touch" then
+		Ui.text({ AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -20, 1, -8), Size = UDim2.fromOffset(200, 20), Text = "TAP TO CONTINUE", FontFace = Ui.Bold, TextSize = 12, TextColor3 = C.dim, TextXAlignment = RIGHT, ZIndex = 22, Parent = low })
+	else
+		local f, fw = Glyph.item(low, "pick", "CONTINUE", 22, { ZIndex = 22 })
+		f.Position = UDim2.new(1, -fw - 10, 1, -30)
+	end
 	local function finish()
 		if finished then return end
 		finished = true
+		Focus.pop(box)
 		box:Destroy()
-		self.sceneNext = nil
+		self.sceneNext, self.sceneSkip = nil, nil
 		self:chrome(true)
 		done()
 	end
@@ -340,7 +504,7 @@ function Menu:scene(lines, foe, done)
 		if not l then return finish() end
 		local id = l[1]
 		local h = Heroes.ById[id]
-		who.Text = id == "narrator" and "" or id == "you" and "أنت" or id == "shadow" and "ظلّك" or h.Ar
+		who.Text = id == "narrator" and "" or id == "you" and "YOU" or id == "shadow" and "YOUR SHADOW" or h.En
 		who.TextColor3 = h and FAC[h.faction]:Lerp(C.white, 0.3) or id == "shadow" and C.red or C.gold
 		say.Text = l[2]
 		say.TextTransparency = 1
@@ -350,17 +514,20 @@ function Menu:scene(lines, foe, done)
 		elseif h then self.hooks.show(id, foe and foe.hero == id and foe.skin or 1) end
 		Audio.ui("click")
 	end
-	Ui.button({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -60, 0, math.max(24, self.layer.top + 4)), Size = UDim2.fromOffset(110, 42), Ar = "تخطّي", small = true, ZIndex = 23, Parent = box, onClick = finish })
+	Ui.button({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -24, 0, 20), Size = UDim2.fromOffset(110, 42), text = "SKIP", key = "skip", small = true, ZIndex = 23, Parent = box, onClick = finish })
 	box.Activated:Connect(nextLine)
-	self.sceneNext = nextLine
+	self.sceneNext, self.sceneSkip = nextLine, finish
+	Focus.push(box, "none")
+	Focus.set(nil)
+	Focus.key = nil
 	nextLine()
 end
 function Menu:tell(step)
 	local s = Story.Steps[step]
 	if not s or step > self.prof.story + 1 then return end
 	self:scene(s.before, s.foes[1], function()
-		self:waiting("ندخل الحلبة…")
-		self.hooks.play({ mode = "Story", story = step, hero = self.sel.hero, skin = self.sel.skin, level = 2, online = false })
+		self:waiting("ENTERING THE ARENA...")
+		self.hooks.play({ mode = "Story", story = step, hero = self.sel.hero, skin = self.sel.skin, level = self.set.strength, online = false })
 	end)
 end
 
@@ -378,38 +545,62 @@ function Menu:outcome(r, request)
 end
 function Menu:card(r, request)
 	local story = r.mode == "Story" and request and request.story
-	local cover = new("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.black, BackgroundTransparency = 0.45, ZIndex = 20, Parent = self.root })
-	local box = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(520, 270), BackgroundColor3 = C.panel, BackgroundTransparency = 0.05, ZIndex = 21, Parent = cover }, { Ui.corner(5), Ui.stroke(r.won and C.gold or C.line, 2, 0) })
 	local train = r.mode == "Training"
-	local title = train and "صرت جاهزاً" or r.draw and "تعادل" or r.won and "النصر لك" or "هذه المرة سقطت"
 	local ended = story == #Story.Steps and r.won
-	local sub = train and "جرّب الآن مبارزة ضد بوت «مبتدئ»." or ended and "انتهت القصة. القَسَم عاد كاملاً." or story and (r.won and Story.Chapters[Story.Steps[story].chapter].Ar or "كل محاولة تُضعف خصمك قليلاً. ارجع له.") or ("النتيجة  %d - %d"):format(math.max(r.score[1], r.score[2]), math.min(r.score[1], r.score[2]))
-	Ui.text({ Position = UDim2.fromOffset(20, 26), Size = UDim2.new(1, -40, 0, 56), Text = title, FontFace = Ui.Bold, TextSize = 40, TextColor3 = r.won and C.gold or C.text, ZIndex = 22, Parent = box })
-	Ui.text({ Position = UDim2.fromOffset(20, 88), Size = UDim2.new(1, -40, 0, 50), Text = sub, TextSize = 19, TextColor3 = C.dim, ZIndex = 22, Parent = box })
+	local dial = not train and not ended and not (request and request.online)
+	local cover = new("TextButton", { Text = "", Position = UDim2.fromOffset(-20, -20), Size = UDim2.new(1, 40, 1, 40), BackgroundColor3 = C.black, BackgroundTransparency = 0.4, ZIndex = 20, Parent = self.root })
+	cover.Selectable = false
+	local box = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(math.min(540, self.layer.w - 40), dial and 372 or 252), BackgroundColor3 = C.panel, BackgroundTransparency = 0.03, ZIndex = 21, Parent = cover }, { Ui.corner(6), Ui.stroke(r.won and C.gold or C.line, 2, 0) })
+	local title = train and "YOU ARE READY" or r.draw and "DRAW" or r.won and "VICTORY" or "DEFEAT"
+	local sub = train and "Now try a real duel against a weak bot." or ended and "The story is over. The oath is whole again."
+		or story and (r.won and Story.Chapters[Story.Steps[story].chapter].En or "Every try makes this enemy a little weaker. Go again.")
+		or ("%d : %d"):format(math.max(r.score[1], r.score[2]), math.min(r.score[1], r.score[2]))
+	Ui.text({ Position = UDim2.fromOffset(20, 20), Size = UDim2.new(1, -40, 0, 56), Text = title, FontFace = Ui.Title, TextSize = 50, TextColor3 = r.won and C.gold or C.text, ZIndex = 22, Parent = box })
+	Ui.text({ Position = UDim2.fromOffset(20, 80), Size = UDim2.new(1, -40, 0, 46), Text = sub, TextSize = 17, TextColor3 = C.dim, ZIndex = 22, Parent = box })
+	if dial then
+		Ui.strength(box, { pos = UDim2.fromOffset(20, 134), size = UDim2.new(1, -40, 0, 108), z = 22, get = function() return self.set.strength end, set = function(n) Audio.ui("click") self:change("strength", n) end })
+	end
 	local nextStep = story and r.won and story < #Story.Steps and story + 1
 	local acts = {}
-	if nextStep then acts[#acts + 1] = { "النزال التالي", "NEXT", function() self.section, self.sel.step = "Story", nextStep self:refresh() self:tell(nextStep) end }
-	elseif train then acts[#acts + 1] = { "إلى المبارزة", "DUEL", function() self.sel.mode, self.sel.level, self.sel.online = "Duel", 1, false self:open("Play") self:start() end }
+	if nextStep then acts[#acts + 1] = { "NEXT FIGHT", function() self.section, self.sel.step = "Story", nextStep self:refresh() self:tell(nextStep) end }
+	elseif train then acts[#acts + 1] = { "FIRST DUEL", function() self.sel.mode, self.sel.online = "Duel", false self:open("Play") self:start() end }
 	elseif request and not ended then
-		acts[#acts + 1] = { "مرة ثانية", "AGAIN", function()
-			self:waiting(request.online and "نبحث عن خصم… اضغط للإلغاء" or "ندخل الحلبة…")
-			self.hooks.play(request)
+		acts[#acts + 1] = { "AGAIN", function()
+			self:waiting(request.online and "SEARCHING...  PRESS TO CANCEL" or "ENTERING THE ARENA...")
+			local again = table.clone(request)
+			again.level = self.set.strength
+			self.hooks.play(again)
 		end }
 	end
-	acts[#acts + 1] = { "القائمة", "MENU", function() end }
-	for i, a in acts do
-		Ui.button({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(#acts == 1 and 0.5 or i == 1 and 0.73 or 0.27, 0, 1, -28), Size = UDim2.fromOffset(220, 66), Ar = a[1], En = a[2], primary = i == 1, ZIndex = 22, Parent = box, onClick = function()
-			Audio.ui("click")
-			cover:Destroy()
-			a[3]()
-		end })
+	acts[#acts + 1] = { "MENU", function() end }
+	local function close(fn)
+		Audio.ui("click")
+		self.cardBack = nil
+		Focus.pop(cover)
+		cover:Destroy()
+		self.cover = nil
+		self:refresh()
+		fn()
 	end
+	for i, a in acts do
+		Ui.button({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(#acts == 1 and 0.5 or i == 1 and 0.73 or 0.27, 0, 1, -24), Size = UDim2.new(0.44, 0, 0, 60), text = a[1], key = i == 1 and "first" or a[1], primary = i == 1, ZIndex = 22, Parent = box, onClick = function() close(a[2]) end })
+	end
+	self.cardBack = function() close(function() end) end
 	self.cover, self.acts = cover, acts
+	Focus.push(cover, "first")
 end
 
 function Menu:show(on)
-	if not on and self.cover then self.cover:Destroy() self.cover = nil end
-	self.root.Visible = on
+	if not on and self.cover then
+		Focus.pop(self.cover)
+		self.cover:Destroy()
+		self.cover, self.cardBack = nil, nil
+	end
+	if self.root.Visible ~= on or not self.shown then
+		self.shown = true
+		self.root.Visible = on
+		if on then Focus.push(self.root, "go") else Focus.pop(self.root) end
+	end
 	if on then
 		self:waiting(nil)
 		self:refresh()

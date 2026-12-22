@@ -62,12 +62,12 @@ local function open(modeName, people, level, foe)
 	local own = people[1]
 	if modeName == "Story" then
 		local lost = losses[own.player]
-		for _, f in Story.foes(own.story, own.hero, own.skin, lost and lost.step == own.story and lost.n) do
+		for _, f in Story.foes(own.story, own.hero, own.skin, lost and lost.step == own.story and lost.n, level) do
 			f.team = 2
 			seats[#seats + 1] = f
 		end
 	elseif modeName == "Training" then
-		seats[2] = { hero = "Quillon", skin = 1, team = 2, name = "المدرّب" }
+		seats[2] = { hero = "Quillon", skin = 1, team = 2, name = "Trainer" }
 	end
 	while #seats < mode.Teams * mode.Size do
 		seats[#seats + 1] = { hero = (#seats == 1 and foe) or randomHero(), skin = rng:NextInteger(1, 3), level = level }
@@ -138,19 +138,31 @@ Remotes.Lobby.OnServerEvent:Connect(function(player, what, data)
 		sendProfile(player)
 	elseif what == "settings" then
 		Profile.settings(player, data)
+	elseif what == "pause" then
+		local m = matchOf[player]
+		if m then m:pause(data == true) end
+	elseif what == "strength" then
+		local n, m = Guard.strength(data), matchOf[player]
+		if n and m then m:setStrength(n) end
 	end
 end)
 
-Remotes.Intent.OnServerEvent:Connect(function(player, kind, value)
+Remotes.Intent.OnServerEvent:Connect(function(player, kind, value, n, x, z)
 	if not Guard.allow(player, "intent", 30, 24) then return end
 	local m = matchOf[player]
 	local seat = m and m:seatOf(player)
-	if not seat or m.phase ~= "fight" then return end
+	if not seat then return end
+	-- tells the player's own screen which of its button presses are already part of a snapshot
+	if type(n) == "number" and n >= 0 and n <= 255 then m.sim.f[seat.id].ack = math.floor(n) end
+	if m.phase ~= "fight" or m.paused then return end
 	if kind == "guard" then
 		local d = Guard.dir(value)
 		if d then m.sim:setGuard(seat.id, d) end
 	elseif kind == "act" then
 		local a = Guard.action(value)
+		-- a dodge brings the stick with it: the last movement packet may be late or lost
+		local mx, mz = Guard.move(x, z)
+		if a == "dodge" and mx then m.sim:setMove(seat.id, mx, mz) end
 		if a then m.sim:press(seat.id, a) end
 	elseif kind == "lock" then
 		local s = Guard.slot(value)
@@ -164,7 +176,7 @@ Remotes.Move.OnServerEvent:Connect(function(player, x, z, sprint)
 	local mx, mz = Guard.move(x, z)
 	local m = matchOf[player]
 	local seat = m and m:seatOf(player)
-	if not mx or not seat or m.phase ~= "fight" then return end
+	if not mx or not seat or m.phase ~= "fight" or m.paused then return end
 	m.sim:setMove(seat.id, mx, mz, sprint == true)
 end)
 

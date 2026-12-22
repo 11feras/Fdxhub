@@ -19,7 +19,7 @@ local F = {
 local Voices = require(script.Parent.Voices)
 AudioKit.Lines = Voices.Lines
 
-local groups, pool, flat, at = {}, {}, {}, 0
+local groups, pool, at = {}, {}, 0
 local folder, host
 local rng = Random.new()
 
@@ -176,7 +176,7 @@ local function speaker(heroId, kind)
 			out.Parent = folder
 		end
 		local t = Instance.new("AudioTextToSpeech")
-		t.Text, t.VoiceId, t.Pitch, t.Speed, t.Volume = L[kind][3] or L[kind][1], Voices.of(heroId), L.pitch, L.speed, 1.6
+		t.Text, t.VoiceId, t.Pitch, t.Speed, t.Volume = L[kind], Voices.of(heroId), L.pitch, L.speed, 1.6
 		t.Parent = folder
 		local w = Instance.new("Wire")
 		w.SourceInstance, w.TargetInstance = t, out
@@ -212,7 +212,7 @@ end
 local function tone(heroId)
 	return 2 ^ (AudioKit.Lines[heroId].pitch / 16)
 end
--- Speaks an original line. Returns the subtitle; if speech is not available the hero grunts instead.
+-- Speaks an original line. Returns its words; if speech is not available the hero grunts instead.
 function AudioKit.say(heroId, kind, pos)
 	local L = AudioKit.Lines[heroId]
 	local key = heroId .. kind

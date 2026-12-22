@@ -1,25 +1,40 @@
 -- OATHSTEEL: bots play through the same inputs as a player (move, guard, press), so they use the
--- hero's real moveset and pay the same stamina. Level changes reaction time and decision quality.
+-- hero's real moveset and pay the same stamina. Strength (1 to 10) changes how fast they read the
+-- player, how often they answer correctly, how much of the kit they know and how hard they press.
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Oathsteel"):WaitForChild("Shared")
 local Config = require(Shared.Config)
 
 local S, C = Config.State, Config.Combat
 local MIRROR = Config.Mirror
 
-local LEVELS = {
-	{ react = 0.40, block = 0.52, parry = 0.06, dodge = 0.25, break_ = 0.25, feint = 0.02, chain = 0.45, rate = 1.7, punish = 0.35, execute = 0.6 },
-	{ react = 0.29, block = 0.76, parry = 0.24, dodge = 0.5, break_ = 0.55, feint = 0.16, chain = 0.7, rate = 1.05, punish = 0.7, execute = 0.85 },
-	{ react = 0.21, block = 0.91, parry = 0.5, dodge = 0.78, break_ = 0.82, feint = 0.3, chain = 0.85, rate = 0.7, punish = 0.95, execute = 1 },
+-- the values between two marks are blended, so every step from 1 to 10 is a real step.
+-- special and gb: how often those are chosen for an attack; read: matching the player's guard side
+local MARKS = {
+	{ at = 1, react = 0.80, block = 0.08, parry = 0, dodge = 0.02, break_ = 0.02, feint = 0, chain = 0.08, rate = 3.8, punish = 0.05, execute = 0.2, special = 0, gb = 0, read = 0.05 },
+	{ at = 3, react = 0.56, block = 0.28, parry = 0.01, dodge = 0.12, break_ = 0.12, feint = 0.01, chain = 0.26, rate = 2.6, punish = 0.2, execute = 0.45, special = 0.08, gb = 0.06, read = 0.1 },
+	{ at = 5, react = 0.42, block = 0.50, parry = 0.05, dodge = 0.25, break_ = 0.25, feint = 0.04, chain = 0.45, rate = 1.8, punish = 0.35, execute = 0.6, special = 0.15, gb = 0.11, read = 0.2 },
+	{ at = 7, react = 0.31, block = 0.74, parry = 0.22, dodge = 0.48, break_ = 0.52, feint = 0.15, chain = 0.68, rate = 1.1, punish = 0.68, execute = 0.85, special = 0.18, gb = 0.14, read = 0.3 },
+	{ at = 10, react = 0.20, block = 0.92, parry = 0.52, dodge = 0.80, break_ = 0.84, feint = 0.32, chain = 0.88, rate = 0.66, punish = 0.97, execute = 1, special = 0.18, gb = 0.14, read = 0.4 },
 }
+local function tuned(n)
+	local a, b = MARKS[1], MARKS[2]
+	for i = 1, #MARKS - 1 do
+		if n >= MARKS[i].at then a, b = MARKS[i], MARKS[i + 1] end
+	end
+	local u, out = math.clamp((n - a.at) / (b.at - a.at), 0, 1), {}
+	for k, v in a do out[k] = v + (b[k] - v) * u end
+	return out
+end
 
 local Bot = {}
 Bot.__index = Bot
 
-function Bot.new(id, level, seed)
+function Bot.new(id, strength, seed)
+	local n = math.clamp(strength or Config.Strength.Default, 1, 10)
 	return setmetatable({
 		id = id,
-		lv = LEVELS[math.clamp(level or 2, 1, 3)],
-		level = level,
+		lv = tuned(n),
+		level = n,
 		rng = Random.new(seed or os.time()),
 		nextAttack = 1,
 		strafe = 1,
@@ -28,7 +43,18 @@ function Bot.new(id, level, seed)
 		plan = {},
 		feintAt = nil,
 		dist = 9,
+		idleT = 1,
 	}, Bot)
+end
+-- the player may change this in the middle of a fight
+function Bot:setStrength(n)
+	self.level = math.clamp(n, 1, 10)
+	self.lv = tuned(self.level)
+end
+-- body changes that go with a strength: weak bots wind up slowly and hit softly
+function Bot.shape(f, n)
+	n = math.clamp(math.round(n), 1, 10)
+	f.slow, f.might = Config.Strength.Slow[n], Config.Strength.Might[n]
 end
 
 local function pick(rng, t)
@@ -95,7 +121,7 @@ function Bot:dodgeAt(sim, me, o, m, react)
 		if o.st == S.Attack and o.move == m and not o.done then
 			local side = self:chance(0.5) and 1 or -1
 			-- stepping into a side attack is what makes a deflect
-			if self.level >= 2 and o.dir ~= 1 and self:chance(self.lv.dodge) then side = MIRROR[o.dir] == 3 and 1 or -1 end
+			if self.level >= 6 and o.dir ~= 1 and self:chance(self.lv.dodge) then side = MIRROR[o.dir] == 3 and 1 or -1 end
 			sim:setMove(self.id, math.cos(me.yaw) * side, -math.sin(me.yaw) * side, false)
 			self.hold = 0.12
 			sim:press(self.id, "dodge")
@@ -115,16 +141,15 @@ function Bot:attack(sim, me, o, d)
 	local lv, h = self.lv, me.hero
 	-- read the enemy guard and hit where it is not
 	local dir = self.rng:NextInteger(1, 3)
-	if self.level >= 2 and MIRROR[dir] == o.guard then dir = dir % 3 + 1 end
+	if self:chance(self.level / 10) and MIRROR[dir] == o.guard then dir = dir % 3 + 1 end
 	sim:setGuard(self.id, dir)
 	local roll = self.rng:NextNumber()
 	local act
 	if o.st == S.Parried or o.st == S.Stagger or o.st == S.Down then
 		act = self:chance(lv.punish) and (self:chance(0.5) and "gb" or "heavy") or "light"
-	elseif roll < 0.42 then act = "light"
-	elseif roll < 0.68 then act = "heavy"
-	elseif roll < 0.86 then act = "special"
-	else act = "gb" end
+	elseif roll < lv.special then act = "special"
+	elseif roll < lv.special + lv.gb then act = "gb"
+	else act = self:chance(0.6) and "light" or "heavy" end
 	if me.stance then
 		local open = {}
 		for k, v in me.stance.open do
@@ -147,7 +172,7 @@ function Bot:attack(sim, me, o, d)
 end
 
 function Bot:step(sim, dt)
-	local me = sim.f[self.id]
+	local me, lv = sim.f[self.id], self.lv
 	if not me or me.dead or sim.frozen then
 		table.clear(self.plan)
 		return
@@ -227,6 +252,15 @@ function Bot:step(sim, dt)
 	if me.stance and me.st == S.Idle and self.stanceSeq ~= me.seq then
 		self.stanceSeq = me.seq
 		self.nextAttack = math.min(self.nextAttack, self.rng:NextNumber(0.6, 1.2) * self.lv.react)
+	end
+
+	-- between blows the guard keeps moving; good fighters cover the side the player is holding
+	self.idleT = self.idleT - dt
+	if self.idleT <= 0 then
+		self.idleT = self.rng:NextNumber(0.8, 2.6)
+		if me.st == S.Idle and not sim:impactIn(o) then
+			sim:setGuard(self.id, self:chance(lv.read) and MIRROR[o.guard] or self.rng:NextInteger(1, 3))
+		end
 	end
 
 	self.nextAttack = self.nextAttack - dt

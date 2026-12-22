@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Oathsteel"):WaitForChild("Shared")
 local Heroes = require(Shared.Heroes)
 local Story = require(Shared.Story)
+local Config = require(Shared.Config)
 local Profile = {}
 
 local VERSION = "OathsteelV1"
@@ -13,7 +14,7 @@ local store
 local okStore = pcall(function() store = DataStoreService:GetDataStore(VERSION) end)
 
 local function blank()
-	return { story = 0, wins = 0, losses = 0, trained = false, hero = "Wukong", skin = 1, set = { Music = 0.6, Sfx = 1, Voice = 1, sens = 1 } }
+	return { story = 0, wins = 0, losses = 0, trained = false, hero = "Wukong", skin = 1, set = { Music = 0.6, Sfx = 1, Voice = 1, sens = 1, strength = Config.Strength.Default, lock = "Hold", icons = "Auto", rumble = 1, hints = true } }
 end
 local function num(v, lo, hi, d)
 	return type(v) == "number" and v == v and math.clamp(v, lo, hi) or d
@@ -28,7 +29,9 @@ local function clean(r)
 	if type(r.hero) == "string" and Heroes.ById[r.hero] then p.hero = r.hero end
 	p.skin = math.floor(num(r.skin, 1, 3, 1))
 	local s = type(r.set) == "table" and r.set or {}
-	p.set = { Music = num(s.Music, 0, 1, 0.6), Sfx = num(s.Sfx, 0, 1, 1), Voice = num(s.Voice, 0, 1, 1), sens = num(s.sens, 0.4, 2.4, 1), quality = (s.quality == "Low" or s.quality == "High" or s.quality == "Ultra") and s.quality or nil }
+	p.set = { Music = num(s.Music, 0, 1, 0.6), Sfx = num(s.Sfx, 0, 1, 1), Voice = num(s.Voice, 0, 1, 1), sens = num(s.sens, 0.4, 2.4, 1), quality = (s.quality == "Low" or s.quality == "High" or s.quality == "Ultra") and s.quality or nil,
+		strength = math.floor(num(s.strength, 1, 10, Config.Strength.Default)), rumble = num(s.rumble, 0, 1, 1), hints = s.hints ~= false,
+		lock = (s.lock == "Toggle" or s.lock == "Always") and s.lock or "Hold", icons = (s.icons == "PlayStation" or s.icons == "Xbox") and s.icons or "Auto" }
 	return p
 end
 Profile.clean = clean

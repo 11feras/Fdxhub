@@ -3,6 +3,7 @@ local TweenService = game:GetService("TweenService")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local Emblems = require(script.Parent.Parent.Shared.Emblems)
+local Config = require(script.Parent.Parent.Shared.Config)
 local Ui = {}
 
 Ui.C = {
@@ -14,7 +15,8 @@ Ui.Title = Font.fromEnum(Enum.Font.Garamond)
 Ui.Title.Bold = true
 Ui.Body = Font.fromEnum(Enum.Font.GothamMedium)
 Ui.Bold = Font.fromEnum(Enum.Font.GothamBold)
-Ui.touch = false
+Ui.touch = false -- a small screen held in the hands: larger layout units
+Ui.items = {} -- every button that can be chosen: gui -> { click, key, adjust, off }
 
 function Ui.new(class, props, kids)
 	local i = Instance.new(class)
@@ -56,8 +58,15 @@ function Ui.host(name, order)
 	return g
 end
 
--- One layout for every screen: design height is 720 on desktop and 600 on touch, so buttons keep a
--- comfortable physical size on phones.
+-- One rule for every screen: a desktop shows at least 1180 x 720 layout units; a phone or a tablet at
+-- least 700 x 470, so text and buttons keep a readable size on wide phones and on square foldables.
+-- A television is watched from far away, so a console gets larger units too.
+local okTen, ten = pcall(function() return GuiService:IsTenFootInterface() end)
+Ui.far = okTen and ten == true
+function Ui.fit(w, h)
+	if Ui.touch then return math.min(h / 470, w / 700) end
+	return Ui.far and math.min(h / 640, w / 1138) or math.min(h / 720, w / 1180)
+end
 function Ui.layer(name, order)
 	local gui = Ui.host(name, order)
 	local scale = new("UIScale", {})
@@ -66,7 +75,7 @@ function Ui.layer(name, order)
 	local function fit()
 		local v = gui.AbsoluteSize
 		if v.X < 10 or v.Y < 10 then return end
-		local s = math.min(v.Y / (Ui.touch and 600 or 720), v.X / (Ui.touch and 1040 or 1180))
+		local s = Ui.fit(v.X, v.Y)
 		scale.Scale = s
 		root.Size = UDim2.fromScale(1 / s, 1 / s)
 		layer.w, layer.h = v.X / s, v.Y / s
@@ -85,22 +94,21 @@ function Ui.tween(i, t, goal, style)
 	return tw
 end
 
--- props: En, Ar, primary, small, onClick, plus any TextButton property
+-- props: text, sub (a small second line), primary, small, onClick, key (its name for the menu focus),
+-- adjust (called with -1 or 1 by left and right), plain (never takes the menu focus), plus any
+-- TextButton property
 function Ui.button(props)
 	local C = Ui.C
-	local click, En, Ar, primary, small = props.onClick, props.En, props.Ar, props.primary, props.small
-	props.onClick, props.En, props.Ar, props.primary, props.small = nil, nil, nil, nil, nil
+	local click, text, sub, primary, small, key, adjust, plain = props.onClick, props.text, props.sub, props.primary, props.small, props.key, props.adjust, props.plain
+	for _, k in { "onClick", "text", "sub", "primary", "small", "key", "adjust", "plain" } do props[k] = nil end
 	props.Text = ""
 	props.BackgroundColor3 = props.BackgroundColor3 or (primary and C.gold or C.raised)
 	props.BackgroundTransparency = props.BackgroundTransparency or (primary and 0 or 0.15)
 	local b = new("TextButton", props, { Ui.corner(3), Ui.stroke(primary and C.gold or C.line, 1, 0.2) })
+	b.Selectable = false -- our own focus moves between buttons
 	local col = primary and C.ink or C.text
-	if En and Ar then
-		Ui.text({ Name = "Ar", Size = UDim2.new(1, -12, 0.56, 0), Position = UDim2.new(0, 6, 0.06, 0), Text = Ar, FontFace = Ui.Bold, TextSize = small and 16 or 21, TextColor3 = col, Parent = b })
-		Ui.text({ Name = "En", Size = UDim2.new(1, -12, 0.34, 0), Position = UDim2.new(0, 6, 0.58, 0), Text = En, TextSize = small and 11 or 13, TextColor3 = primary and C.ink or C.dim, Parent = b })
-	else
-		Ui.text({ Name = "Ar", Size = UDim2.new(1, -8, 1, 0), Position = UDim2.fromOffset(4, 0), Text = Ar or En, FontFace = Ui.Bold, TextSize = small and 15 or 20, TextColor3 = col, Parent = b })
-	end
+	Ui.text({ Name = "Main", Size = sub and UDim2.new(1, -12, 0.56, 0) or UDim2.new(1, -10, 1, 0), Position = sub and UDim2.new(0, 6, 0.08, 0) or UDim2.fromOffset(5, 0), Text = text or "", FontFace = Ui.Bold, TextSize = small and 15 or 20, TextColor3 = col, Parent = b })
+	if sub then Ui.text({ Name = "Sub", Size = UDim2.new(1, -12, 0.34, 0), Position = UDim2.new(0, 6, 0.59, 0), Text = sub, TextSize = small and 11 or 13, TextColor3 = primary and C.ink or C.dim, Parent = b }) end
 	for _, t in b:GetChildren() do if t:IsA("TextLabel") then t.ZIndex = b.ZIndex + 1 end end
 	local rest = b.BackgroundColor3
 	b.MouseButton1Down:Connect(function() b.BackgroundColor3 = (b:GetAttribute("Rest") or rest):Lerp(C.white, 0.34) end)
@@ -108,7 +116,83 @@ function Ui.button(props)
 	b.MouseEnter:Connect(function() if b.Active then if Ui.onHover and not Ui.touch then Ui.onHover() end Ui.tween(b, 0.12, { BackgroundColor3 = (b:GetAttribute("Rest") or rest):Lerp(C.white, 0.14) }) end end)
 	b.MouseLeave:Connect(function() Ui.tween(b, 0.18, { BackgroundColor3 = b:GetAttribute("Rest") or rest }) end)
 	if click then b.Activated:Connect(function() click(b) end) end
+	if not plain then Ui.track(b, { click = click, key = key or text, adjust = adjust }) end
 	return b
+end
+-- makes a button known to the menu focus for as long as it exists
+function Ui.track(b, item)
+	Ui.items[b] = item
+	b.Destroying:Connect(function() Ui.items[b] = nil end)
+end
+
+-- one line with a name on the left and a value between two arrows; left and right on a pad change it.
+-- o: label, value() -> text, nudge(-1 or 1), share() -> 0..1 for a filled bar (optional), order, key
+function Ui.stepper(parent, o)
+	local C, z = Ui.C, o.z or 1
+	local line = new("TextButton", { Name = o.label, Text = "", Size = UDim2.new(1, 0, 0, 46), BackgroundColor3 = C.raised, BackgroundTransparency = 0.45, LayoutOrder = o.order or 0, ZIndex = z, Parent = parent }, { Ui.corner(3) })
+	line.Selectable = false
+	Ui.text({ Position = UDim2.fromOffset(12, 0), Size = UDim2.new(0.5, -12, 1, 0), Text = o.label, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z + 1, Parent = line })
+	local box = new("Frame", { Position = UDim2.new(0.5, 44, 0.5, -15), Size = UDim2.new(0.5, -88, 0, 30), BackgroundColor3 = C.black, BackgroundTransparency = 0.5, ZIndex = z + 1, Parent = line }, { Ui.corner(3) })
+	local fill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.gold, BackgroundTransparency = 0.35, ZIndex = z + 2, Parent = box }, { Ui.corner(3) })
+	local val = Ui.text({ Size = UDim2.fromScale(1, 1), Text = "", FontFace = Ui.Bold, TextSize = 14, TextWrapped = false, ZIndex = z + 3, Parent = box })
+	local function show()
+		val.Text = o.value()
+		fill.Size = UDim2.fromScale(o.share and math.clamp(o.share(), 0, 1) or 0, 1)
+	end
+	local function nudge(d)
+		o.nudge(d)
+		show()
+	end
+	Ui.button({ text = "<", plain = true, Position = UDim2.new(0.5, 2, 0.5, -18), Size = UDim2.fromOffset(38, 36), ZIndex = z + 1, Parent = line, onClick = function() nudge(-1) end })
+	Ui.button({ text = ">", plain = true, Position = UDim2.new(1, -40, 0.5, -18), Size = UDim2.fromOffset(38, 36), ZIndex = z + 1, Parent = line, onClick = function() nudge(1) end })
+	Ui.track(line, { key = o.key or o.label, adjust = nudge, click = function() nudge(1) end })
+	show()
+	return line
+end
+
+-- the bot strength dial: ten steps, a name and one line that says what to expect
+function Ui.strength(parent, o)
+	local C, z, S = Ui.C, o.z or 1, Config.Strength
+	local card = new("TextButton", { Name = "Strength", Text = "", Size = o.size or UDim2.new(1, 0, 0, 108), Position = o.pos, BackgroundColor3 = C.raised, BackgroundTransparency = 0.4, LayoutOrder = o.order or 0, ZIndex = z, Parent = parent }, { Ui.corner(3), Ui.stroke(C.line, 1, 0.3) })
+	card.Selectable = false
+	Ui.text({ Position = UDim2.fromOffset(12, 8), Size = UDim2.new(0.5, 0, 0, 22), Text = "BOT STRENGTH", FontFace = Ui.Bold, TextSize = 15, TextColor3 = C.gold, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z + 1, Parent = card })
+	local name = Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 8), Size = UDim2.new(0.5, 0, 0, 22), Text = "", FontFace = Ui.Bold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false, ZIndex = z + 1, Parent = card })
+	local note = Ui.text({ Position = UDim2.new(0, 12, 1, -28), Size = UDim2.new(1, -24, 0, 20), Text = "", TextSize = 13, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = false, ZIndex = z + 1, Parent = card })
+	local pips = {}
+	local row = new("Frame", { Position = UDim2.fromOffset(56, 38), Size = UDim2.new(1, -112, 0, 34), BackgroundTransparency = 1, ZIndex = z + 1, Parent = card })
+	local function show()
+		local n = o.get()
+		name.Text = n .. "  " .. S.Names[n]:upper()
+		note.Text = S.Notes[n]
+		local heat = C.green:Lerp(C.gold, math.min(1, (n - 1) / 4)):Lerp(C.red, math.max(0, (n - 5) / 5))
+		name.TextColor3 = heat
+		for i, p in pips do
+			p.BackgroundColor3 = i <= n and heat or C.black
+			p.BackgroundTransparency = i <= n and 0 or 0.45
+		end
+	end
+	local function set(n)
+		n = math.clamp(n, 1, 10)
+		if n ~= o.get() then o.set(n) end
+		show()
+	end
+	for i = 1, 10 do
+		local b = new("TextButton", { Text = "", Position = UDim2.new((i - 1) / 10, 2, 0, 0), Size = UDim2.new(0.1, -4, 1, 0), ZIndex = z + 2, Parent = row }, { Ui.corner(3) })
+		b.Selectable = false
+		b.Activated:Connect(function() set(i) end)
+		pips[i] = b
+	end
+	Ui.button({ text = "-", plain = true, Position = UDim2.fromOffset(8, 36), Size = UDim2.fromOffset(42, 38), ZIndex = z + 1, Parent = card, onClick = function() set(o.get() - 1) end })
+	Ui.button({ text = "+", plain = true, Position = UDim2.new(1, -50, 0, 36), Size = UDim2.fromOffset(42, 38), ZIndex = z + 1, Parent = card, onClick = function() set(o.get() + 1) end })
+	Ui.track(card, { key = "strength", adjust = function(d) set(o.get() + d) end })
+	show()
+	return card
+end
+-- shown, but not available
+function Ui.lock(b)
+	b.BackgroundTransparency = 0.6
+	for _, t in b:GetChildren() do if t:IsA("TextLabel") then t.TextTransparency = 0.5 end end
+	if Ui.items[b] then Ui.items[b].off = true end
 end
 -- one of our emblems, drawn from its strokes; size is the side of the square in layout units
 function Ui.emblem(parent, id, size, color, props)
@@ -141,7 +225,7 @@ function Ui.mark(b, on, color)
 	local rest = on and (color or C.gold):Lerp(C.ink, 0.55) or C.raised
 	b:SetAttribute("Rest", rest)
 	b.BackgroundColor3 = rest
-	local s = b:FindFirstChildOfClass("UIStroke")
+	local s = b:FindFirstChildOfClass("UIStroke") or b:FindFirstChild("UIStroke")
 	s.Color, s.Thickness, s.Transparency = on and (color or C.gold) or C.line, on and 2 or 1, on and 0 or 0.3
 end
 

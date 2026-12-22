@@ -65,6 +65,7 @@ function Trainer:step(sim, dt)
 	end
 	if sim.frozen or not me or not him then return end
 	local id = Drills[self.step_].id
+	me.slow, me.might = 1.6, 0.4 -- slow, readable swings
 	-- nobody gets hurt for real while learning
 	if him.hp < him.maxHp * 0.45 then him.hp = him.maxHp end
 	if him.sta < 25 then him.sta = him.maxSta end

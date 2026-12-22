@@ -3,7 +3,6 @@
 local Config = {}
 
 Config.GameName = "OATHSTEEL"
-Config.GameNameAr = "قَسَم الفولاذ"
 
 Config.Tick = 1 / 60
 Config.SnapshotRate = 30
@@ -69,6 +68,14 @@ Config.Combat = {
 	Spacing = 4.8, -- two standing fighters never come closer than this, so their models do not merge
 }
 
+-- Steel has weight: every contact moves both fighters a little. Studs and seconds.
+Config.Knock = {
+	Light = 0.8, Heavy = 2.2, -- a clean hit pushes the victim
+	Block = 0.5, BlockHeavy = 1.5, -- a guard gives ground
+	Recoil = 1.1, Parried = 2.4, -- the attacker is thrown back by a block or a parry
+	Time = 0.22,
+}
+
 Config.Stamina = {
 	Max = 120,
 	Regen = 17,
@@ -98,14 +105,30 @@ Config.Wrath = {
 	CastTime = 0.5,
 }
 
-Config.Speed = { Forward = 8.4, Strafe = 7.0, Back = 6.2, Sprint = 17, Dodge = 17 }
+-- Accel, Brake and Build are how fast a body follows the stick (higher is snappier): feet push off at
+-- once, a stop takes a short step, and a sprint builds up.
+Config.Speed = { Forward = 8.6, Strafe = 7.4, Back = 6.4, Sprint = 17.5, Dodge = 17, Accel = 13, Brake = 11, Build = 4.5 }
+
+-- How strong the bots are, from 1 to 10. Slow stretches their windups, Might scales their damage; from
+-- 5 up they fight by exactly the same rules as a person.
+Config.Strength = {
+	Default = 2,
+	Names = { "Straw Dummy", "Recruit", "Squire", "Fighter", "Soldier", "Veteran", "Champion", "Master", "Warlord", "Oathbound" },
+	Notes = {
+		"Barely fights back. Hit it as much as you like.", "Slow swings and soft hits. Best place to start.", "Blocks now and then, still slow and gentle.",
+		"Starts to string attacks together.", "Fights by your rules, with full damage.", "Blocks half of your attacks and dodges bashes.",
+		"Parries, feints and punishes mistakes.", "Reads your guard and hits harder.", "Almost never blocks the wrong side.", "Reacts in a fifth of a second. Good luck.",
+	},
+	Slow = { 1.7, 1.5, 1.32, 1.15, 1, 1, 1, 1, 1, 1 },
+	Might = { 0.45, 0.6, 0.75, 0.88, 1, 1, 1, 1.05, 1.1, 1.18 },
+}
 
 Config.Modes = {
-	Duel = { Teams = 2, Size = 1, Rounds = 3, En = "DUEL 1v1", Ar = "مبارزة 1 ضد 1", Ready = true },
-	Brawl = { Teams = 2, Size = 2, Rounds = 3, En = "BRAWL 2v2", Ar = "اشتباك 2 ضد 2", Ready = true },
-	Conquest = { Teams = 2, Size = 4, Rounds = 1, En = "BANNERS 4v4", Ar = "الرايات 4 ضد 4", Ready = false },
-	Story = { Teams = 2, Size = 1, Rounds = 1, En = "STORY", Ar = "القصة", Ready = true, Hidden = true },
-	Training = { Teams = 2, Size = 1, Rounds = 1, En = "TRAINING", Ar = "التدريب", Ready = true, Hidden = true },
+	Duel = { Teams = 2, Size = 1, Rounds = 3, En = "DUEL 1v1", note = "One on one, first to two rounds", Ready = true },
+	Brawl = { Teams = 2, Size = 2, Rounds = 3, En = "BRAWL 2v2", note = "Two on two, first to two rounds", Ready = true },
+	Conquest = { Teams = 2, Size = 4, Rounds = 1, En = "BANNERS 4v4", note = "Coming later", Ready = false },
+	Story = { Teams = 2, Size = 1, Rounds = 1, En = "STORY", Ready = true, Hidden = true },
+	Training = { Teams = 2, Size = 1, Rounds = 1, En = "TRAINING", note = "A partner teaches you every move", Ready = true, Hidden = true },
 }
 Config.RoundTime = 150
 Config.IntroTime = 3 -- later rounds; the first one also has the entrance
@@ -117,9 +140,9 @@ Config.Arena = { Center = Vector3.new(0, 0, 0), Radius = 40, FloorY = 0, SpawnDi
 Config.Stage = Vector3.new(0, 0, 420) -- live main menu set
 
 Config.Quality = {
-	Low = { En = "LOW (Mobile)", Ar = "منخفضة (للجوال)", Particles = 0.35, CapeSegments = 1, Shadows = false, Segments = 8 },
-	High = { En = "HIGH", Ar = "عالية", Particles = 0.8, CapeSegments = 3, Shadows = true, Segments = 12 },
-	Ultra = { En = "ULTRA (PC only)", Ar = "ألترا (للبي سي فقط)", Particles = 1.3, CapeSegments = 4, Shadows = true, Segments = 18 },
+	Low = { En = "LOW", note = "Phones", Particles = 0.35, CapeSegments = 1, Shadows = false, Segments = 8 },
+	High = { En = "HIGH", note = "Tablets, consoles", Particles = 0.8, CapeSegments = 3, Shadows = true, Segments = 12 },
+	Ultra = { En = "ULTRA", note = "PC only", Particles = 1.3, CapeSegments = 4, Shadows = true, Segments = 18 },
 }
 
 return Config

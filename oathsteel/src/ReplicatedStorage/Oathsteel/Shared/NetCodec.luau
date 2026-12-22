@@ -1,15 +1,16 @@
 --!strict
--- OATHSTEEL: compact snapshots. 24 bytes per fighter, so a full 4v4 stays far below the
+-- OATHSTEEL: compact snapshots. 25 bytes per fighter, so a full 4v4 stays far below the
 -- 1000 byte limit of an UnreliableRemoteEvent.
 local NetCodec = {}
 
-local HEAD, ROW = 7, 24
+local HEAD, ROW = 7, 25
 local pi = math.pi
 
 export type Row = {
 	slot: number, x: number, z: number, yaw: number, hp: number, sta: number, wrath: number,
 	guard: number, st: number, t: number, len: number, seq: number, move: number, dir: number, stance: number,
 	stacks: number, target: number, wind: number, ub: boolean, armored: boolean, winded: boolean, raging: boolean, running: boolean, bleeding: boolean, burning: boolean, exec: boolean,
+	ack: number, -- the last intent of this fighter the server had handled
 }
 
 local function flag(v: any, bit: number): number
@@ -49,6 +50,7 @@ function NetCodec.pack(sim: any, fighters: { any }, slots: { [any]: number }, ti
 			+ flag(f.running, 16) + flag(bleeding, 32) + flag(burning, 64) + flag(f.exec, 128))
 		buffer.writeu8(b, o + 22, u8(f.shield))
 		buffer.writeu8(b, o + 23, flag(f.fell, 1))
+		buffer.writeu8(b, o + 24, f.ack or 0)
 	end
 	return b
 end
@@ -89,6 +91,7 @@ function NetCodec.unpack(b: buffer): (number, { Row })
 			exec = bit32.band(fl, 128) > 0,
 			shield = buffer.readu8(b, o + 22),
 			fell = buffer.readu8(b, o + 23) > 0,
+			ack = buffer.readu8(b, o + 24),
 		}
 		rows[i] = row
 	end

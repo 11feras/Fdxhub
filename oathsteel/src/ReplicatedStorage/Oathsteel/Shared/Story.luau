@@ -1,81 +1,82 @@
 -- OATHSTEEL story, "The Broken Oath": an original tale in six chapters. The player carries the hilt of
 -- a sword that five peoples swore on; every shard is held by someone who blames someone else.
--- who: "narrator", "you" or a hero id. foes: { hero, skin, level, power (health scale), wrath }.
+-- who: "narrator", "you", "shadow" or a hero id. foes: { hero, skin, shift (added to the bot strength the
+-- player chose), power (health scale), wrath }.
 local Story = {}
 
 Story.Chapters = {
-	{ Ar = "رماد البوابة", En = "ASHES AT THE GATE", faction = "Crown", steps = {
-		{ foes = { { hero = "Quillon", level = 1, power = 0.85 } }, before = {
-			{ "narrator", "أقسمت خمس أمم على سيف واحد ألّا تتقاتل. وفي ليلة واحدة انكسر السيف، واحترقت القلعة التي تحفظه." },
-			{ "narrator", "بقي المقبض وحده، وهو الآن في يدك. وكلما اقتربت من قطعة من النصل… ارتجف." },
-			{ "Quillon", "أعرف هذا المقبض. كل من حمله قبلك وصل إلى هذه البوابة، ولم يعبرها أحد." },
-			{ "you", "إذاً علّمني كيف سقطوا." },
-		}, after = { { "Quillon", "لا بأس بهذه اليد. لكن قطعتنا ليست عندي… القطعة داخل الجرس." } } },
-		{ foes = { { hero = "Bellwarden", level = 1, power = 0.95 } }, before = {
-			{ "Bellwarden", "دققت هذا الجرس ليلة الحريق حتى تشقّق. لم يأتِ أحد." },
-			{ "you", "ومن أشعل النار؟" },
-			{ "Bellwarden", "رأيت سفناً بيضاء في الأفق. اسأل أهل الجليد، إن خرجت من هنا." },
-		}, after = { { "narrator", "انشقّ الجرس، وسقطت منه القطعة الأولى. دافئة، كأنها خرجت من النار الآن." } } },
+	{ En = "ASHES AT THE GATE", faction = "Crown", steps = {
+		{ foes = { { hero = "Quillon", shift = -1, power = 0.85 } }, before = {
+			{ "narrator", "Five nations swore on one sword that they would never fight again. In a single night the sword broke, and the castle that kept it burned." },
+			{ "narrator", "Only the hilt was left, and now it is in your hand. Whenever a piece of the blade is near... it trembles." },
+			{ "Quillon", "I know that hilt. Everyone who carried it before you reached this gate. Not one of them passed it." },
+			{ "you", "Then teach me how they fell." },
+		}, after = { { "Quillon", "Not a bad hand. But our shard is not with me... it is inside the bell." } } },
+		{ foes = { { hero = "Bellwarden", shift = -1, power = 0.95 } }, before = {
+			{ "Bellwarden", "I rang this bell on the night of the fire until it cracked. Nobody came." },
+			{ "you", "Who started the fire?" },
+			{ "Bellwarden", "I saw white ships on the horizon. Ask the people of the ice, if you walk out of here." },
+		}, after = { { "narrator", "The bell splits, and the first shard falls out. It is warm, as if it had just left the fire." } } },
 	} },
-	{ Ar = "البحر الواقف", En = "THE STANDING SEA", faction = "Rime", steps = {
-		{ foes = { { hero = "Harpooner", level = 1 } }, before = {
-			{ "narrator", "شمالاً، حيث تجمّد البحر واقفاً، علّق أهل الصقيع قطعتهم فوق حفرة لا قاع لها." },
-			{ "Harpooner", "سفننا كانت هناك تلك الليلة، صحيح. جئنا نطفئ النار، فاستقبلتنا السهام." },
-			{ "you", "الجرس يقول غير ذلك." },
-			{ "Harpooner", "الأجراس لا ترى. تعال أقرّب لك الصورة." },
-		}, after = { { "Harpooner", "ضربتك تشبه ضربة رأيتها تلك الليلة. غريب." } } },
-		{ foes = { { hero = "Runewife", level = 2, power = 0.75 } }, before = {
-			{ "Runewife", "سألت الحروف عمّن كسر القَسَم. أعطتني اسماً لا أجرؤ على قراءته." },
-			{ "you", "اقرئيه لي." },
-			{ "Runewife", "بعد أن أرى إن كنت تستحق سماعه." },
-		}, after = { { "Runewife", "الاسم محفور على المقبض، تحت يدك. لن تراه حتى يكتمل النصل." } } },
+	{ En = "THE STANDING SEA", faction = "Rime", steps = {
+		{ foes = { { hero = "Harpooner", shift = 0, power = 0.9 } }, before = {
+			{ "narrator", "In the north, where the sea froze standing up, the Children of Rime hung their shard above a pit with no floor." },
+			{ "Harpooner", "Our ships were there that night, true. We came to put the fire out, and arrows met us." },
+			{ "you", "The bell tells it differently." },
+			{ "Harpooner", "Bells cannot see. Come, I will pull the picture closer for you." },
+		}, after = { { "Harpooner", "You strike like someone I saw that night. Strange." } } },
+		{ foes = { { hero = "Runewife", shift = 0, power = 0.8 } }, before = {
+			{ "Runewife", "I asked the runes who broke the oath. They gave me a name I dare not read." },
+			{ "you", "Read it to me." },
+			{ "Runewife", "After I see whether you deserve to hear it." },
+		}, after = { { "Runewife", "The name is carved into the hilt, under your hand. You will not see it until the blade is whole." } } },
 	} },
-	{ Ar = "فوانيس لا تنطفئ", En = "LANTERNS THAT STAY LIT", faction = "Lantern", steps = {
-		{ foes = { { hero = "PaperCrane", level = 2, power = 0.8 } }, before = {
-			{ "narrator", "في الجزر القرمزية يُشعل فانوس لكل ميت. ومنذ ليلة الحريق وهم لا يجدون زيتاً يكفي." },
-			{ "PaperCrane", "أحصيت من مات بسبب ذلك السيف. توقفت عند الألف، لأن الورق انتهى." },
-			{ "you", "جئت لأصلحه." },
-			{ "PaperCrane", "كلهم قالوا هذا." },
-		}, after = { { "PaperCrane", "اعبر. لكن السجّان لا يسمع الاعتذار." } } },
-		{ foes = { { hero = "IronJailer", level = 2, power = 0.7 } }, before = {
-			{ "IronJailer", "عندي سجين منذ ليلة الحريق. لا يأكل ولا يتكلم، ولا يُفتح بابه." },
-			{ "you", "أرني وجهه." },
-			{ "IronJailer", "لا وجه له. لهذا أُغلق الباب، وسأغلقه عليك." },
-		}, after = { { "narrator", "الزنزانة فارغة. على جدارها قطعة النصل الثالثة، وظلّ شخص لا يقف أمامه أحد." } } },
+	{ En = "LANTERNS THAT STAY LIT", faction = "Lantern", steps = {
+		{ foes = { { hero = "PaperCrane", shift = 0, power = 0.85 } }, before = {
+			{ "narrator", "On the crimson isles they light a lantern for every death. Since the night of the fire they cannot find enough oil." },
+			{ "PaperCrane", "I counted those who died because of that sword. I stopped at a thousand. I had run out of paper." },
+			{ "you", "I came to mend it." },
+			{ "PaperCrane", "They all said that." },
+		}, after = { { "PaperCrane", "Pass. But the jailer does not listen to apologies." } } },
+		{ foes = { { hero = "IronJailer", shift = 0, power = 0.75 } }, before = {
+			{ "IronJailer", "I have held one prisoner since the night of the fire. It does not eat. It does not speak. Its door does not open." },
+			{ "you", "Show me its face." },
+			{ "IronJailer", "It has no face. That is why the door is shut, and why I will shut it on you." },
+		}, after = { { "narrator", "The cell is empty. On its wall hangs the third shard, and the shadow of someone who is not there." } } },
 	} },
-	{ Ar = "ملح ورمل", En = "SALT AND SAND", faction = "Tide", steps = {
-		{ foes = { { hero = "SamoomFaris", level = 2, power = 0.85 } }, before = {
-			{ "SamoomFaris", "عبر ظلّك واحتي قبل ثلاث ليالٍ. وحده، بلا صاحب." },
-			{ "you", "وتركته يمضي؟" },
-			{ "SamoomFaris", "الضيف ضيف. أما أنت فجئت بسلاح مرفوع." },
-		}, after = { { "SamoomFaris", "ركب البحر مع القرصانة. وهي لا تحمل أحداً مجاناً." } } },
-		{ foes = { { hero = "Saltcrow", level = 2, power = 0.85 } }, before = {
-			{ "Saltcrow", "راكب بلا وجه، دفع لي بقطعة من سيف. لم أسأل، فالذهب أيضاً لا يتكلم." },
-			{ "you", "أعطيني القطعة." },
-			{ "Saltcrow", "أعطيك رصاصة، ثم نتفاهم على الباقي." },
-		}, after = { { "Saltcrow", "نزل عند جبل اليشم. وقال إنه ينتظر من يحمل المقبض… ينتظرك أنت." } } },
+	{ En = "SALT AND SAND", faction = "Tide", steps = {
+		{ foes = { { hero = "SamoomFaris", shift = 1, power = 0.85 } }, before = {
+			{ "SamoomFaris", "Your shadow crossed my oasis three nights ago. Alone, with nobody to cast it." },
+			{ "you", "And you let it go?" },
+			{ "SamoomFaris", "A guest is a guest. You came with a raised weapon." },
+		}, after = { { "SamoomFaris", "It went to sea with the pirate. She carries nobody for free." } } },
+		{ foes = { { hero = "Saltcrow", shift = 1, power = 0.85 } }, before = {
+			{ "Saltcrow", "A passenger with no face paid me with a piece of a sword. I did not ask. Gold does not talk either." },
+			{ "you", "Give me the shard." },
+			{ "Saltcrow", "I will give you a bullet. We can discuss the rest after that." },
+		}, after = { { "Saltcrow", "It got off at the jade mountain. It said it was waiting for whoever carries the hilt... it is waiting for you." } } },
 	} },
-	{ Ar = "قمة اليشم", En = "THE JADE SUMMIT", faction = "Jade", steps = {
-		{ foes = { { hero = "BullKing", level = 2, power = 0.72 } }, before = {
-			{ "BullKing", "صعد قبلك واحد له مشيتك نفسها. كسر سبعة أبواب ولم يلتفت." },
-			{ "you", "هذا الذي أبحث عنه." },
-			{ "BullKing", "إذاً ادفع ثمن الأبواب السبعة." },
-		}, after = { { "BullKing", "اصعد. عند القمة من يضحك على كل هذا." } } },
-		{ foes = { { hero = "Wukong", level = 3, power = 0.95 } }, before = {
-			{ "Wukong", "أخيراً! خمس أمم تبحث عن لص، واللص يحمل المقبض في يده ويسأل الناس عنه!" },
-			{ "you", "ماذا تقصد؟" },
-			{ "Wukong", "القَسَم لا يكسره عدو. يكسره فقط آخر من أقسم عليه. تذكّر… أو دعني أذكّرك بعصاي!" },
-		}, after = { { "Wukong", "القطعة الخامسة لك. والآن انزل إلى القلعة، فهناك من ينتظر أن تعترف." } } },
+	{ En = "THE JADE SUMMIT", faction = "Jade", steps = {
+		{ foes = { { hero = "BullKing", shift = 1, power = 0.75 } }, before = {
+			{ "BullKing", "Someone climbed up before you, with your very own walk. Broke seven doors and never looked back." },
+			{ "you", "That is the one I am looking for." },
+			{ "BullKing", "Then pay for the seven doors." },
+		}, after = { { "BullKing", "Go up. At the summit sits the one who laughs at all of this." } } },
+		{ foes = { { hero = "Wukong", shift = 2, power = 0.95 } }, before = {
+			{ "Wukong", "At last! Five nations are hunting a thief, and the thief walks around with the hilt in hand, asking everyone about it!" },
+			{ "you", "What do you mean?" },
+			{ "Wukong", "No enemy can break the oath. Only the last one who swore it can. Remember... or let my staff remind you!" },
+		}, after = { { "Wukong", "The fifth shard is yours. Now go down to the castle. Someone there is waiting for you to confess." } } },
 	} },
-	{ Ar = "آخر من أقسم", En = "THE LAST TO SWEAR", faction = "Crown", steps = {
-		{ foes = { { hero = "mirror", level = 3, power = 1.1, wrath = 100 } }, before = {
-			{ "narrator", "اكتمل النصل، وظهر الاسم على المقبض: اسمك أنت." },
-			{ "narrator", "كنت آخر حارس أقسم تلك الليلة. رأيت السفن فظننتها غزواً، ورفعت السيف أولاً." },
-			{ "shadow", "أنا ما تركته خلفك حين هربت. حملت الذنب وحدي طوال هذا الطريق." },
-			{ "you", "لن أهرب هذه المرة." },
+	{ En = "THE LAST TO SWEAR", faction = "Crown", steps = {
+		{ foes = { { hero = "mirror", shift = 2, power = 1.1, wrath = 100 } }, before = {
+			{ "narrator", "The blade is whole, and the name appears on the hilt. It is yours." },
+			{ "narrator", "You were the last guard to swear that night. You saw the ships, took them for an invasion, and raised the sword first." },
+			{ "shadow", "I am what you left behind when you ran. I carried the guilt alone, all this way." },
+			{ "you", "I will not run this time." },
 		}, after = {
-			{ "shadow", "إذاً… أقسم من جديد. وهذه المرة، ابقَ." },
-			{ "narrator", "انطفأ الحريق أخيراً. ووقفت خمس أمم أمام سيف واحد، فيه خمسة شقوق ظاهرة، ليتذكر الجميع أن القَسَم يُكسر… ويُصلح." },
+			{ "shadow", "Then... swear again. And this time, stay." },
+			{ "narrator", "The fire is out at last. Five nations stand before one sword with five visible cracks, so that everyone remembers: an oath can break... and an oath can be mended." },
 		} },
 	} },
 }
@@ -94,12 +95,12 @@ end
 
 -- the opponents of a step; the last one is the player's own shadow. Every loss on the same step takes
 -- a tenth off their health (four times at most), so nobody is stuck in a chapter.
-function Story.foes(index, hero, skin, losses)
+function Story.foes(index, hero, skin, losses, strength)
 	local out = {}
 	local mercy = 1 - 0.1 * math.clamp(losses or 0, 0, 4)
 	for i, f in Story.Steps[index].foes do
 		local mirror = f.hero == "mirror"
-		out[i] = { hero = mirror and hero or f.hero, skin = mirror and (skin % 3 + 1) or f.skin or 1, level = f.level, power = (f.power or 1) * mercy, wrath = f.wrath, name = mirror and "ظلّك" or nil }
+		out[i] = { hero = mirror and hero or f.hero, skin = mirror and (skin % 3 + 1) or f.skin or 1, level = math.clamp((strength or 3) + f.shift, 1, 10), shift = f.shift, power = (f.power or 1) * mercy, wrath = f.wrath, name = mirror and "Your Shadow" or nil }
 	end
 	return out
 end

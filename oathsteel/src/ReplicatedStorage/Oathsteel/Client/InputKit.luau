@@ -1,108 +1,262 @@
--- OATHSTEEL input: mouse and keyboard, gamepad, and a two-thumb touch layout with a guard wheel.
+-- OATHSTEEL input: PlayStation and Xbox pads, mouse and keyboard, and a two-thumb touch layout.
+-- It follows whatever the player used last and speaks to the game in actions, never in buttons.
+--
+-- Pad:      hold L2 guard mode, right stick guard side, R1 light, R2 heavy, Square guardbreak, Cross dodge,
+--           Circle feint, Triangle skill, L1 wrath, L3 sprint, R3 next enemy, Share pause
+-- Keyboard: mouse guard side, left and right click, E guardbreak, Space dodge, Q feint, F skill, R wrath,
+--           Tab lock, Shift sprint, M pause
 local UserInputService = game:GetService("UserInputService")
 local Ui = require(script.Parent.UiKit)
+local Glyph = require(script.Parent.Glyph)
+local Haptics = require(script.Parent.Haptics)
+local Focus = require(script.Parent.Focus)
 local new, C = Ui.new, Ui.C
 local Input = {}
 Input.__index = Input
 
 local K, T = Enum.KeyCode, Enum.UserInputType
-local KEYS = { [K.E] = "gb", [K.Space] = "dodge", [K.Q] = "feint", [K.F] = "special", [K.R] = "wrath" }
+local KEYS = { [K.E] = "gb", [K.Space] = "dodge", [K.Q] = "feint", [K.X] = "feint", [K.F] = "special", [K.R] = "wrath" }
+local SIDES = { [K.Up] = 1, [K.Left] = 2, [K.Right] = 3 }
 local PAD = { [K.ButtonR1] = "light", [K.ButtonR2] = "heavy", [K.ButtonX] = "gb", [K.ButtonA] = "dodge", [K.ButtonB] = "feint", [K.ButtonY] = "special", [K.ButtonL1] = "wrath" }
+local MENU = { [K.ButtonA] = "pick", [K.Return] = "pick", [K.KeypadEnter] = "pick", [K.ButtonB] = "back", [K.Backspace] = "back", [K.ButtonL1] = "prev", [K.ButtonR1] = "next", [K.Z] = "prev", [K.C] = "next" }
+local WAY = { [K.DPadUp] = "up", [K.DPadDown] = "down", [K.DPadLeft] = "left", [K.DPadRight] = "right", [K.Up] = "up", [K.Down] = "down", [K.Left] = "left", [K.Right] = "right" }
+local PAUSE = { [K.ButtonSelect] = true, [K.M] = true, [K.P] = true }
 
--- hooks: act(action), guard(dir), lock(), leave()
+-- a push of the stick, a finger or the mouse (x right, y down) as a guard side. Up is a wide cone, and
+-- a side is a little harder to leave than to enter, so a thumb near a border never makes it flicker.
+local function sector(v, now)
+	local a = math.deg(math.atan2(v.X, -v.Y))
+	if math.abs(a) < (now == 1 and 58 or 46) then return 1 end
+	if math.abs(a) > 160 and now ~= 1 then return now end
+	return a < 0 and 2 or 3
+end
+Input.sector = sector
+
+-- hooks: act(action), guard(side), lock(on), target(), pause(), ui(what, value), device(name)
 function Input.new(hooks, touch)
-	local self = setmetatable({ hooks = hooks, touch = touch, on = false, locked = true, guard = 1, move = Vector2.zero, sprint = false, look = Vector2.zero, acc = Vector2.zero, sens = 1, conns = {}, keys = {} }, Input)
-	if touch then self:buildTouch() end
+	local self = setmetatable({
+		hooks = hooks, touch = touch, on = false, held = false, quiet = false,
+		free = false, -- true while nobody is locked on: the right hand looks around instead of guarding
+		want = true, lockMode = "Hold", guard = 1, sens = 1,
+		move = Vector2.zero, look = Vector2.zero, cursor = Vector2.zero, stick1 = Vector2.zero, stick2 = Vector2.zero,
+		sprint = false, keys = {}, conns = {}, buttons = {}, navT = 0,
+	}, Input)
+	local start = touch and "touch" or "keys"
+	pcall(function()
+		if #UserInputService:GetConnectedGamepads() > 0 and (touch or UserInputService.PreferredInput == Enum.PreferredInput.Gamepad) then start = "pad" end
+	end)
+	self:use(start)
 	self:listen()
 	return self
 end
 
-function Input:setGuard(d)
-	if d ~= self.guard then
-		self.guard = d
-		if self.on then self.hooks.guard(d) end
-		if self.wheel then self:paintWheel() end
+-- the player picked up another device: signs, rumble and on-screen buttons follow
+function Input:use(device)
+	if self.device == device then return end
+	self.device = device
+	Glyph.device = device
+	if Haptics.pad and device ~= "pad" then Haptics.stop() end
+	Haptics.pad = device == "pad"
+	if device ~= "pad" then self.stick1, self.stick2, self.padSprint = Vector2.zero, Vector2.zero, false end
+	self.nav = device == "pad"
+	self:dress()
+	self.hooks.device(device)
+end
+function Input:fighting() return self.on and not self.held end
+
+-- shows what belongs to the moment: touch buttons, a captured mouse, or the menu focus
+function Input:dress()
+	local fight = self:fighting()
+	if fight and self.device == "touch" and not self.pad then self:buildTouch() end
+	if self.pad then self.pad.root.Visible = fight and self.device == "touch" and not self.quiet end
+	Focus.enable(not fight and self.nav == true)
+	local mouse = self.device == "keys" and not fight
+	if mouse ~= self.mouseOn then
+		self.mouseOn = mouse
+		pcall(function()
+			UserInputService.MouseBehavior = fight and self.device == "keys" and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
+			UserInputService.MouseIconEnabled = mouse
+		end)
 	end
 end
-local function sector(v) -- screen vector (y down) to guard direction
-	if v.Y < 0 and math.abs(v.X) < -v.Y * 1.15 then return 1 end
-	return v.X < 0 and 2 or 3
+function Input:enable(on)
+	self.on = on
+	self.move, self.thumb, self.padSprint = Vector2.zero, nil, false
+	self.want, self.navDir = true, nil
+	self:dress()
 end
-
-function Input:act(a)
-	if self.on and not self.quiet then self.hooks.act(a) end
+-- a menu opened on top of the fight
+function Input:pause(on)
+	self.held = on
+	self.navDir, self.navT = nil, 0.3
+	table.clear(self.keys)
+	self:dress()
 end
 -- between rounds and during finishers the buttons do nothing, so they leave the screen
 function Input:hush(on)
 	if self.quiet == on then return end
 	self.quiet = on
-	if self.pad then self.pad.root.Visible = self.on and not on end
+	self:dress()
 end
--- lights up a touch button while its action is available
-function Input:glow(id, on)
-	local b = self.buttons and self.buttons[id]
-	if not b or b:GetAttribute("Glow") == on then return end
-	b:SetAttribute("Glow", on)
-	Ui.tween(b, 0.2, { BackgroundColor3 = on and C.gold:Lerp(C.ink, 0.35) or C.panel })
-	b:FindFirstChildOfClass("UIStroke").Thickness = on and 4.5 or 2.5
+
+function Input:setGuard(d)
+	if d == self.guard then return end
+	self.guard = d
+	if self.on then self.hooks.guard(d) end
+	self:paint()
+end
+function Input:act(a)
+	if self:fighting() and not self.quiet then self.hooks.act(a) end
+end
+
+---------------------------------------------------------------- lock on
+function Input:wish(on)
+	if self.want == on then return end
+	self.want = on
+	self.hooks.lock(on)
+end
+-- every fight starts locked on. Hold: from its first use the lock lasts only while L2 is down.
+-- Toggle: each press changes it. Always: it never lets go and L2 picks the next enemy.
+function Input:trigger(down)
+	if self.lockMode == "Always" then
+		if down then self.hooks.target() end
+	elseif self.lockMode == "Toggle" then
+		if down then self:wish(not self.want) end
+	else
+		self:wish(down)
+	end
+end
+
+---------------------------------------------------------------- events in, actions out
+function Input:key(code, down)
+	self.keys[code] = down or nil
+	local fight = self:fighting()
+	if PAUSE[code] then
+		if down and self.on then self.hooks.pause() end
+		return
+	end
+	if not fight then
+		if not down then return end
+		if WAY[code] then self.nav = true self:dress() end
+		if MENU[code] then self.hooks.ui(MENU[code]) end
+		return
+	end
+	if code == K.ButtonL2 then return self:trigger(down) end
+	if not down then return end
+	if KEYS[code] then self:act(KEYS[code])
+	elseif PAD[code] then self:act(PAD[code])
+	elseif SIDES[code] then self:setGuard(SIDES[code])
+	elseif code == K.ButtonR3 then self.hooks.target()
+	elseif code == K.ButtonL3 then self.padSprint = not self.padSprint
+	elseif code == K.Tab or code == K.LeftControl then
+		if self.lockMode == "Always" then self.hooks.target() else self:wish(not self.want) end
+	end
+end
+function Input:click(button)
+	if self:fighting() then self:act(button) end
+end
+function Input:mouse(d)
+	if not self:fighting() then return end
+	d = d * self.sens
+	if self.free then
+		self.look = self.look + d * 0.0045
+		return
+	end
+	-- an invisible point follows the mouse inside a small circle; the side it rests in is the guard
+	local p = self.cursor + d
+	if p.Magnitude > 34 then p = p.Unit * 34 end
+	self.cursor = p
+	if p.Magnitude > 15 then self:setGuard(sector(p, self.guard)) end
+end
+function Input:stick(n, v)
+	if n == 1 then
+		self.stick1 = v
+		if v.Magnitude < 0.3 then self.padSprint = false end
+	else
+		self.stick2 = v
+		if self:fighting() and not self.free and v.Magnitude > 0.38 then self:setGuard(sector(v, self.guard)) end
+	end
 end
 
 function Input:listen()
 	local function on(sig, fn) self.conns[#self.conns + 1] = sig:Connect(fn) end
-	on(UserInputService.InputBegan, function(i, used)
-		if i.KeyCode ~= K.Unknown then self.keys[i.KeyCode] = true end
-		if used or not self.on then return end
-		if i.UserInputType == T.MouseButton1 then self:act("light")
-		elseif i.UserInputType == T.MouseButton2 then self:act("heavy")
-		elseif i.UserInputType == T.MouseButton3 then self:act("gb")
-		elseif KEYS[i.KeyCode] then self:act(KEYS[i.KeyCode])
-		elseif PAD[i.KeyCode] then self:act(PAD[i.KeyCode])
-		elseif i.KeyCode == K.Tab or i.KeyCode == K.LeftControl or i.KeyCode == K.ButtonL2 or i.KeyCode == K.ButtonR3 then self.hooks.lock()
-		elseif i.KeyCode == K.M then self.hooks.leave()
-		elseif i.KeyCode == K.ButtonL3 then self.padSprint = true end
-	end)
-	on(UserInputService.InputEnded, function(i) self.keys[i.KeyCode] = nil end)
-	on(UserInputService.WindowFocusReleased, function() table.clear(self.keys) end)
-	on(UserInputService.InputChanged, function(i)
-		if not self.on then return end
-		if i.UserInputType == T.MouseMovement and not self.touch then
-			local d = Vector2.new(i.Delta.X, i.Delta.Y) * self.sens
-			if self.locked then
-				-- a short flick picks the side; the pull fades so tiny drift never flips the guard
-				self.acc = self.acc * 0.86 + d
-				if self.acc.Magnitude > 14 then
-					self:setGuard(sector(self.acc))
-					self.acc = self.acc.Unit * 14
-				end
-			else
-				self.look = self.look + d * 0.0045
-			end
-		elseif i.KeyCode == K.Thumbstick2 then
-			local v = Vector2.new(i.Position.X, -i.Position.Y)
-			self.stick2 = v
-			if self.locked and v.Magnitude > 0.45 then self:setGuard(sector(v)) end
-		elseif i.KeyCode == K.Thumbstick1 then
-			self.stick1 = Vector2.new(i.Position.X, -i.Position.Y)
-			if self.stick1.Magnitude < 0.3 then self.padSprint = false end
+	local U = UserInputService
+	local function isPad(i) return i.UserInputType.Value >= T.Gamepad1.Value and i.UserInputType.Value <= T.Gamepad8.Value end
+	-- phones report a finger as a mouse as well; only a device with a real mouse may switch to it
+	local function noMouse() return self.touch and not U.MouseEnabled end
+	on(U.InputBegan, function(i, used)
+		local t = i.UserInputType
+		if t == T.Touch then self:use("touch")
+		elseif isPad(i) then
+			self:use("pad")
+			self:key(i.KeyCode, true)
+		elseif t == T.Keyboard then
+			self:use("keys")
+			if not used then self:key(i.KeyCode, true) end
+		elseif (t == T.MouseButton1 or t == T.MouseButton2 or t == T.MouseButton3) and not noMouse() then
+			self:use("keys")
+			if not used then self:click(t == T.MouseButton1 and "light" or t == T.MouseButton2 and "heavy" or "gb") end
 		end
+	end)
+	on(U.InputEnded, function(i)
+		if i.KeyCode ~= K.Unknown then self:key(i.KeyCode, false) end
+	end)
+	on(U.InputChanged, function(i)
+		if i.UserInputType == T.MouseMovement then
+			if noMouse() then return end
+			if self.device ~= "keys" and i.Delta.Magnitude > 3 then self:use("keys") end
+			if self.nav and not self:fighting() and i.Delta.Magnitude > 1 then self.nav = false self:dress() end
+			self:mouse(Vector2.new(i.Delta.X, i.Delta.Y))
+		elseif i.KeyCode == K.Thumbstick1 or i.KeyCode == K.Thumbstick2 then
+			local v = Vector2.new(i.Position.X, -i.Position.Y)
+			if v.Magnitude > 0.35 then self:use("pad") end
+			if self.device == "pad" then self:stick(i.KeyCode == K.Thumbstick1 and 1 or 2, v) end
+		end
+	end)
+	on(U.WindowFocusReleased, function() table.clear(self.keys) end)
+	on(U.GamepadConnected, function() self:use("pad") end)
+	on(U.GamepadDisconnected, function()
+		if self.device ~= "pad" then return end
+		self:use(self.touch and "touch" or "keys")
+		if self:fighting() then self.hooks.pause(true) end
 	end)
 end
 
 function Input:step(dt)
+	local k = self.keys
+	Haptics.step(dt)
+	if not self:fighting() then
+		self.move, self.sprint = Vector2.zero, false
+		-- menus: one step at once, then a steady repeat while the stick or arrow is held
+		local dir
+		for code, w in WAY do if k[code] then dir = w end end
+		local s = self.stick1
+		if not dir and s.Magnitude > 0.55 then dir = math.abs(s.X) > math.abs(s.Y) and (s.X > 0 and "right" or "left") or s.Y > 0 and "down" or "up" end
+		if dir ~= self.navDir then
+			self.navDir, self.navT = dir, 0.36
+			if dir then self.hooks.ui("move", dir) end
+		elseif dir then
+			self.navT = self.navT - dt
+			if self.navT <= 0 then
+				self.navT = 0.1
+				self.hooks.ui("move", dir)
+			end
+		end
+		if math.abs(self.stick2.Y) > 0.25 then self.hooks.ui("scroll", self.stick2.Y * dt * 900) end
+		return
+	end
 	-- the default camera script may release the mouse; a fight needs it captured
-	if self.on and not self.touch and not self.pad and UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
+	if self.device == "keys" and UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 	end
-	local k = self.keys
-	local x = (k[K.D] and 1 or 0) - (k[K.A] and 1 or 0)
-	local y = (k[K.S] and 1 or 0) - (k[K.W] and 1 or 0)
-	local v = Vector2.new(x, y)
-	if self.stick1 and self.stick1.Magnitude > 0.2 then v = self.stick1 end
+	local v = Vector2.new((k[K.D] and 1 or 0) - (k[K.A] and 1 or 0), (k[K.S] and 1 or 0) - (k[K.W] and 1 or 0))
+	local s = self.stick1
+	if s.Magnitude > 0.2 then v = s.Unit * math.clamp((s.Magnitude - 0.2) / 0.65, 0, 1) end
 	if self.thumb and self.thumb.Magnitude > 0.15 then v = self.thumb end
 	if v.Magnitude > 1 then v = v.Unit end
 	self.move = v
 	self.sprint = k[K.LeftShift] == true or self.padSprint == true or self.touchSprint == true
-	if not self.locked and self.stick2 and self.stick2.Magnitude > 0.2 then self.look = self.look + self.stick2 * dt * 2.6 end
+	if self.free and self.stick2.Magnitude > 0.2 then self.look = self.look + self.stick2 * dt * 2.8 end
 end
 function Input:takeLook()
 	local l = self.look
@@ -110,140 +264,157 @@ function Input:takeLook()
 	return l
 end
 
-function Input:enable(on)
-	self.on = on
-	self.move, self.thumb = Vector2.zero, nil
-	if self.pad then self.pad.root.Visible = on and not self.quiet end
-	if not self.touch then
-		pcall(function()
-			UserInputService.MouseBehavior = on and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
-			UserInputService.MouseIconEnabled = not on
-		end)
-	end
-end
-
 ---------------------------------------------------------------- touch layout
+-- sizes are layout units, close to one point on a phone; everything important is at least 58 wide
 function Input:buildTouch()
 	local pad = Ui.layer("OathTouch", 6)
 	self.pad = pad
-	pad.root.Visible = false
 	local root = pad.root
-	local function rel(pos, frame) -- touch position to layout units from the frame's centre
-		local c = frame.AbsolutePosition + frame.AbsoluteSize / 2
-		return (Vector2.new(pos.X, pos.Y) - c) / pad.scale.Scale
-	end
+	local function units(pos, from) return (Vector2.new(pos.X, pos.Y) - from) / pad.scale.Scale end
 
 	-- movement: a stick that appears where the left thumb lands
-	local zone = new("Frame", { Name = "MoveZone", BackgroundTransparency = 1, Size = UDim2.fromScale(0.42, 0.72), Position = UDim2.fromScale(0, 0.28), Active = true, Parent = root })
-	local base = new("Frame", { Size = UDim2.fromOffset(150, 150), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 150, 1, -150), BackgroundColor3 = C.black, BackgroundTransparency = 0.65, Parent = zone }, { Ui.corner(75), Ui.stroke(C.text, 2, 0.6) })
-	local knob = new("Frame", { Size = UDim2.fromOffset(62, 62), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = C.text, BackgroundTransparency = 0.35, Parent = base }, { Ui.corner(31) })
+	local HOME = UDim2.new(0, 116, 1, -122)
+	local zone = new("Frame", { Name = "MoveZone", BackgroundTransparency = 1, Size = UDim2.fromScale(0.44, 0.62), Position = UDim2.fromScale(0, 0.38), Active = true, Parent = root })
+	local base = new("Frame", { Size = UDim2.fromOffset(136, 136), AnchorPoint = Vector2.new(0.5, 0.5), Position = HOME, BackgroundColor3 = C.black, BackgroundTransparency = 0.62, Parent = zone }, { Ui.corner(68), Ui.stroke(C.text, 2, 0.55) })
+	local knob = new("Frame", { Size = UDim2.fromOffset(60, 60), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = C.text, BackgroundTransparency = 0.3, Parent = base }, { Ui.corner(30) })
+	local run = Ui.text({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -6), Size = UDim2.fromOffset(90, 20), Text = "RUN", FontFace = Ui.Bold, TextSize = 14, TextColor3 = C.gold, Visible = false, Parent = base })
 	local moveTouch, startPos
 	zone.InputBegan:Connect(function(i)
 		if i.UserInputType ~= T.Touch or moveTouch then return end
 		moveTouch = i
-		local o = (Vector2.new(i.Position.X, i.Position.Y) - zone.AbsolutePosition) / pad.scale.Scale
-		base.Position = UDim2.fromOffset(o.X, o.Y)
 		startPos = Vector2.new(i.Position.X, i.Position.Y)
+		local o = units(i.Position, zone.AbsolutePosition)
+		base.Position = UDim2.fromOffset(o.X, o.Y)
 		self.thumb = Vector2.zero
 	end)
 
-	-- guard wheel: hold the right thumb on it and push toward a side
-	local R = 112
-	local wheel = new("Frame", { Name = "GuardWheel", Size = UDim2.fromOffset(R * 2, R * 2), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -150, 1, -150), BackgroundColor3 = C.black, BackgroundTransparency = 0.55, Active = true, Parent = root }, { Ui.corner(R), Ui.stroke(C.gold, 2, 0.45) })
-	self.wheel = { frame = wheel, seg = {} }
+	-- the guard pad has the same three blades as the sign over the enemy: tap one or slide toward it
+	local R = 86
+	local wheel = new("Frame", { Name = "GuardPad", Size = UDim2.fromOffset(R * 2, R * 2), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -106, 1, -108), BackgroundColor3 = C.black, BackgroundTransparency = 0.45, Active = true, Parent = root }, { Ui.corner(R), Ui.stroke(C.gold, 2, 0.35) })
+	self.seg = {}
 	for d, a in { 0, -120, 120 } do
 		local rad = math.rad(a)
-		local f = new("Frame", { Size = UDim2.fromOffset(104, 20), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, math.sin(rad) * 68, 0.5, -math.cos(rad) * 68), Rotation = a, BackgroundColor3 = C.text, BackgroundTransparency = 0.6, Parent = wheel }, { Ui.corner(10) })
-		self.wheel.seg[d] = f
+		self.seg[d] = new("Frame", { Size = UDim2.fromOffset(94, 26), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, math.sin(rad) * 53, 0.5, -math.cos(rad) * 53), Rotation = a, BackgroundColor3 = C.text, BackgroundTransparency = 0.65, Parent = wheel }, { Ui.corner(13), Ui.stroke(C.black, 1.5, 0.4) })
 	end
-	local dot = new("Frame", { Size = UDim2.fromOffset(54, 54), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = C.gold, BackgroundTransparency = 0.25, Parent = wheel }, { Ui.corner(27) })
-	local wheelTouch
+	local dot = new("Frame", { Size = UDim2.fromOffset(40, 40), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = C.gold, BackgroundTransparency = 0.35, ZIndex = 3, Parent = wheel }, { Ui.corner(20) })
+	local wheelTouch, lookAt
 	local function steer(i)
-		local v = rel(i.Position, wheel)
-		local m = math.min(v.Magnitude, R - 26)
+		if self.free then
+			-- nobody is locked on: the pad turns the camera
+			local p = Vector2.new(i.Position.X, i.Position.Y)
+			if lookAt then self.look = self.look + (p - lookAt) * 0.008 end
+			lookAt = p
+			return
+		end
+		local v = units(i.Position, wheel.AbsolutePosition + wheel.AbsoluteSize / 2)
+		local m = math.min(v.Magnitude, R - 24)
 		local o = v.Magnitude > 0 and v.Unit * m or Vector2.zero
 		dot.Position = UDim2.new(0.5, o.X, 0.5, o.Y)
-		if v.Magnitude > 20 then self:setGuard(sector(v)) end
+		if v.Magnitude > 16 then self:setGuard(sector(v, self.guard)) end
 	end
 	wheel.InputBegan:Connect(function(i)
 		if i.UserInputType ~= T.Touch or wheelTouch then return end
-		wheelTouch = i
+		wheelTouch, lookAt = i, nil
 		steer(i)
 	end)
 
-	-- free look while not locked on: drag anywhere on the right side
-	local lookTouch, lookAt
-	local lookZone = new("Frame", { Name = "LookZone", BackgroundTransparency = 1, Size = UDim2.fromScale(0.5, 0.55), Position = UDim2.fromScale(0.5, 0), ZIndex = 0, Active = false, Parent = root })
+	-- free look: drag anywhere on the upper right side
+	local lookTouch, lookPos
+	local lookZone = new("Frame", { Name = "LookZone", BackgroundTransparency = 1, Size = UDim2.fromScale(0.5, 0.5), Position = UDim2.fromScale(0.5, 0), ZIndex = 0, Active = false, Parent = root })
 	lookZone.InputBegan:Connect(function(i)
-		if i.UserInputType == T.Touch and not lookTouch and not self.locked then lookTouch, lookAt = i, i.Position end
+		if i.UserInputType == T.Touch and not lookTouch and self.free then lookTouch, lookPos = i, i.Position end
 	end)
 	self.conns[#self.conns + 1] = UserInputService.InputChanged:Connect(function(i)
 		if i == moveTouch then
-			local v = (Vector2.new(i.Position.X, i.Position.Y) - startPos) / pad.scale.Scale / 62
-			self.touchSprint = v.Magnitude > 1.55 and v.Y < -1.1 -- push far forward to run
+			local v = units(i.Position, startPos) / 54
+			self.touchSprint = v.Magnitude > 1.6 and v.Y < -1.15 -- push far forward to run
+			run.Visible = self.touchSprint
 			if v.Magnitude > 1 then v = v.Unit end
 			self.thumb = v
-			knob.Position = UDim2.new(0.5, v.X * 48, 0.5, v.Y * 48)
+			knob.Position = UDim2.new(0.5, v.X * 44, 0.5, v.Y * 44)
 		elseif i == wheelTouch then steer(i)
 		elseif i == lookTouch then
-			local d = i.Position - lookAt
-			lookAt = i.Position
+			local d = i.Position - lookPos
+			lookPos = i.Position
 			self.look = self.look + Vector2.new(d.X, d.Y) * 0.006
 		end
 	end)
 	self.conns[#self.conns + 1] = UserInputService.InputEnded:Connect(function(i)
 		if i == moveTouch then
 			moveTouch, self.thumb, self.touchSprint = nil, nil, false
+			run.Visible = false
 			knob.Position = UDim2.fromScale(0.5, 0.5)
-			base.Position = UDim2.new(0, 150, 1, -150)
+			base.Position = HOME
 		elseif i == wheelTouch then
 			wheelTouch = nil
 			dot.Position = UDim2.fromScale(0.5, 0.5)
 		elseif i == lookTouch then lookTouch = nil end
 	end)
 
-	-- action buttons on an arc the same thumb can reach
-	local function button(id, Ar, En, x, y, r, color)
-		local b = new("TextButton", { Name = id, Text = "", Size = UDim2.fromOffset(r * 2, r * 2), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, x, 1, y), BackgroundColor3 = C.panel, BackgroundTransparency = 0.25, Parent = root }, { Ui.corner(r), Ui.stroke(color or C.line, 2.5, 0.1) })
-		Ui.text({ Size = UDim2.new(1, -4, 0, 24), Position = UDim2.new(0, 2, 0.5, -20), Text = Ar, FontFace = Ui.Bold, TextSize = r > 38 and 19 or 16, TextWrapped = false, Parent = b })
-		Ui.text({ Name = "En", Size = UDim2.new(1, -4, 0, 14), Position = UDim2.new(0, 2, 0.5, 5), Text = En, TextSize = 11, TextColor3 = C.dim, TextWrapped = false, Parent = b })
+	-- the attacks stand on an arc around the pad, so the same thumb reaches them
+	local function button(id, label, x, y, r, color)
+		local b = new("TextButton", { Name = id, Text = "", Size = UDim2.fromOffset(r * 2, r * 2), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, x, 1, y), BackgroundColor3 = C.panel, BackgroundTransparency = 0.18, Parent = root }, { Ui.corner(r), Ui.stroke(color, 2.5, 0.05) })
+		b.Selectable = false
+		Ui.emblem(b, id, r * 0.92, color:Lerp(C.white, 0.35), { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -r * 0.2), ZIndex = 2 })
+		Ui.text({ Size = UDim2.new(1, 0, 0, 14), Position = UDim2.new(0, 0, 0.5, r * 0.34), Text = label, FontFace = Ui.Bold, TextSize = 11, TextWrapped = false, ZIndex = 2, Parent = b })
+		local size = UDim2.fromOffset(r * 2, r * 2)
 		b.InputBegan:Connect(function(i)
 			if i.UserInputType ~= T.Touch and i.UserInputType ~= T.MouseButton1 then return end
-			b.BackgroundTransparency, b.Size = 0, UDim2.fromOffset(r * 1.76, r * 1.76)
-			Ui.tween(b, 0.18, { Size = UDim2.fromOffset(r * 2, r * 2) }, Enum.EasingStyle.Back)
+			b.BackgroundColor3, b.Size = color:Lerp(C.ink, 0.4), UDim2.fromOffset(r * 1.76, r * 1.76)
+			Ui.tween(b, 0.18, { Size = size, BackgroundColor3 = b:GetAttribute("Glow") and C.gold:Lerp(C.ink, 0.35) or C.panel }, Enum.EasingStyle.Back)
 			if id == "lock" then
-				if self.on then self.hooks.lock() end
+				if self.lockMode == "Always" then self.hooks.target() elseif self:fighting() then self:wish(not self.want) end
 			else
 				self:act(id)
 			end
 		end)
-		b.InputEnded:Connect(function() b.BackgroundTransparency = 0.25 end)
+		self.buttons[id] = b
 		return b
 	end
-	self.buttons = {
-		light = button("light", "خفيفة", "LIGHT", -318, -96, 46, C.text),
-		heavy = button("heavy", "ثقيلة", "HEAVY", -312, -204, 46, C.red),
-		gb = button("gb", "مسك", "GUARDBREAK", -236, -296, 40, C.orange),
-		dodge = button("dodge", "تفادي", "DODGE", -136, -322, 40, C.blue),
-		feint = button("feint", "خدعة", "FEINT", -46, -296, 34, C.dim),
-		special = button("special", "مهارة", "SKILL", -412, -148, 38, C.gold),
-		wrath = button("wrath", "غضب", "WRATH", -408, -246, 34, C.gold),
-		lock = button("lock", "قفل", "LOCK-ON", -46, -376, 32, C.green),
-	}
-	self:paintWheel()
+	button("heavy", "HEAVY", -234, -80, 36, C.red)
+	button("light", "LIGHT", -229, -160, 36, C.text)
+	button("dodge", "DODGE", -178, -219, 33, C.blue)
+	button("gb", "GRAB", -103, -241, 33, C.orange)
+	button("special", "SKILL", -262, -236, 31, C.gold)
+	button("feint", "FEINT", -311, -122, 31, C.dim).Visible = false
+	button("wrath", "WRATH", -34, -216, 29, C.gold).Visible = false
+	button("lock", "LOCK", -34, -284, 25, C.green)
+	self:paint()
 end
 
-function Input:paintWheel()
-	for d, f in self.wheel.seg do
-		local on = d == self.guard
-		f.BackgroundColor3 = on and C.gold or C.text
-		f.BackgroundTransparency = on and 0 or 0.65
+-- lights up a touch button while its action is worth pressing
+function Input:glow(id, on)
+	local b = self.buttons[id]
+	if not b or (b:GetAttribute("Glow") or false) == on then return end
+	b:SetAttribute("Glow", on)
+	Ui.tween(b, 0.12, { BackgroundColor3 = on and C.gold:Lerp(C.ink, 0.35) or C.panel })
+	b:FindFirstChildOfClass("UIStroke").Thickness = on and 4.5 or 2.5
+end
+function Input:show(id, on)
+	local b = self.buttons[id]
+	if b and b.Visible ~= on then b.Visible = on end
+end
+-- side: the one the enemy is about to hit (nil for none); now: the parry window is open
+function Input:threat(side, now)
+	if self.danger == side and self.white == now then return end
+	self.danger, self.white = side, now
+	self:paint()
+end
+function Input:paint()
+	if not self.seg then return end
+	for d, f in self.seg do
+		local mine, hot = d == self.guard, d == self.danger
+		f.BackgroundColor3 = hot and (self.white and C.white or C.red) or mine and C.gold or C.text
+		f.BackgroundTransparency = (mine or hot) and 0 or 0.65
+		local s = f:FindFirstChildOfClass("UIStroke")
+		s.Color, s.Thickness = mine and hot and C.gold or C.black, mine and hot and 4 or 1.5
 	end
 end
 
 function Input:destroy()
 	for _, c in self.conns do c:Disconnect() end
 	if self.pad then self.pad.gui:Destroy() end
+	Haptics.stop()
 end
 
 return Input

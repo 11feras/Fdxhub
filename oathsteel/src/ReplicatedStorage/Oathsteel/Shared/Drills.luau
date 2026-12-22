@@ -1,13 +1,14 @@
--- OATHSTEEL training: the steps, what each one asks for, and how to say it for keys and for touch.
+-- OATHSTEEL training: the steps, what each one asks for, and why. Words in {braces} are inputs; the
+-- interface shows them as the button of whatever the player is holding right now.
 return {
-	{ id = "move", need = 24, Ar = "تحرّك حول خصمك", keys = "استخدم WASD للحركة", touch = "حرّك العصا اليسار" },
-	{ id = "guard", need = 3, Ar = "وجّه حراستك فوق ويسار ويمين", keys = "حرّك الماوس نحو الاتجاه", touch = "اسحب العجلة اليمين نحو الاتجاه" },
-	{ id = "light", need = 3, Ar = "أصب خصمك بـ 3 ضربات خفيفة", keys = "زر الماوس الأيسر، من جهة لا يحرسها", touch = "زر خفيفة، من جهة لا يحرسها" },
-	{ id = "heavy", need = 2, Ar = "أصب خصمك بضربتين ثقيلتين", keys = "زر الماوس الأيمن", touch = "زر ثقيلة" },
-	{ id = "block", need = 3, Ar = "صد 3 ضربات", keys = "وجّه الحراسة للجهة التي تحمرّ في المثلث", touch = "اسحب العجلة للجهة التي تحمرّ في المثلث" },
-	{ id = "parry", need = 2, Ar = "صد مثالي مرتين", keys = "احرس الجهة، ثم زر أيمن لحظة ما يبيضّ الاتجاه", touch = "احرس الجهة، ثم ثقيلة لحظة ما يبيضّ الاتجاه" },
-	{ id = "dodge", need = 2, Ar = "تفادى الصدمة مرتين", keys = "إذا ظهر المعيّن البرتقالي: حركة جانبية + Space", touch = "إذا ظهر المعيّن البرتقالي: العصا للجنب + تفادي" },
-	{ id = "gb", need = 1, Ar = "امسك خصمك ثم اضربه", keys = "اقترب واضغط E، ثم زر أيمن", touch = "اقترب واضغط مسك، ثم ثقيلة" },
-	{ id = "break", need = 1, Ar = "فكّ مسكة الخصم", keys = "إذا أمسكك اضغط E بسرعة", touch = "إذا أمسكك اضغط مسك بسرعة" },
-	{ id = "execute", need = 1, Ar = "أسقطه بثقيلة ثم أجهز عليه", keys = "زر أيمن للضربة الأخيرة، ثم زر أيمن مرة ثانية", touch = "ثقيلة للضربة الأخيرة، ثم ثقيلة مرة ثانية" },
+	{ id = "move", need = 24, En = "Walk around your opponent", how = "Move with {move}. You always face the enemy you are locked on to." },
+	{ id = "guard", need = 3, En = "Point your guard up, left and right", how = "Choose the side with {guard}. Your side is the GOLD blade in the sign." },
+	{ id = "light", need = 3, En = "Land 3 light attacks", how = "Pick a side the enemy is NOT guarding, then press {light}." },
+	{ id = "heavy", need = 2, En = "Land 2 heavy attacks", how = "Slower but much stronger: press {heavy}." },
+	{ id = "block", need = 3, En = "Block 3 attacks", how = "One side of the sign turns RED. Point {guard} to that side." },
+	{ id = "parry", need = 2, En = "Parry 2 heavy attacks", how = "Guard the red side, then press {heavy} the moment it flashes WHITE." },
+	{ id = "dodge", need = 2, En = "Dodge 2 bashes", how = "An ORANGE diamond cannot be blocked: push {move} sideways and press {dodge}." },
+	{ id = "gb", need = 1, En = "Break the enemy's guard", how = "Get close, press {gb} to grab, then {heavy} for a free hit." },
+	{ id = "break", need = 1, En = "Escape a guardbreak", how = "The moment you are grabbed, press {gb}." },
+	{ id = "execute", need = 1, En = "Finish with an execution", how = "Kill with {heavy}, then press {heavy} again." },
 }
