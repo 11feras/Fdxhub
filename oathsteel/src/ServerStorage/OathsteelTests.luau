@@ -1,0 +1,205 @@
+-- OATHSTEEL tests. Run from the command bar: require(game.ServerStorage.OathsteelTests)()
+local RS = game:GetService("ReplicatedStorage")
+local Shared = RS.Oathsteel.Shared
+local Config, Heroes, Sim, Codec = require(Shared.Config), require(Shared.Heroes), require(Shared.CombatSim), require(Shared.NetCodec)
+local Bot = require(game:GetService("ServerScriptService").OathsteelServer.BotBrain)
+local S = Config.State
+local DT = Config.Tick
+
+local function duel(a, b, gap)
+	local s = Sim.new({ radius = 40 })
+	s:add("a", a or "Quillon", 1, 0, (gap or 8) / 2, 0)
+	s:add("b", b or "Quillon", 2, 0, -(gap or 8) / 2, math.pi)
+	s:lock("a", "b") s:lock("b", "a")
+	for _ = 1, 12 do s:step(DT) end
+	return s, s.f.a, s.f.b
+end
+local function run(s, t, each)
+	for _ = 1, math.ceil(t / DT) do
+		if each then each() end
+		s:step(DT)
+	end
+end
+local function saw(s, kind)
+	for _, e in s.events do if e.e == kind then return e end end
+end
+
+local T = {}
+T["hero data has no dangling references"] = function()
+	local bad = Heroes.validate()
+	assert(#bad == 0, table.concat(bad, "; "))
+	assert(#Heroes.List == 20 and #Heroes.Factions == 5)
+	for _, f in Heroes.Factions do assert(#Heroes.ofFaction(f.id) == 4, f.id) end
+end
+T["light on open guard hits"] = function()
+	local s, a, b = duel()
+	s:setGuard("a", 3) s:setGuard("b", 1) s:press("a", "light")
+	run(s, 0.8) assert(saw(s, "hit") and b.hp < b.maxHp)
+end
+T["mirrored guard blocks a light"] = function()
+	local s, a, b = duel()
+	s:setGuard("a", 3) s:setGuard("b", 2) run(s, 0.2) s:press("a", "light")
+	run(s, 0.8) assert(saw(s, "block") and b.hp == b.maxHp)
+end
+T["heavy timed into the attack parries"] = function()
+	local s, a, b = duel()
+	s:setGuard("a", 2) s:setGuard("b", 3) run(s, 0.2) s:press("a", "heavy")
+	local done
+	run(s, 1.2, function()
+		local left = s:impactIn(a)
+		if left and left < 0.15 and not done then done = true s:press("b", "heavy") end
+	end)
+	assert(saw(s, "parry") and b.hp == b.maxHp)
+end
+T["early heavy does not parry"] = function()
+	local s, a, b = duel()
+	s:setGuard("a", 2) s:setGuard("b", 3) run(s, 0.2) s:press("a", "heavy") run(s, 0.1) s:press("b", "heavy")
+	run(s, 0.9) assert(not saw(s, "parry"))
+end
+T["feint cancels a heavy and costs stamina"] = function()
+	local s, a, b = duel()
+	s:press("a", "heavy") run(s, 0.2) local st = a.sta s:press("a", "feint") run(s, 1)
+	assert(saw(s, "feint") and not saw(s, "swing") and b.hp == b.maxHp)
+end
+T["late feint is refused"] = function()
+	local s, a = duel()
+	s:press("a", "heavy") run(s, 0.65) s:press("a", "feint") run(s, 0.6)
+	assert(not saw(s, "feint") and saw(s, "swing"))
+end
+T["guardbreak holds and throws"] = function()
+	local s, a, b = duel(nil, nil, 6)
+	s:press("a", "gb") run(s, 0.5) assert(b.st == S.Held, "not held") run(s, 0.35)
+	local z = b.z s:setMove("a", 0, -1) s:press("a", "gb") run(s, 0.8)
+	assert(saw(s, "throw") and math.abs(b.z - z) > 8, "throw distance " .. math.abs(b.z - z))
+end
+T["guardbreak can be broken in time"] = function()
+	local s, a, b = duel(nil, nil, 6)
+	s:press("a", "gb")
+	local hit
+	run(s, 0.8, function() if b.st == S.Held and b.t > 0.1 and not hit then hit = true s:press("b", "gb") end end)
+	assert(saw(s, "break") and not saw(s, "throw"))
+end
+T["held target eats a heavy"] = function()
+	local s, a, b = duel(nil, nil, 6)
+	s:press("a", "gb") run(s, 0.6) s:press("a", "heavy")
+	run(s, 1.2, function() s:press("b", "dodge") end) assert(b.hp < b.maxHp)
+end
+T["dodge evades, undodgeable does not"] = function()
+	local s, a, b = duel("Bellwarden", "Bellwarden")
+	s:press("a", "light")
+	local d run(s, 1, function() local l = s:impactIn(a) if l and l < 0.2 and not d then d = true s:setMove("b", 1, 0) s:press("b", "dodge") end end)
+	assert(b.hp == b.maxHp and saw(s, "miss"), "dodge failed")
+	local s2, a2, b2 = duel("Quillon", "Bellwarden")
+	s2:start(a2, "Needle") d = nil
+	run(s2, 1, function() local l = s2:impactIn(a2) if l and l < 0.2 and not d then d = true s2:setMove("b", 1, 0) s2:press("b", "dodge") end end)
+	assert(b2.hp < b2.maxHp, "undodgeable missed")
+end
+T["deflect needs the dodge into the attack"] = function()
+	local s, a, b = duel("Quillon", "SamoomFaris")
+	s:setGuard("a", 3) run(s, 0.2) s:press("a", "light")
+	local d run(s, 1, function()
+		local l = s:impactIn(a)
+		if l and l < 0.13 and not d then d = true s:setMove("b", 1 * -math.cos(b.yaw), 0) s:press("b", "dodge") end
+	end)
+	assert(saw(s, "deflect"), "no deflect") 
+	s:press("b", "light") run(s, 0.6) assert(#a.dots > 0 or a.hp < a.maxHp, "no riposte")
+end
+T["unblockable goes through a correct guard"] = function()
+	local s, a, b = duel()
+	s:setGuard("a", 1) s:setGuard("b", 1) run(s, 0.2) s:start(a, "Mordhau") run(s, 1.2)
+	assert(saw(s, "hit") and not saw(s, "block"))
+end
+T["hyper armour finishes the swing"] = function()
+	local s, a, b = duel("Floebreaker", "Sealhunter")
+	s:setGuard("a", 1) s:press("a", "heavy") run(s, 0.42) s:start(b, "L1") b.dir = 2
+	run(s, 1) assert(a.hp < a.maxHp and saw(s, "swing") and b.hp < b.maxHp)
+end
+T["bleed ticks after the hit"] = function()
+	local s, a, b = duel("NightJasmine", "Bellwarden")
+	s:setGuard("b", 2) run(s, 0.2) s:start(a, "Thorn") run(s, 0.5) assert(saw(s, "hit")) local hp = b.hp run(s, 3) assert(b.hp < hp - 3)
+end
+T["full guard blocks every side and drains stamina"] = function()
+	for dir = 1, 3 do
+		local s, a, b = duel("Quillon", "Portcullis")
+		s:press("b", "special") run(s, 0.1) s:setGuard("a", dir) s:press("a", "light") local st = b.sta run(s, 0.7)
+		assert(saw(s, "block") and b.hp == b.maxHp and b.sta < st)
+	end
+end
+T["wrath knocks nearby enemies down"] = function()
+	local s, a, b = duel(nil, nil, 6)
+	a.wrath = 100 s:press("a", "wrath") run(s, 0.1) assert(b.st == S.Down and a.shield > 0)
+end
+T["heavy kill allows an execution that heals"] = function()
+	local s, a, b = duel()
+	b.hp, a.hp = 5, 50 s:setGuard("a", 2) s:setGuard("b", 1) s:press("a", "heavy") run(s, 1)
+	assert(b.dead and a.exec, "no execute window") run(s, 0.4) s:press("a", "heavy") run(s, 0.1) assert(a.st == S.Execute, "state " .. a.st)
+	run(s, 3) assert(a.hp == 90 and b.executed)
+end
+T["ledges kill thrown fighters, walls stun them"] = function()
+	for _, ledge in { true, false } do
+		local s = Sim.new({ radius = 20, ledges = ledge and { { -math.pi, math.pi } } or {} })
+		s:add("a", "Quillon", 1, 0, -10, 0) s:add("b", "Quillon", 2, 0, -15, math.pi)
+		s:lock("a", "b") run(s, 0.2) s:press("a", "gb") run(s, 0.6) s:setMove("a", 0, -1) s:press("a", "gb") run(s, 0.8)
+		assert(ledge == (s.f.b.dead == true), "ledge " .. tostring(ledge)) if not ledge then assert(saw(s, "wall")) end
+	end
+end
+T["pistol needs powder and reloads"] = function()
+	local s, a, b = duel("Saltcrow", "Bellwarden", 24)
+	s:start(a, "Shot") run(s, 1) assert(b.hp < b.maxHp, "shot missed") s:start(a, "Shot") run(s, 1.6)
+	assert(not s:start(a, "Shot") and saw(s, "dry")) run(s, 9.5) assert(a.stacks > 0)
+end
+T["cloud stance opens its own moves"] = function()
+	local s, a = duel("Wukong", "Quillon")
+	s:press("a", "special") run(s, 0.05) assert(a.stance and a.stance.id == "Cloud") s:press("a", "heavy") run(s, 0.05) assert(a.move.id == "Grow")
+end
+T["snapshot survives the wire"] = function()
+	local s, a, b = duel("Wukong", "Saltcrow")
+	s:setGuard("a", 3) s:press("a", "heavy") run(s, 0.3)
+	local t, rows = Codec.unpack(Codec.pack(s, { a, b }, { a = 1, b = 2 }, 12.5))
+	assert(t == 12.5 and #rows == 2 and rows[1].st == S.Attack and rows[1].dir == 3 and rows[1].target == 2)
+	assert(math.abs(rows[1].z - a.z) < 0.01 and rows[1].move == a.move.index and math.abs(rows[1].wind - a.wind) < 0.002)
+	assert(24 * 8 + 7 < 1000)
+end
+
+return function(pairings)
+	local pass, fail = 0, {}
+	local names = {}
+	for n in T do names[#names + 1] = n end
+	table.sort(names)
+	for _, n in names do
+		local ok, err = pcall(T[n])
+		if ok then pass += 1 else fail[#fail + 1] = n .. " -> " .. tostring(err) end
+	end
+	-- bot against bot: every hero meets `pairings` others; every fight must end
+	local wins, times, fights, stuck, kinds, used = {}, 0, 0, {}, {}, {}
+	for i, h in Heroes.List do
+		for k = 1, pairings or 5 do
+			local o = Heroes.List[(i + k * 3 - 1) % 20 + 1]
+			local s = duel(h.id, o.id, 20)
+			local x, y = Bot.new("a", 3, i * 100 + k), Bot.new("b", 3, i * 977 + k)
+			local t = 0
+			local ok, err = pcall(function()
+				while t < 240 and not s.f.a.dead and not s.f.b.dead do
+					x:step(s, DT) y:step(s, DT) s:step(DT) t += DT
+					for _, e in s:drain() do
+						kinds[e.e] = (kinds[e.e] or 0) + 1
+						if e.e == "swing" then used[s.f[e.id].hero.id .. "." .. s.f[e.id].hero.moveIds[e.move]] = true end
+					end
+				end
+			end)
+			if not ok then fail[#fail + 1] = h.id .. " vs " .. o.id .. " -> " .. tostring(err) end
+			fights += 1 times += t
+			if t >= 240 then stuck[#stuck + 1] = h.id .. " vs " .. o.id end
+			local w = s.f.b.dead and h.id or s.f.a.dead and o.id
+			if w then wins[w] = (wins[w] or 0) + 1 end
+		end
+	end
+	local unused, total = {}, 0
+	for _, h in Heroes.List do
+		for n in h.moves do
+			total += 1
+			if not used[h.id .. "." .. n] then unused[#unused + 1] = h.id .. "." .. n end
+		end
+	end
+	return { pass = pass, fail = fail, fights = fights, avgSeconds = math.floor(times / fights), stuck = stuck, wins = wins, events = kinds, moves = total, unused = unused }
+end

@@ -1,0 +1,237 @@
+-- OATHSTEEL: bots play through the same inputs as a player (move, guard, press), so they use the
+-- hero's real moveset and pay the same stamina. Level changes reaction time and decision quality.
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Oathsteel"):WaitForChild("Shared")
+local Config = require(Shared.Config)
+
+local S, C = Config.State, Config.Combat
+local MIRROR = Config.Mirror
+
+local LEVELS = {
+	{ react = 0.40, block = 0.52, parry = 0.06, dodge = 0.25, break_ = 0.25, feint = 0.02, chain = 0.45, rate = 1.7, punish = 0.35, execute = 0.6 },
+	{ react = 0.29, block = 0.76, parry = 0.24, dodge = 0.5, break_ = 0.55, feint = 0.16, chain = 0.7, rate = 1.05, punish = 0.7, execute = 0.85 },
+	{ react = 0.21, block = 0.91, parry = 0.5, dodge = 0.78, break_ = 0.82, feint = 0.3, chain = 0.85, rate = 0.7, punish = 0.95, execute = 1 },
+}
+
+local Bot = {}
+Bot.__index = Bot
+
+function Bot.new(id, level, seed)
+	return setmetatable({
+		id = id,
+		lv = LEVELS[math.clamp(level or 2, 1, 3)],
+		level = level,
+		rng = Random.new(seed or os.time()),
+		nextAttack = 1,
+		strafe = 1,
+		strafeT = 0,
+		seen = {},
+		plan = {},
+		feintAt = nil,
+		dist = 9,
+	}, Bot)
+end
+
+local function pick(rng, t)
+	local keys = {}
+	for k in t do keys[#keys + 1] = k end
+	table.sort(keys)
+	return #keys > 0 and keys[rng:NextInteger(1, #keys)] or nil
+end
+
+-- can this input do anything right now? (powder for the pistol, stamina for the rest)
+local function usable(me, ref)
+	local m = type(ref) == "string" and me.hero.moves[ref]
+	return not (m and m.use and me.stacks < m.use)
+end
+
+function Bot:chance(p)
+	return self.rng:NextNumber() < p
+end
+
+function Bot:later(t, fn)
+	self.plan[#self.plan + 1] = { t = t, fn = fn }
+end
+
+-- Decide once per enemy attack how to answer it, after a human-like reaction delay.
+function Bot:answer(sim, me, o)
+	local lv, m = self.lv, o.move
+	local key = o.id .. ":" .. o.seq
+	if self.seen[o.id] == key then return end
+	self.seen[o.id] = key
+	local left = sim:impactIn(o)
+	local react = lv.react * self.rng:NextNumber(0.85, 1.25)
+	local directional = m.k == "light" or m.k == "heavy"
+	if left < react then
+		-- too fast to read: a guess, better at higher levels
+		if directional and self:chance(lv.block * 0.45) then sim:setGuard(self.id, MIRROR[o.dir]) end
+		return
+	end
+	local ub = sim:unblockable(o)
+	if directional then
+		self:later(react, function()
+			if self:chance(lv.block) or ub then sim:setGuard(self.id, MIRROR[o.dir]) end
+			local wait = (o.wind - o.t) - self.rng:NextNumber(0.07, C.ParryEarly - 0.03)
+			if self:chance(ub and lv.parry + 0.25 or lv.parry) then
+				self:later(math.max(0, wait), function()
+					if o.st == S.Attack and o.move == m and not o.done then sim:press(self.id, "heavy") end
+				end)
+			elseif ub and self:chance(lv.dodge) then
+				self:dodgeAt(sim, me, o, m)
+			end
+		end)
+	elseif self:chance(lv.dodge) then
+		self:dodgeAt(sim, me, o, m, react)
+	end
+end
+
+function Bot:dodgeAt(sim, me, o, m, react)
+	local wait = math.max(react or 0, (o.wind - o.t) - self.rng:NextNumber(0.14, 0.24))
+	self:later(wait, function()
+		if o.st == S.Attack and o.move == m and not o.done then
+			local side = self:chance(0.5) and 1 or -1
+			-- stepping into a side attack is what makes a deflect
+			if self.level >= 2 and o.dir ~= 1 and self:chance(self.lv.dodge) then side = MIRROR[o.dir] == 3 and 1 or -1 end
+			sim:setMove(self.id, math.cos(me.yaw) * side, -math.sin(me.yaw) * side, false)
+			self.hold = 0.12
+			sim:press(self.id, "dodge")
+			if self:chance(self.lv.punish) then
+				self:later(0.3, function()
+					sim:press(self.id, me.deflectT > 0 and "light" or pick(self.rng, me.hero.dodge or {}) or "gb")
+				end)
+			end
+		end
+	end)
+end
+
+function Bot:attack(sim, me, o, d)
+	local lv, h = self.lv, me.hero
+	-- read the enemy guard and hit where it is not
+	local dir = self.rng:NextInteger(1, 3)
+	if self.level >= 2 and MIRROR[dir] == o.guard then dir = dir % 3 + 1 end
+	sim:setGuard(self.id, dir)
+	local roll = self.rng:NextNumber()
+	local act
+	if o.st == S.Parried or o.st == S.Stagger or o.st == S.Down then
+		act = self:chance(lv.punish) and (self:chance(0.5) and "gb" or "heavy") or "light"
+	elseif roll < 0.42 then act = "light"
+	elseif roll < 0.68 then act = "heavy"
+	elseif roll < 0.86 then act = "special"
+	else act = "gb" end
+	if me.stance then
+		local open = {}
+		for k, v in me.stance.open do
+			if type(v) == "string" then open[k] = v end
+		end
+		act = pick(self.rng, open) or act
+	elseif act == "special" and (me.sta < 40 or not usable(me, h.open.special)) then
+		act = "light"
+	end
+	local reach = me.hero.moves[type(h.open[act]) == "string" and h.open[act] or "L1"]
+	if d > reach.range + reach.lunge + 1 then return end
+	sim:press(self.id, act)
+	if act == "heavy" and self:chance(lv.feint) then
+		local soft = pick(self.rng, h.moves[h.open.heavy].soft or {})
+		local how = soft and self:chance(0.6) and soft or "feint"
+		self:later(self.rng:NextNumber(0.16, 0.34), function() sim:press(self.id, how) end)
+	end
+end
+
+function Bot:step(sim, dt)
+	local me = sim.f[self.id]
+	if not me or me.dead or sim.frozen then
+		table.clear(self.plan)
+		return
+	end
+	for i = #self.plan, 1, -1 do
+		local p = self.plan[i]
+		p.t = p.t - dt
+		if p.t <= 0 then
+			table.remove(self.plan, i)
+			p.fn()
+		end
+	end
+	self.hold = math.max(0, (self.hold or 0) - dt)
+
+	local o, d = sim:nearestEnemy(me)
+	if me.exec and me.st == S.Idle and not self.execTried then
+		self.execTried = true
+		if self:chance(self.lv.execute) then
+			self:later(0.25, function() sim:press(self.id, "heavy") end)
+		end
+	elseif not me.exec then
+		self.execTried = nil
+	end
+	if not o then
+		sim:setMove(self.id, 0, 0, false)
+		return
+	end
+	if me.target ~= o.id then sim:lock(self.id, o.id) end
+
+	for _, e in sim:enemies(me) do
+		if e.st == S.Attack and not e.done and e.target == me.id and sim:dist(me, e) < 34 then self:answer(sim, me, e) end
+	end
+
+	-- grabbed: try to break free once
+	if me.st == S.Held and self.heldSeq ~= me.seq then
+		self.heldSeq = me.seq
+		if self:chance(self.lv.break_) then
+			self:later(self.rng:NextNumber(0.08, C.BreakWindow - 0.05), function() sim:press(self.id, "gb") end)
+		end
+	elseif me.st == S.Holding and self.heldSeq ~= me.seq then
+		self.heldSeq = me.seq
+		local throw = self:chance(0.35)
+		self:later(self.rng:NextNumber(0.32, 0.45), function() sim:press(self.id, throw and "gb" or "heavy") end)
+	elseif me.st == S.Attack and me.done and self.chainSeq ~= me.seq then
+		self.chainSeq = me.seq
+		local nxt = me.move.nxt
+		if nxt and me.sta > 22 and self:chance(self.lv.chain) then
+			local act = pick(self.rng, nxt)
+			sim:setGuard(self.id, self.rng:NextInteger(1, 3))
+			if usable(me, nxt[act]) then self:later(0.05, function() sim:press(self.id, act) end) end
+		end
+	elseif me.wrath >= Config.Wrath.Max and me.wrathT <= 0 and me.hp < me.maxHp * 0.6 and self:chance(0.05) then
+		sim:press(self.id, "wrath")
+	end
+
+	-- footwork: circle at striking distance, back off when winded
+	self.strafeT = self.strafeT - dt
+	if self.strafeT <= 0 then
+		self.strafeT = self.rng:NextNumber(0.9, 2.4)
+		self.strafe = self.rng:NextInteger(-1, 1)
+		self.dist = me.winded and 15 or self.rng:NextNumber(7, 10.5)
+	end
+	if self.hold <= 0 then
+		local fx, fz = (o.x - me.x) / math.max(d, 0.01), (o.z - me.z) / math.max(d, 0.01)
+		local close = math.clamp((d - self.dist) / 3, -1, 1)
+		-- stay off the rim
+		local r = math.sqrt(me.x ^ 2 + me.z ^ 2)
+		local inx, inz = 0, 0
+		if r > sim.radius * 0.78 then inx, inz = -me.x / r * 0.8, -me.z / r * 0.8 end
+		local sx, sz = -fz * self.strafe * 0.6, fx * self.strafe * 0.6
+		sim:setMove(self.id, fx * close + sx + inx, fz * close + sz + inz, d > 19 or (me.running and d > 13))
+	end
+	if me.running and d < 17 and d > 10 and me.st == S.Idle and me.hero.sprint and self.sprintSeq ~= me.seq and self:chance(0.12) then
+		self.sprintSeq = me.seq
+		sim:press(self.id, "heavy")
+	end
+	if me.stance and me.st == S.Idle and self.stanceSeq ~= me.seq then
+		self.stanceSeq = me.seq
+		self.nextAttack = math.min(self.nextAttack, self.rng:NextNumber(0.2, 0.7))
+	end
+
+	self.nextAttack = self.nextAttack - dt
+	local punishable = o.st == S.Parried or o.st == S.Down
+	if me.st == S.Idle and not me.winded and d < 15 and (self.nextAttack <= 0 or (punishable and self.punishSeq ~= o.seq)) then
+		local threatened = false
+		for _, e in sim:enemies(me) do
+			if sim:impactIn(e) and e.target == me.id then threatened = true end
+		end
+		if punishable then self.punishSeq = o.seq end
+		if not threatened then
+			self:attack(sim, me, o, d)
+			self.nextAttack = self.lv.rate * self.rng:NextNumber(0.6, 1.6)
+		end
+	end
+end
+
+return Bot
