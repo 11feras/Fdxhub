@@ -86,7 +86,7 @@ function Sim:reset(id, x, z, yaw)
 	f.stacks = h.stack and h.stack.start or 0
 	f.stackT = 0
 	f.dots = {}
-	f.slowT, f.ripT, f.regenLock, f.armorCd, f.deflectT, f.evadeT = 0, 0, 0, 0, 0, 0
+	f.slowT, f.ripT, f.regenLock, f.armorCd, f.deflectT, f.evadeT, f.dodgedT = 0, 0, 0, 0, 0, 0, 99
 	f.winded, f.dead, f.exec = false, false, nil
 	f.fell, f.executed, f.parry = false, false, nil
 	f.buf, f.bufT, f.bufArg = nil, 0, nil
@@ -281,6 +281,7 @@ function Sim:beginDodge(f)
 	f.dx, f.dz = mx / l, mz / l
 	-- side seen from the fighter: >0 right, <0 left
 	f.dside = f.dx * cos(f.yaw) - f.dz * sin(f.yaw)
+	f.dodgedT = 0
 	self:emit("dodge", { id = f.id, side = f.dside })
 end
 
@@ -464,9 +465,11 @@ function Sim:resolve(f, v)
 	local ub = self:unblockable(f)
 
 	-- 1. evasion and deflects
-	if v.st == S.Dodge then
-		local inI = v.t >= C.DodgeIFrom - (v.lag or 0) and v.t <= C.DodgeITo
-		if directional and v.hero.deflect and v.t >= C.DeflectFrom and v.t <= C.DeflectTo + (v.ease or 0) then
+	-- weak bots and the training partner swing slowly, so an early dodge still beats them
+	local early = max(0, (f.slow or 1) - 1) * 0.9
+	if v.st == S.Dodge or (early > 0 and v.st == S.Idle and v.dodgedT <= C.DodgeITo + early) then
+		local inI = v.dodgedT >= C.DodgeIFrom - (v.lag or 0) and v.dodgedT <= C.DodgeITo + early
+		if directional and v.hero.deflect and v.st == S.Dodge and v.t >= C.DeflectFrom and v.t <= C.DeflectTo + (v.ease or 0) then
 			local side = v.dside > 0.4 and 3 or v.dside < -0.4 and 2 or 1
 			if side == MIRROR[f.dir] or (f.dir == 1 and side ~= 1) then
 				v.deflectT = 0.45
@@ -669,7 +672,7 @@ function Sim:locomote(f, dt)
 	end
 	if f.running and f.mx * f.mx + f.mz * f.mz > 0.1 then
 		want, rate = atan2(-f.mx, -f.mz), 11
-	elseif o and (f.st == S.Idle or f.st == S.Dodge or f.st == S.Feint or f.st == S.Grab or (f.st == S.Attack and not f.done and f.wind - f.t > 0.12)) then
+	elseif o and (f.st == S.Idle or f.st == S.Dodge or f.st == S.Feint or f.st == S.Grab or (f.st == S.Attack and not f.done and f.wind - f.t > 0.12 and not ((f.slow or 1) > 1 and o.dodgedT < f.t))) then
 		want, rate = bearing(f, o), 13
 	elseif not o and f.st == S.Idle and f.mx * f.mx + f.mz * f.mz > 0.1 then
 		want, rate = atan2(-f.mx, -f.mz), 9
@@ -687,6 +690,7 @@ function Sim:stepFighter(f, dt)
 	f.bufT = f.bufT - dt
 	if f.bufT <= 0 then f.buf = nil end
 	f.ripT = max(0, f.ripT - dt)
+	f.dodgedT = f.dodgedT + dt
 	f.slowT = max(0, f.slowT - dt)
 	f.armorCd = max(0, f.armorCd - dt)
 	f.deflectT = max(0, f.deflectT - dt)

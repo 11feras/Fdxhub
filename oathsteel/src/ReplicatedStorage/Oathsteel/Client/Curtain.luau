@@ -55,7 +55,7 @@ function Curtain:versus(sides)
 		for n, h in list do
 			local y = #list == 1 and 48 or (n - 1) * 78 + 18
 			local text = new("Frame", { Position = UDim2.fromOffset(right and 0 or inset, y), Size = UDim2.new(1, -inset, 0, 84), BackgroundTransparency = 1, Parent = band })
-			local room = self.layer.w * 0.47 - inset
+			local room = self.layer.w * 0.5 - inset - 58 -- up to the edge of the diamond
 			Ui.text({ Size = UDim2.new(1, 0, 0, 44), Text = h.hero, FontFace = Ui.Title, TextSize = math.min(#list == 1 and 40 or 28, room / (#h.hero * 0.72)), TextXAlignment = xa, TextWrapped = false, Parent = text })
 			Ui.text({ Position = UDim2.fromOffset(0, #list == 1 and 44 or 38), Size = UDim2.new(1, 0, 0, 24), Text = h.name, FontFace = Ui.Bold, TextSize = 15, TextColor3 = col:Lerp(C.white, 0.5), TextXAlignment = xa, TextWrapped = false, Parent = text })
 		end

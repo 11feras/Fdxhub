@@ -46,11 +46,11 @@ function Hud.new(touch)
 	end
 	self.sign.arrow = arrow(sign, 7)
 	self.sign.core = new("Frame", { AnchorPoint = HALF, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(30, 30), Rotation = 45, BackgroundColor3 = C.orange, Visible = false, ZIndex = 5, Parent = sign }, { Ui.corner(3), Ui.stroke(C.black, 2, 0.2) })
-	self.sign.note = Ui.text({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 78), Size = UDim2.fromOffset(300, 28), Text = "", FontFace = Ui.Bold, TextSize = 20, TextStrokeTransparency = 0.3, TextWrapped = false, ZIndex = 6, Parent = sign })
+	self.sign.note = Ui.text({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 78), Size = UDim2.fromOffset(380, 28), Text = "", FontFace = Ui.Bold, TextSize = 20, TextStrokeTransparency = 0.3, TextWrapped = false, ZIndex = 6, Parent = sign })
 
 	-- score and clock
 	local top = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(180, 60), BackgroundTransparency = 1, Parent = root })
-	self.clock = Ui.text({ Size = UDim2.new(1, 0, 0, 34), Text = "2:30", FontFace = Ui.Title, TextSize = 34, TextStrokeTransparency = 0.6, TextWrapped = false, Parent = top })
+	self.clock = Ui.text({ Position = UDim2.fromOffset(0, -3), Size = UDim2.new(1, 0, 0, 40), Text = "2:30", FontFace = Ui.Title, TextSize = 34, TextStrokeTransparency = 0.6, TextWrapped = false, Parent = top })
 	self.pips = { {}, {} }
 	for team = 1, 2 do
 		for i = 1, 2 do
@@ -282,7 +282,7 @@ function Hud:cue(key, text, color, actions)
 end
 
 function Hud:hurt(power)
-	self.painV = math.max(self.painV, 0.3 + 0.55 * power)
+	self.painV = math.max(self.painV, 0.22 + 0.4 * power)
 end
 function Hud:letterbox(on)
 	local h = on and 54 or 0
@@ -349,7 +349,7 @@ function Hud:update(dt, d)
 	-- the edges redden with each blow and keep beating while health is low
 	self.painV = self.painV * math.exp(-4.2 * dt)
 	local low = not d.over and me.st ~= S.Dead and me.st ~= S.Executed and d.low or 0
-	self.pain.set(math.max(self.painV > 0.02 and self.painV or 0, low > 0 and (0.2 + 0.32 * low) * (0.72 + 0.28 * math.sin(self.t * 6.5)) or 0))
+	self.pain.set(math.max(self.painV > 0.02 and self.painV or 0, low > 0 and (0.12 + 0.24 * low) * (0.72 + 0.28 * math.sin(self.t * 6.5)) or 0))
 	local quiet = d.cine or d.over
 	self.menuButton.Visible = not quiet and self.device == "touch"
 	self.strip.Visible = not quiet
@@ -360,14 +360,17 @@ function Hud:update(dt, d)
 		if r then
 			local info = self.roster[r.slot]
 			local hero = Heroes.ById[info.hero]
-			p.name.Text = key == "me" and info.name .. "  /  " .. hero.En or hero.En .. "  /  " .. info.name
+			-- a narrow screen has room for the hero only
+			local full = key == "me" and info.name .. "  /  " .. hero.En or hero.En .. "  /  " .. info.name
+			p.name.Text = p.frame.Size.X.Offset > #full * 10.4 and full or hero.En
 			Ui.setBar(p.hp, r.hp / (info.hp or hero.hp), dt)
 			Ui.setBar(p.st, r.sta / hero.st, dt)
 			Ui.setBar(p.wr, r.wrath / 100, dt)
 			p.st.fill.BackgroundColor3 = r.winded and C.dim or C.blue
 			local full = r.wrath >= 100 and math.sin(self.t * 9) > 0
 			p.wr.fill.BackgroundColor3 = full and C.white or C.gold
-			p.info.Text = r.wrath >= 100 and key == "me" and "WRATH IS READY: " .. Glyph.name("wrath") or status(r, hero)
+			local line = r.wrath >= 100 and key == "me" and "WRATH IS READY: " .. Glyph.name("wrath") or status(r, hero)
+			if line ~= p.info.Text then p.info.Text, p.info.TextSize = line, math.min(12, p.frame.Size.X.Offset / math.max(1, #line * 0.7)) end
 		end
 	end
 	for i, f in self.floats do

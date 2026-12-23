@@ -1,4 +1,4 @@
--- OATHSTEEL tests. Run from the command bar: require(game.ServerStorage.OathsteelTests)()
+-- OATHSTEEL combat rules: unit tests and bot-against-bot fights. Run with: lune run unit.luau
 local RS = game:GetService("ReplicatedStorage")
 local Shared = RS.Oathsteel.Shared
 local Config, Heroes, Sim, Codec = require(Shared.Config), require(Shared.Heroes), require(Shared.CombatSim), require(Shared.NetCodec)

@@ -100,7 +100,12 @@ Remotes.Lobby.OnServerEvent:Connect(function(player, what, data)
 		if type(data) == "number" and Guard.allow(player, "ping", 3, 1) then Remotes.Event:FireClient(player, "pong", data) end
 		return
 	end
-	if not Guard.allow(player, "lobby", 6, 1.5) then return end
+	-- stopping, resuming and leaving have their own budget: a busy menu must never freeze a fight
+	if what == "pause" or what == "leave" then
+		if not Guard.allow(player, "room", 8, 3) then return end
+	elseif not Guard.allow(player, "lobby", 8, 2) then
+		return
+	end
 	if what == "play" then
 		local r = Guard.request(data)
 		if not r or matchOf[player] then return end

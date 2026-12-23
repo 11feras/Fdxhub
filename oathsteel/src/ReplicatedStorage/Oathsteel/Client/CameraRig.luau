@@ -5,7 +5,10 @@ local Rig = {}
 Rig.__index = Rig
 
 function Rig.new(camera)
-	local self = setmetatable({ cam = camera, mode = "menu", cf = CF(Config.Stage + V3(0, 5, 14)), fov = 45, shakeT = 0, kick = 0, yaw = 0, pitch = -0.16, t = 0, spin = 0, side = 1, seed = math.random() * 100 }, Rig)
+	local self = setmetatable({
+		cam = camera, mode = "menu", cf = CF(Config.Stage + V3(0, 5, 14)), fov = 45, shakeT = 0, kick = 0, yaw = 0, pitch = -0.16, t = 0, side = 1, seed = math.random() * 100,
+		push = V3(), pushV = V3(),
+	}, Rig)
 	return self
 end
 
@@ -14,13 +17,19 @@ function Rig:shake(p) self.shakeT = math.min(1, self.shakeT + p) end
 -- a quick push in on a big moment
 function Rig:punch(p) self.kick = math.min(1, self.kick + p) end
 
+-- a blow shoves the camera the way the steel travels, and a stiff spring brings it back
+function Rig:jolt(world, p)
+	if world.Magnitude < 0.01 then return end
+	self.pushV = self.pushV + self.cf:VectorToObjectSpace(world.Unit) * p * 26
+end
+
 function Rig:cut(mode)
 	self.mode, self.t, self.snap = mode, 0, true
 end
 
 local function flat(v) return V3(v.X, 0, v.Z) end
 
--- c: me (Vector3), foe (Vector3?), facing (yaw), look = Vector2 delta, ex = {a, b, t, len}, wide
+-- c: me (Vector3), foe (Vector3?), look = Vector2 delta, ex = {a, b}, hero, heroYaw, wide (more than two fighters)
 function Rig:step(dt, c)
 	self.t = self.t + dt
 	local goal, fov, k = nil, 62, 11
@@ -42,7 +51,8 @@ function Rig:step(dt, c)
 		local u = math.clamp(self.t / (self.introTime or 3.4), 0, 1)
 		u = u * u * (3 - 2 * u)
 		local a = math.rad(70) * (1 - u)
-		local dist = 21 - 7 * u
+		local v = self.cam.ViewportSize
+		local dist = (21 - 7 * u) * math.clamp(1.5 / (v.X / math.max(v.Y, 1)), 1, 1.45) -- a square screen steps back
 		local eye = c.me + V3(0, 3.4 + 2.2 * (1 - u), 0) - (d * math.cos(a) + right * -math.sin(a)) * dist * (0.55 + 0.1 * u) + right * 2.4 * u
 		goal = CFrame.lookAt(eye, mid + V3(0, 3.2, 0))
 		fov, k = 50, 6
@@ -70,19 +80,23 @@ function Rig:step(dt, c)
 			d = dist > 0.2 and d.Unit or V3(0, 0, -1)
 			local right = V3(-d.Z, 0, d.X)
 			self.yaw = math.atan2(-d.X, -d.Z)
-			-- the player stands left of centre so the enemy is never hidden, even in a clinch
-			local near = math.clamp((10 - dist) / 5, 0, 1)
-			local back = (c.wide and 12.5 or 9.4) + near * 1.3
-			local eye = c.me - d * back + right * (5.4 + near * 1.5) + V3(0, 5.5 + near * 0.8, 0)
-			goal = CFrame.lookAt(eye, c.me:Lerp(c.foe, 0.72) + right * (0.9 - near * 0.3) + V3(0, 3.1, 0))
+			-- Close behind the right shoulder: our fighter is large on the left, the enemy whole and in the
+			-- open right of the middle. The numbers were measured for screens from square to very wide.
+			local v = self.cam.ViewportSize
+			local w = math.clamp((v.X / math.max(v.Y, 1) - 1.05) / 0.7, 0, 1)
+			local near, far = math.clamp((9 - dist) / 4.8, 0, 1), math.clamp((dist - 9) / 8, 0, 1)
+			local back = 7.7 + near * 0.2 + far + (c.wide and 3 or 0)
+			local eye = c.me - d * back + right * (4.5 + 1.2 * w + near * 1.3 - far * 0.5) + V3(0, 4.8 + near * 0.1 + far * 0.5, 0)
+			goal = CFrame.lookAt(eye, c.me + d * dist * 0.72 - right * (0.45 + 0.35 * w) + V3(0, 3.05 + near * 0.55 - far * 0.5, 0))
+			fov, k = 54 - 3 * w, 12
 		else
 			local l = c.look or Vector2.zero
 			self.yaw = self.yaw - l.X
 			self.pitch = math.clamp(self.pitch - l.Y, -0.8, 0.35)
 			local r = CFrame.Angles(0, self.yaw, 0) * CFrame.Angles(self.pitch, 0, 0)
 			local at = c.me + V3(0, 4.2, 0)
-			goal = r + (at - r.LookVector * 12 + r.RightVector * 1.8)
-			k = 18
+			goal = r + (at - r.LookVector * 11 + r.RightVector * 1.8)
+			fov, k = 58, 18
 		end
 	end
 	if goal then
@@ -105,7 +119,12 @@ function Rig:step(dt, c)
 	self.shakeT = math.max(0, self.shakeT - dt * 2.4)
 	local s = self.shakeT * self.shakeT
 	local n = self.t * 24 + self.seed
-	local out = self.cf
+	-- two half steps keep the spring steady when the frame rate drops
+	for _ = 1, 2 do
+		self.pushV = self.pushV + (self.push * -420 - self.pushV * 26) * (dt / 2)
+		self.push = self.push + self.pushV * (dt / 2)
+	end
+	local out = self.cf * CF(self.push)
 	if s > 0.001 then
 		out = out * CFrame.Angles(math.noise(n, 1) * 0.06 * s, math.noise(n, 2) * 0.06 * s, math.noise(n, 3) * 0.08 * s) * CF(math.noise(n, 4) * 0.9 * s, math.noise(n, 5) * 0.9 * s, 0)
 	end

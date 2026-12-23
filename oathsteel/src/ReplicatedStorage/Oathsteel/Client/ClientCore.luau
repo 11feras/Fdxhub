@@ -39,7 +39,7 @@ Core.__index = Core
 function Core.start(env)
 	Ui.touch = env.touch
 	local self = setmetatable({
-		env = env, state = "menu", clock = 0, snaps = {}, rigs = {}, now = os.clock, sendAt = 0, beats = {}, inbox = {}, want = 0, rtt = 0.08, pingAt = 0,
+		env = env, state = "menu", clock = 0, wall = 0, snaps = {}, rigs = {}, now = os.clock, sendAt = 0, beats = {}, inbox = {}, want = 0, rtt = 0.08, pingAt = 0,
 		n = 0, echo = {}, aimT = -9, profile = { story = 0, wins = 0, losses = 0 },
 	}, Core)
 	Forge.Segments = Config.Quality[env.touch and "Low" or "High"].Segments
@@ -83,7 +83,8 @@ function Core.start(env)
 		leave = function() Audio.ui("click") env.send.lobby("leave") end,
 		get = function() return self.menu.set end,
 		hints = function(on) Audio.ui("click") self.menu:change("hints", on) end,
-		strength = function(n) Audio.ui("click") self.menu:change("strength", n) env.send.lobby("strength", n) end,
+		-- sent once the dial settles, or when the menu closes
+		strength = function(n) Audio.ui("click") self.menu:change("strength", n) self.dialAt = self.wall + 0.25 end,
 	})
 	pcall(function() GuiService.MenuOpened:Connect(function() self:pause(true) end) end)
 	pcall(function() UserInputService.WindowFocusReleased:Connect(function() self:pause(true) end) end)
@@ -122,7 +123,7 @@ function Core:apply(name, v)
 end
 -- choices are sent once they settle, not on every tap
 function Core:remember()
-	if self.profileIn then self.rememberAt = self.clock + 1.2 end
+	if self.profileIn then self.rememberAt = self.wall + 1.2 end
 end
 function Core:play(r)
 	self.request = r
@@ -229,7 +230,13 @@ function Core:resume()
 	if not self.panel.on then return end
 	self.panel:close()
 	self.input:pause(false)
+	self:dialed()
 	if self:alone() then self.env.send.lobby("pause", false) end
+end
+function Core:dialed()
+	if not self.dialAt then return end
+	self.dialAt = nil
+	self.env.send.lobby("strength", self.menu.set.strength)
 end
 function Core:alone()
 	for i, r in self.roster do if i ~= self.you and not r.bot then return false end end
@@ -368,7 +375,7 @@ local function ending(self, m, final)
 	local text = draw and "DRAW" or final and (won and "VICTORY" or "DEFEAT") or (won and "ROUND WON" or "ROUND LOST")
 	if self.mode == "Training" then text = "WELL DONE" end
 	self.hud:banner(text, nil, (won or self.mode == "Training") and Ui.C.gold or draw and Ui.C.text or Ui.C.red, final and 3.8 or 3.2, true)
-	self.result = final and { won = won, draw = draw, score = m.score, mode = self.mode } or nil
+	self.result = final and { won = won, draw = draw, score = { m.score[self.team], m.score[3 - self.team] }, mode = self.mode } or nil
 	Audio.music(nil)
 	Audio.ui((won or self.mode == "Training") and "win" or "lose")
 	self:after(1, function() self:honour(m.winner) end)
@@ -595,13 +602,18 @@ function fxOn.hit(self, e, v, by)
 	local stop = heavy and 0.09 or 0.045
 	v.rig:hitstop(stop)
 	by.rig:hitstop(stop)
+	-- the blow travels sideways with the blade and forward with the weight behind it
+	local along = dir.Magnitude > 0.1 and dir.Unit or V3()
+	local across = V3(-along.Z, 0, along.X) * (e.dir == 2 and 1 or e.dir == 3 and -1 or 0) + V3(0, e.dir == 1 and -0.7 or 0, 0)
 	if e.id == self.you then
-		self.cam:shake(heavy and 0.55 or 0.3)
+		self.cam:jolt(along + across, heavy and 1 or 0.55)
+		self.cam:shake(heavy and 0.5 or 0.26)
 		Haptics.play(heavy and "big" or "hit")
 		self.hud:hurt(math.clamp(e.dmg / 30, 0.25, 1))
 		if e.dmg > 0 then self.hud:pop("-" .. e.dmg, Ui.C.red, at + V3(0, 2.4, 0), heavy) end
 	elseif e.by == self.you then
-		self.cam:shake(heavy and 0.32 or 0.14)
+		self.cam:jolt(along * 0.4 + across, heavy and 0.6 or 0.3)
+		self.cam:shake(heavy and 0.26 or 0.1)
 		if heavy then self.cam:punch(0.4) end
 		Haptics.play("tap")
 		if e.dmg > 0 then self.hud:pop(tostring(e.dmg), heavy and Ui.C.gold or Ui.C.text, at + V3(0, 2.4, 0), heavy) end
@@ -615,7 +627,10 @@ function fxOn.block(self, e, v, by)
 	Audio.block(e.heavy, at)
 	by.rig:hitstop(0.04)
 	v.rig:hitstop(0.04)
-	if mine(self, e) then self.cam:shake(e.heavy and 0.24 or 0.12) end
+	if mine(self, e) then
+		self.cam:shake(e.heavy and 0.2 or 0.1)
+		self.cam:jolt(e.id == self.you and chest(v) - chest(by) or chest(by) - chest(v), e.heavy and 0.6 or 0.3)
+	end
 	if e.id == self.you then
 		Haptics.play("block")
 		self.hud:note("BLOCKED", Ui.C.text)
@@ -635,8 +650,9 @@ function fxOn.parry(self, e, v, by)
 	v.rig:hitstop(0.14)
 	by.rig:hitstop(0.14)
 	if mine(self, e) then
-		self.cam:shake(0.42)
+		self.cam:shake(0.36)
 		self.cam:punch(0.8)
+		self.cam:jolt(chest(by) - chest(v), e.id == self.you and 0.7 or -0.8)
 		Haptics.play("parry")
 	end
 	if e.id == self.you then self.hud:note("PARRY!", Ui.C.gold) elseif e.by == self.you then self.hud:note("YOU WERE PARRIED", Ui.C.red) end
@@ -994,7 +1010,7 @@ function Core:tell(dt, me, rows, low)
 	-- the pad under the thumb shows the same danger, and the moment to parry can be felt
 	local danger = live and hud.threat or nil
 	local now = danger ~= nil and hud.now
-	input:threat(danger, now)
+	input:threat(danger, now, danger ~= nil and hud.body)
 	local ripe = now and input.guard == danger
 	if ripe and not self.ripe then Haptics.play("cue") end
 	self.ripe = ripe
@@ -1013,6 +1029,13 @@ end
 
 function Core:step(dt)
 	dt = math.min(dt, 0.1)
+	self.wall = self.wall + dt -- goes on while the fight is paused
+	if self.dialAt and self.wall >= self.dialAt then self:dialed() end
+	-- a fight must never stay frozen behind a closed menu
+	if self.paused and not self.panel.on and self.wall > (self.thawAt or 0) then
+		self.thawAt = self.wall + 0.8
+		if self.state == "match" then self.env.send.lobby("pause", false) end
+	end
 	if not self.paused then
 		self.clock = self.clock + dt
 		local due = {}
@@ -1026,7 +1049,7 @@ function Core:step(dt)
 		self.waitUntil = nil
 		self.menu:waiting(nil)
 	end
-	if self.rememberAt and (self.clock > self.rememberAt or self.paused) then
+	if self.rememberAt and self.wall > self.rememberAt then
 		self.rememberAt = nil
 		self.env.send.lobby("settings", self.menu:choices())
 	end

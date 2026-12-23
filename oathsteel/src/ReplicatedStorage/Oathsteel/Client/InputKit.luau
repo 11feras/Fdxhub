@@ -199,7 +199,7 @@ function Input:listen()
 		end
 	end)
 	on(U.InputEnded, function(i)
-		if i.KeyCode ~= K.Unknown then self:key(i.KeyCode, false) end
+		if i.KeyCode.Value ~= 0 then self:key(i.KeyCode, false) end
 	end)
 	on(U.InputChanged, function(i)
 		if i.UserInputType == T.MouseMovement then
@@ -394,17 +394,18 @@ function Input:show(id, on)
 	local b = self.buttons[id]
 	if b and b.Visible ~= on then b.Visible = on end
 end
--- side: the one the enemy is about to hit (nil for none); now: the parry window is open
-function Input:threat(side, now)
-	if self.danger == side and self.white == now then return end
-	self.danger, self.white = side, now
+-- side: the one the enemy is about to hit (nil for none); now: the parry window is open;
+-- hard: it goes through a block, so the pad shows orange like every other sign on the screen
+function Input:threat(side, now, hard)
+	if self.danger == side and self.white == now and self.hard == hard then return end
+	self.danger, self.white, self.hard = side, now, hard
 	self:paint()
 end
 function Input:paint()
 	if not self.seg then return end
 	for d, f in self.seg do
 		local mine, hot = d == self.guard, d == self.danger
-		f.BackgroundColor3 = hot and (self.white and C.white or C.red) or mine and C.gold or C.text
+		f.BackgroundColor3 = hot and (self.white and C.white or self.hard and C.orange or C.red) or mine and C.gold or C.text
 		f.BackgroundTransparency = (mine or hot) and 0 or 0.65
 		local s = f:FindFirstChildOfClass("UIStroke")
 		s.Color, s.Thickness = mine and hot and C.gold or C.black, mine and hot and 4 or 1.5

@@ -209,7 +209,7 @@ end
 -- colour that lives on the four edges of the screen; set strength from 0 to 1
 function Ui.edges(parent, color, z)
 	local e = { v = 0 }
-	for i, d in { { 0, 0, 1, 0.36, 90 }, { 0, 1, 1, 0.36, -90 }, { 0, 0, 0.24, 1, 0 }, { 1, 0, 0.24, 1, 180 } } do
+	for i, d in { { 0, 0, 1, 0.2, 90 }, { 0, 1, 1, 0.24, -90 }, { 0, 0, 0.15, 1, 0 }, { 1, 0, 0.15, 1, 180 } } do
 		e[i] = new("Frame", { AnchorPoint = Vector2.new(d[1], d[2]), Position = UDim2.fromScale(d[1], d[2]), Size = UDim2.fromScale(d[3], d[4]), BackgroundColor3 = color, BackgroundTransparency = 1, ZIndex = z, Parent = parent }, { new("UIGradient", { Rotation = d[5], Transparency = NumberSequence.new(0, 1) }) })
 	end
 	function e.set(v)

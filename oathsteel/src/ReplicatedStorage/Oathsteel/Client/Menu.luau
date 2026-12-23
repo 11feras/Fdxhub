@@ -66,7 +66,7 @@ function Menu:fit()
 	local wide = w >= 980
 	self.wide = wide
 	local hx = bar > 0 and 70 or wide and 30 or 18 -- beside the Roblox button, not under it
-	self.head.Position, self.head.TextSize = UDim2.fromOffset(hx, 10), wide and 38 or 32
+	self.head.Position, self.head.TextSize = UDim2.fromOffset(hx, 10), wide and 34 or 32
 	local px, py, pw, ph
 	if wide then
 		local y = math.max(64, bar + 8)
@@ -386,7 +386,7 @@ function Menu:refresh(top)
 	for id, b in self.nav do Ui.mark(b, id == self.section) end
 	local h = Heroes.ById[self.sel.hero]
 	self.plateName.Text, self.plateName.TextColor3 = h.En, FAC[h.faction]:Lerp(C.white, 0.35)
-	self.plateName.TextSize = math.min(34, self.plate.Size.X.Offset / (#h.En * 0.66))
+	self.plateName.TextSize = math.min(34, self.plate.Size.X.Offset / (#h.En * 0.76))
 	self.plateWho.Text = h.person:upper()
 	self.plateLine.Text = '"' .. Audio.Lines[h.id].intro .. '"'
 	self.go.Visible = self.section ~= "Settings" and self.section ~= "Learn"
@@ -554,7 +554,7 @@ function Menu:card(r, request)
 	local title = train and "YOU ARE READY" or r.draw and "DRAW" or r.won and "VICTORY" or "DEFEAT"
 	local sub = train and "Now try a real duel against a weak bot." or ended and "The story is over. The oath is whole again."
 		or story and (r.won and Story.Chapters[Story.Steps[story].chapter].En or "Every try makes this enemy a little weaker. Go again.")
-		or ("%d : %d"):format(math.max(r.score[1], r.score[2]), math.min(r.score[1], r.score[2]))
+		or ("%d : %d"):format(r.score[1], r.score[2])
 	Ui.text({ Position = UDim2.fromOffset(20, 20), Size = UDim2.new(1, -40, 0, 56), Text = title, FontFace = Ui.Title, TextSize = 50, TextColor3 = r.won and C.gold or C.text, ZIndex = 22, Parent = box })
 	Ui.text({ Position = UDim2.fromOffset(20, 80), Size = UDim2.new(1, -40, 0, 46), Text = sub, TextSize = 17, TextColor3 = C.dim, ZIndex = 22, Parent = box })
 	if dial then
