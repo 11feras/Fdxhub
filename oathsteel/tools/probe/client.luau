@@ -54,8 +54,8 @@ end
 -- moments worth a picture
 local function state(core, i) return core.rigs[i] and core.rigs[i].last and core.rigs[i].last.st end
 local WHEN = {
-	mybreak = function(c) return state(c, c.you) == 7 and c.rigs[c.you].last.t > 0.1 end,
-	theirbreak = function(c) return c.foe and state(c, c.foe) == 7 and c.rigs[c.foe].last.t > 0.1 end,
+	mybreak = function(c) return state(c, c.you) == 8 and c.rigs[c.you].last.t > 0.1 end,
+	theirbreak = function(c) return c.foe and state(c, c.foe) == 8 and c.rigs[c.foe].last.t > 0.1 end,
 	parry = function(c) return c.hud.sign.white > 0.75 end,
 	threat = function(c) return c.hud.threat and not c.hud.now and c.hud.sign.bolts and c.hud.sign.bolts.Visible end,
 	now = function(c) return c.hud.now end,
