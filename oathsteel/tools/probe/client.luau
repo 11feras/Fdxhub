@@ -142,6 +142,10 @@ ev.OnClientEvent:Connect(function(id, what, ...)
 				if class then L:FindFirstChildOfClass(class)[prop] = v else L[k] = v end
 			end
 			say(id, "lit")
+		elseif what == "run" then
+			-- a module the server side has just written: it returns a function of the core
+			local m = RS:WaitForChild((...), 10)
+			say(id, show(table.pack(require(m)(shared.oath, select(2, ...))), 4))
 		elseif what == "fly" then
 			task.spawn(fly, ...)
 			say(id, "flying")

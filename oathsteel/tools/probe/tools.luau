@@ -18,6 +18,17 @@ function T.ask(what, ...)
 	local v = out:WaitForChild(id, 12)
 	return v and v.Value or "no answer"
 end
+-- runs a few lines on the client: `core` is the game there, `...` the rest
+function T.run(code, ...)
+	n0 += 1
+	local m = Instance.new("ModuleScript")
+	m.Name = "OathProbeCode" .. n0
+	m.Source = "return function(core, ...)\n" .. code .. "\nend"
+	m.Parent = game:GetService("ReplicatedStorage")
+	local a = T.ask("run", m.Name, ...)
+	m:Destroy()
+	return a
+end
 T.pics = {}
 -- takes a picture of the client's screen and keeps it under a name
 function T.snap(name, wide, when, patience)
@@ -43,6 +54,21 @@ function T.snap(name, wide, when, patience)
 	end
 	T.pics[name] = { px, w, h }
 	return w .. "x" .. h
+end
+-- a kept picture as text for the tools outside: "PIC<name>,<w>,<h>,<base64>CIP", three planes of small steps, zstd
+function T.out(name)
+	local p = T.pics[name]
+	local n = p[2] * p[3]
+	local b = buffer.create(n * 3)
+	for c = 0, 2 do
+		local last = 0
+		for i = 0, n - 1 do
+			local v = bit32.band(buffer.readu8(p[1], i * 4 + c), 0xfc)
+			buffer.writeu8(b, c * n + i, (v - last) % 256)
+			last = v
+		end
+	end
+	return "PIC" .. name .. "," .. p[2] .. "," .. p[3] .. "," .. buffer.tostring(ES:Base64Encode(ES:CompressBuffer(b, Enum.CompressionAlgorithm.Zstd, 9))) .. "CIP"
 end
 -- shows a kept picture (or a part of it) on the wall in front of the server's camera
 function T.hang(name, x, y, w, h)
