@@ -51,6 +51,17 @@ local function shot(id, wide)
 		if not ok then say(id, "shot failed: " .. tostring(err)) end
 	end)
 end
+-- moments worth a picture
+local function state(core, i) return core.rigs[i] and core.rigs[i].last and core.rigs[i].last.st end
+local WHEN = {
+	mybreak = function(c) return state(c, c.you) == 7 and c.rigs[c.you].last.t > 0.1 end,
+	theirbreak = function(c) return c.foe and state(c, c.foe) == 7 and c.rigs[c.foe].last.t > 0.1 end,
+	parry = function(c) return c.hud.sign.white > 0.75 end,
+	threat = function(c) return c.hud.threat and not c.hud.now and c.hud.sign.bolts and c.hud.sign.bolts.Visible end,
+	now = function(c) return c.hud.now end,
+	toast = function(c) return c.toast.card ~= nil end,
+	execute = function(c) return c.cine end,
+}
 -- plays by itself for a while: walks to the enemy, blocks some blows, strikes
 local pilot = 0
 local function fly(seconds, block)
@@ -84,7 +95,14 @@ local function fly(seconds, block)
 end
 ev.OnClientEvent:Connect(function(id, what, ...)
 	local ok, err = pcall(function(...)
-		if what == "shot" then shot(id, ...)
+		if what == "shot" then
+			local wide, when, patience = ...
+			local stop = os.clock() + (patience or 20)
+			while when and not WHEN[when](shared.oath) do
+				if os.clock() > stop then return say(id, "it never came to " .. when) end
+				task.wait()
+			end
+			shot(id, wide)
 		elseif what == "get" then
 			local path, depth = ...
 			say(id, show(walk(path), depth or 1))

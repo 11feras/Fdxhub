@@ -20,12 +20,12 @@ function T.ask(what, ...)
 end
 T.pics = {}
 -- takes a picture of the client's screen and keeps it under a name
-function T.snap(name, wide)
+function T.snap(name, wide, when, patience)
 	n0 += 1
 	local id = "p" .. n0
-	ev:FireClient(game:GetService("Players"):GetPlayers()[1], id, "shot", wide or 920)
+	ev:FireClient(game:GetService("Players"):GetPlayers()[1], id, "shot", wide or 920, when, patience)
 	local first
-	for _ = 1, 150 do
+	for _ = 1, 10 * ((patience or 0) + 15) do
 		first = out:FindFirstChild(id .. ".1")
 		if first or out:FindFirstChild(id) then break end
 		task.wait(0.1)
