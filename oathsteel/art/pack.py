@@ -2,7 +2,7 @@
 
     python pack.py [Hero ...]     reads the finished maps, writes ../dist/art/<Hero>.bin and index.json
 
-File: "OSA1", u32 length of the head, the head as JSON, then blocks of Zstandard data the head points to."""
+File: "OSA2", u32 length of the head, the head as JSON, then blocks of Zstandard data the head points to."""
 import hashlib
 import json
 import os
@@ -11,6 +11,7 @@ import sys
 import numpy as np
 import zstandard as zs
 from PIL import Image
+import codec
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ.get("ART_OUT", "/tmp/claude-0/s/025640417456/scratchpad/bl/out")
@@ -21,6 +22,7 @@ PARENT = dict(Chest="Hips", Head="Chest", UArmR="Chest", LArmR="UArmR", HandR="L
 SCALE = dict(Bellwarden=1.05, Candlebearer=0.97, Portcullis=1.06, Quillon=1.0, Floebreaker=1.05, Sealhunter=0.98, Runewife=1.0, Harpooner=1.04, EmberLantern=1.0, PaperCrane=0.96,
              IronJailer=1.09, GaleReaper=1.01, Wukong=0.98, Nezha=0.98, IronFan=0.99, BullKing=1.14, Saltcrow=0.98, SamoomFaris=1.01, NightJasmine=0.95, Anchorman=1.07)
 C = zs.ZstdCompressor(level=19, write_content_size=True)
+FINE = dict(colour1=0.8, colour2=1.0, colour3=1.0, normal=1.2, rough=0.8, metal=0.9, glow=1.2)  # how much is rounded away
 
 
 class Pack:
@@ -28,8 +30,7 @@ class Pack:
         self.head, self.blocks, self.at = head, [], 0
         head["parts"] = {}
 
-    def add(self, name, data, **info):
-        raw = data if isinstance(data, bytes) else data.tobytes()
+    def add(self, name, raw, **info):
         c = C.compress(raw)
         self.head["parts"][name] = dict(at=self.at, size=len(c), raw=len(raw), **info)
         self.blocks.append(c)
@@ -37,83 +38,43 @@ class Pack:
 
     def write(self, path):
         h = json.dumps(self.head, separators=(",", ":")).encode()
-        blob = b"OSA1" + struct.pack("<I", len(h)) + h + b"".join(self.blocks)
+        blob = b"OSA2" + struct.pack("<I", len(h)) + h + b"".join(self.blocks)
         open(path, "wb").write(blob)
         return blob
 
 
-def u16(x):
-    return np.clip(np.round(x * 65535), 0, 65535).astype("<u2")
-
-
-def meshblock(V, T, UV, N, W):
-    """one array after the other; places are parts of the box around the mesh"""
-    lo, hi = V.min(0), V.max(0)
-    top = np.argsort(-W, 1)[:, :4]
-    w = np.take_along_axis(W, top, 1)
-    w = w / w.sum(1, keepdims=True)
-    q = np.floor(w * 255 + 1e-6).astype(int)
-    q[:, 0] += 255 - q.sum(1)
-    j = np.where(q > 0, top, 0)
-    n = np.round(N / (np.linalg.norm(N, axis=1, keepdims=True) + 1e-9) * 127).astype(np.int8)
-    raw = u16((V - lo) / (hi - lo)).T.tobytes() + u16(np.clip(UV, 0, 1)).T.tobytes() + n.T.tobytes() + j.astype(np.uint8).T.tobytes() + q.astype(np.uint8).T.tobytes() + T.astype("<u2").tobytes()
-    return raw, lo, hi
-
-
-def order(T, n):
-    """vertices in the order the triangles meet them: smaller files, faster drawing"""
-    _, first = np.unique(T.ravel(), return_index=True)
-    seq = T.ravel()[np.sort(first)]
-    new = np.full(n, -1)
-    new[seq] = np.arange(len(seq))
-    return seq, new[T]
-
-
 def image(name, k, size=None, mode="L"):
     im = Image.open(f"{OUT}/{name}_{k}.png").convert(mode)
-    return im.resize((size, size), Image.BOX) if size else im
+    return np.asarray(im.resize((size, size), Image.BOX) if size else im)
 
 
 def pack(name):
-    z = np.load(f"{OUT}/{name}.npz")
     k = SCALE[name]
-    seq, T = order(z["T"], len(z["V"]))
-    V, UV, N, W = z["V"][seq] * k, z["UV"][seq], z["N"][seq], z["W"][seq]
-    assert len(T) <= 20000 and len(V) < 60000, (name, len(T), len(V))
-    raw, lo, hi = meshblock(V, T, UV, N, W)
+    z = np.load(f"{OUT}/{name}.npz")
+    assert len(z["T"]) <= 20000 and len(z["V"]) < 60000, (name, len(z["T"]), len(z["V"]))
     K = z["K"].copy()
     K[:, :3, 3] *= k
-    head = dict(hero=name, scale=k, lo=[round(float(x), 5) for x in lo], hi=[round(float(x), 5) for x in hi], verts=len(V), tris=len(T),
-                bones=[dict(name=b, parent=PARENT.get(b), cf=[round(float(x), 6) for x in np.concatenate([K[i, :3, 3], K[i, :3, :3].ravel()])]) for i, b in enumerate(BONES)])
+    head = dict(hero=name, scale=k, bones=[dict(name=b, parent=PARENT.get(b), cf=[round(float(x), 6) for x in np.concatenate([K[i, :3, 3], K[i, :3, :3].ravel()])]) for i, b in enumerate(BONES)])
     p = Pack(head)
-    p.add("mesh", raw, kind="mesh")
+    for part in ("", "folded", "canopy"):
+        path = f"{OUT}/{name}{part and '_' + part}.npz"
+        if os.path.exists(path):
+            z = np.load(path)
+            raw, info = codec.mesh(z["V"] * k, z["T"], z["UV"], z["N"], z["W"])
+            p.add(part or "mesh", raw, kind="mesh", **info)
     for s in (1, 2, 3):
-        im = image(name, f"color{s}", None, "RGB").quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-        pal = np.zeros((256, 4), np.uint8)
-        c = np.array(im.getpalette(), np.uint8).reshape(-1, 3)
-        pal[:len(c), :3], pal[:, 3] = c, 255
-        p.add(f"color{s}", pal.tobytes() + np.asarray(im).tobytes(), kind="palette", w=im.width, h=im.height)
-    n = np.asarray(image(name, "normal", None, "RGB"))[..., :2]
-    p.add("normal", n.tobytes(), kind="normal", w=n.shape[1], h=n.shape[0])
-    for m in ("rough", "metal"):
-        a = np.asarray(image(name, m, 512))
-        p.add(m, a.tobytes(), kind="grey", w=512, h=512)
-    g = np.asarray(image(name, "glow", 512))
-    if g.max() > 40:
-        p.add("glow", g.tobytes(), kind="grey", w=512, h=512)
-    extra = f"{OUT}/{name}_canopy.npz"
-    if os.path.exists(extra):
-        z = np.load(extra)
-        seq, T = order(z["T"], len(z["V"]))
-        W = np.zeros((len(seq), len(BONES)))
-        W[:, BONES.index("WeapL")] = 1
-        raw, lo, hi = meshblock(z["V"][seq] * k, T, z["UV"][seq], z["N"][seq], W)
-        head["canopy"] = dict(lo=[round(float(x), 5) for x in lo], hi=[round(float(x), 5) for x in hi], verts=len(seq), tris=len(T))
-        p.add("canopy", raw, kind="mesh")
+        a = image(name, f"color{s}", None, "RGB")
+        p.add(f"colour{s}", codec.picture(a, "colour", FINE[f"colour{s}"]), kind="colour", w=a.shape[1], h=a.shape[0])
+    a = image(name, "normal", None, "RGB")[..., :2]
+    p.add("normal", codec.picture(a, "normal", FINE["normal"]), kind="normal", w=a.shape[1], h=a.shape[0])
+    for m in ("rough", "metal", "glow"):
+        a = image(name, m, 512)
+        if m != "glow" or a.max() > 40:
+            p.add(m, codec.picture(a, "grey", FINE[m]), kind="grey", w=512, h=512)
     os.makedirs(DIST, exist_ok=True)
     blob = p.write(os.path.join(DIST, name + ".bin"))
-    print(name, len(V), "vertices", len(T), "triangles", len(blob), "bytes", {k: v["size"] for k, v in head["parts"].items()}, flush=True)
-    return dict(file=name + ".bin", size=len(blob), sha=hashlib.sha256(blob).hexdigest(), blob=hashlib.sha1(b"blob %d\0" % len(blob) + blob).hexdigest())
+    print(name, len(blob), "bytes", {k: v["size"] for k, v in head["parts"].items()}, flush=True)
+    return dict(size=len(blob), sha=hashlib.sha256(blob).hexdigest())
 
 
 if __name__ == "__main__":

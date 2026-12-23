@@ -188,7 +188,10 @@ class Sheet:
         goal = max(8, count // 2)
         if len(T) > goal:
             # u and v ride along, so every kept point knows where on the cloth it sits
-            P, Q, col = fs.simplify(V.astype(np.float32), T.astype(np.int32), target_count=goal, agg=3, return_collapses=True)
+            for agg in (3, 4, 5, 6, 7):
+                P, Q, col = fs.simplify(V.astype(np.float32), T.astype(np.int32), target_count=goal, agg=agg, return_collapses=True)
+                if len(Q) <= goal * 1.04:
+                    break
             _, _, where = fs.replay_simplification(V.astype(np.float32), T.astype(np.int32), col)
             uv = np.zeros((len(P), 2))
             # nearest original point of those that melted into it

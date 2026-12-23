@@ -187,7 +187,7 @@ def swordcenser():
     sw = armingsword()
     # a small chapel of brass with a fire in it
     c = -1.9
-    hexd = lambda P: np.max(np.stack([np.abs(P[:, 0] * math.cos(a) + P[:, 2] * math.sin(a)) for a in (0, TAU / 6, TAU / 3)], 0), 0)
+    hexd = lambda P: np.max(np.stack([np.abs(P[:, 0] * math.cos(a) + P[:, 2] * math.sin(a)) for a in (TAU / 12, TAU / 4, TAU * 5 / 12)], 0), 0)
 
     def body(P):
         y = P[:, 1] - c
@@ -368,23 +368,23 @@ def umbrella():
     ribs = S(lambda P: np.maximum(np.hypot((np.hypot(P[:, 0], P[:, 2]) - prof(P[:, 1]) * 1.10), P[:, 0] * 0) * 0 + np.hypot(np.hypot(P[:, 0], P[:, 2]) - prof(P[:, 1]) * 1.12, (saw(ang(P) * 10 / TAU + 0.9 * np.sin(P[:, 1] * 0.8) * 5 / math.pi * 0 ) - 0.5) * TAU / 10 * prof(P[:, 1])) - 0.012, np.maximum(0.62 - P[:, 1], P[:, 1] - 3.3)).astype(F), STEEL)
     tie = U(ringat(1.36, 0.268, 0.024, LACE), ringat(1.44, 0.258, 0.016, LACE), tube([(0, 1.38, -0.27), (0.03, 1.20, -0.30), (0.02, 1.0, -0.30)], [0.02, 0.026, 0.008], LACE))
     tip = U(edge2(3.30, 4.15, taper(0.085, 0.060, 0.45), taper(0.034, 0.02, 0.2), None, "diamond"), spin([(0, 3.22), (0.07, 3.22), (0.085, 3.28), (0.06, 3.40), (0, 3.42)], TRIM))
-    return [("R", U(sh, can, ribs, tie, tip), ((-0.34, -1.06, -0.36), (0.34, 4.2, 0.36)), 1500)]
+    return [("R", U(sh, tip), ((-0.2, -1.06, -0.2), (0.2, 4.2, 0.2)), 700), ("R", U(can, ribs, tie), ((-0.34, 0.60, -0.36), (0.34, 3.4, 0.36)), 1000, "folded", 1.35), ("R", canopy(), ((-1.95, 2.2, -1.95), (1.95, 3.5, 1.95)), 1300, "canopy", 0.62)]
 
 
 def canopy():
-    """the open umbrella, shown on the left hand while it guards"""
-    M = frame(0, 0.2, -0.9, -90, 0, 0)
-    R = 1.80
+    """the open umbrella: a round roof on the shaft that catches thrusts"""
+    R, y0 = 1.80, 2.96
     a_ = lambda P: np.arctan2(P[:, 0], P[:, 2])
     r_ = lambda P: np.hypot(P[:, 0], P[:, 2])
-    scal = lambda P: 1 - 0.055 * np.abs(np.sin(a_(P) * 5))
-    top = lambda P: 0.20 - 0.62 * (r_(P) / R) ** 1.7 - 0.05 * np.abs(np.sin(a_(P) * 5)) * (r_(P) / R)
-    c = S(lambda P: np.maximum((np.abs(P[:, 1] - top(P)) - 0.012) * 0.75, r_(P) - R * scal(P)).astype(F), CLOTH)
-    c = c.paint(lambda P, m: np.where((np.abs(r_(P) - R * 0.86) < 0.045) | (r_(P) < 0.24), CLOTH2, m))
-    rib = S(lambda P: np.maximum(np.hypot(P[:, 1] - top(P) - 0.018, (saw(a_(P) * 10 / TAU + 0.5) - 0.5) * TAU / 10 * np.maximum(r_(P), 0.05)) - 0.018, r_(P) - R * 1.03).astype(F), WOOD)
-    hub = spin([(0, 0.42), (0.03, 0.36), (0.07, 0.24), (0.10, 0.17), (0.08, 0.05), (0, 0.05)], TRIM)
-    pole = tube([(0, 0.2, 0), (0, -0.95, 0)], 0.04, WOOD)
-    return U(c, rib, hub, pole).at(M)
+    fold = lambda P: np.abs(np.sin(a_(P) * 5))
+    scal = lambda P: 1 - 0.060 * fold(P)
+    top = lambda P: y0 + 0.20 - 0.62 * (r_(P) / R) ** 1.7 - 0.06 * fold(P) * (r_(P) / R)
+    c = S(lambda P: np.maximum((np.abs(P[:, 1] - top(P)) - 0.014) * 0.75, np.maximum(r_(P) - R * scal(P), 0.05 - r_(P))).astype(F), CLOTH)
+    c = c.paint(lambda P, m: np.where((np.abs(r_(P) - R * 0.84) < 0.045) | (np.abs(r_(P) - R * 0.76) < 0.014) | (r_(P) < 0.26), CLOTH2, m))
+    rib = S(lambda P: np.maximum(np.hypot(P[:, 1] - top(P) + 0.020, (saw(a_(P) * 10 / TAU + 0.5) - 0.5) * TAU / 10 * np.maximum(r_(P), 0.05)) - 0.018, r_(P) - R * 1.02).astype(F), WOOD)
+    prop = tube([(0, y0 - 0.62, 0.05), (0, y0 - 0.10, 0.92)], 0.014, WOOD).ring(10)
+    hub = U(spin([(0.03, 0.30), (0.075, 0.26), (0.10, 0.17), (0.08, 0.06), (0.03, 0.06)], TRIM).move(0, y0, 0), cyl(0.075, 0.05, 0.015, TRIM).move(0, y0 - 0.64, 0))
+    return U(c, rib, prop, hub)
 
 
 def mancatcher():
@@ -472,9 +472,9 @@ def onefan():
     for i in range(n + 1):
         t = -A + 2 * A * i / n
         c, s = math.cos(t), math.sin(t)
-        x = 0.036 * (1 if i % 2 == 0 else -1) * 0.6
-        ribs.append(tube([(x * 0.2, r0 * 0.4 * c, r0 * 0.4 * s), (x, 0.9 * c, 0.9 * s), (x, (R + 0.06) * c, (R + 0.06) * s)], [0.030, 0.026, 0.010], STEEL))
-    guard = [tube([(0, 0.05 * math.cos(t), 0.05 * math.sin(t)), (0, (R + 0.10) * math.cos(t), (R + 0.10) * math.sin(t))], [0.045, 0.028], TRIM).scale(1.0, 1, 1) for t in (-A, A)]
+        z = R - 0.13
+        ribs.append(tube([(0.002, r0 * 0.4 * c, r0 * 0.4 * s), (0.024, 0.9 * c, 0.9 * s), (0.038, z * c, z * s)], [0.030, 0.026, 0.012], STEEL))
+    guard = [tube([(0, 0.05 * math.cos(t), 0.05 * math.sin(t)), (0, (R - 0.02) * math.cos(t), (R - 0.02) * math.sin(t))], [0.045, 0.028], TRIM).scale(1.0, 1, 1) for t in (-A, A)]
     piv = U(cyl(0.10, 0.075, 0.02, TRIM).rot(0, 0, 90), ball(0.05, GLOW).move(0.075, 0, 0).mir())
     hd = U(tube([(0, -0.02, 0), (0, -0.30, 0)], [0.05, 0.045], LEATHER), grip(-0.32, -0.02, 0.05, LEATHER, 0.05, 0.009), tube([(0, -0.32, 0), (0.03, -0.52, 0.04), (0.0, -0.64, 0.03)], 0.014, LACE), tassel(-0.62, 0.065, 0.42, LACE, 5))
     return U(leaf, *ribs, *guard, piv, hd)
@@ -518,7 +518,7 @@ def cutlasspistol():
     lockp = U(slab(curve([(-0.16, 0.0), (0.0, 0.06), (0.24, 0.045), (0.30, 0.0), (0.2, -0.045), (0.0, -0.05)], 5), 0.012, 0.004, STEEL).rot(0, 0, 90).rot(0, 90, 0).move(0.088, 0.16, 0.0),
               tube(curve([(0.10, 0.06, 0.02), (0.11, 0.0, -0.10), (0.11, 0.10, -0.20), (0.11, 0.18, -0.17)], 5, False), 0.024, STEEL), box(0.03, 0.035, 0.03, 0.008, STEEL).move(0.11, 0.19, -0.16), tube([(0.10, 0.30, -0.08), (0.11, 0.27, -0.20)], [0.03, 0.022], STEEL), ball(0.022, TRIM).move(0.105, 0.05, 0.03))
     trig = U(tube(curve([(0, 0.18, 0.08), (0, 0.10, 0.18), (0, -0.04, 0.18), (0, -0.08, 0.10)], 5, False), 0.014, TRIM), tube([(0, 0.07, 0.07), (0, 0.04, 0.14)], 0.013, STEEL))
-    rod = tube([(0, 0.55, 0.055), (0, 1.22, 0.04)], 0.014, WOOD)
+    rod = tube([(0, 0.55, 0.050), (0, 1.09, 0.026)], 0.014, DARK)
     gun = carve(U(stock, barrel, butt, lockp, trig, rod), lambda P: scroll(P, 9, 4) * (P[:, 1] < 0.0) * (P[:, 1] > -0.30), 0.004, TRIM)
     return [("R", sw, ((-0.3, -0.66, -0.52), (0.3, 3.2, 0.62)), 1300), ("L", gun, ((-0.18, -0.56, -0.26), (0.18, 1.42, 0.46)), 1100)]
 
@@ -595,8 +595,10 @@ ALL = dict(bellmaul=bellmaul, swordcenser=swordcenser, gateshield=gateshield, lo
 
 def parts(kind, m):
     out = []
-    for hand, solid, where, tris in ALL[kind]():
+    for hand, solid, where, tris, *more in ALL[kind]():
         M = m.K["Hand" + hand]
         f = lambda P, y=M[:3, 1]: np.tile(y, (len(P), 1))
         out.append(Part("weapon" + hand, solid, where, tris, "Weap" + hand, step=0.0125, size=1.35, place=M, flow=f, seed=50))
+        if more:  # pieces that come and go: the folded and the open umbrella
+            out[-1].group, out[-1].size = more[0], more[1]
     return out

@@ -756,7 +756,8 @@ def monkeyhead(m):
     eyes = ball(0.062, EYE).move(ex, ey, ez + 0.012).mir()
     # heart-shaped bare face, fur around it
     heart = lambda P: 0.30 - np.hypot(np.maximum(x(P) - 0.075, 0) * 1.05, (P[:, 1] + 0.035) * 0.80 - 0.05 * bump(x(P), 0.06)) - 0.018 * noise(P * 16, 1, 3)
-    furry = S(lambda P: smin(h(P), ears(P), 0.03) - (0.030 + 0.020 * noise(P * [15, 7, 15], 1, 5, 2)) * step(0.02, -0.05, np.where(P[:, 2] < -0.05, heart(P), -1)) - 0.075 * step(-0.02, -0.14, np.where(P[:, 2] < 0.10, heart(P), 0)) * bump(x(P) - 0.36, 0.13) * bump(P[:, 1] + 0.12, 0.20))
+    furry = S(lambda P: smin(h(P), ears(P), 0.03) - (0.030 + 0.020 * noise(P * [15, 7, 15], 1, 5, 2)) * step(0.02, -0.05, np.where(P[:, 2] < -0.05, heart(P), -1)) - (0.105 + 0.05 * noise(P * [26, 9, 26], 1, 9)) * step(-0.01, -0.10, np.where(P[:, 2] < 0.12, heart(P), 0)) * bump(x(P) - 0.34, 0.17) * bump(P[:, 1] + 0.14, 0.27)
+                     - (0.040 + 0.03 * noise(P * [30, 8, 30], 1, 4)) * bump(heart(P) + 0.045, 0.04) * (P[:, 2] < -0.05))
     head = U(furry, lids, k=0.010)
     head = X(head, half((0, -1, 0), 0.60))
     neck_ = S(lambda P: (np.hypot(P[:, 0], P[:, 2] - 0.02) - 0.255 - 0.02 * noise(P * [9, 4, 9], 1, 2)) * 0.95)
@@ -911,9 +912,10 @@ def tricorn(m):
     patch = U(X(S(lambda P: np.abs(H_(P) - 0.045) - 0.014, LEATHER), S(lambda P: ((np.hypot((P[:, 0] - 0.12) / 0.085, (P[:, 1] - e[1] + 0.012) / 0.080) - 1) * 0.08).astype(F)), half((0, 0, 1), 0)), S(lambda P: np.maximum(np.abs(H_(P) - 0.052) - 0.010, np.abs(P[:, 1] - e[1] - 0.045 + 0.55 * (P[:, 0] - 0.12) * np.where(P[:, 2] < 0, 1, -1)) - 0.014).astype(F), LEATHER))
     out.append(hair(m, 0.055, 0.17, -0.44, -0.24, tris=800, seed=11, volume=0.03, wild=0.03))
     out.append(mane(m, 1.10, 0.37, 0.15, 760, 9, 0.05, tip=0.65))
-    lk = [lock([(s_ * 0.27, e[1] + 0.10, -0.30), (s_ * 0.38, e[1] - 0.16, -0.26), (s_ * 0.35, e[1] - 0.46, -0.30), (s_ * 0.42, e[1] - 0.76, -0.42), (s_ * 0.36, e[1] - 1.02, -0.50)], 0.075, 0.010) for s_ in (1, -1)]
-    lk += [lock([(s_ * 0.33, e[1] + 0.04, -0.12), (s_ * 0.44, e[1] - 0.26, -0.10), (s_ * 0.42, e[1] - 0.60, -0.16), (s_ * 0.50, e[1] - 0.92, -0.30)], 0.080, 0.010) for s_ in (1, -1)]
-    out.append(hat(m, U(*lk, k=0.02), (-0.64, e[1] - 1.12, -0.64), (0.64, e[1] + 0.22, 0.04), 620, "locks", flow=lambda P: np.tile([[0.1, -1.0, 0]], (len(P), 1))))
+    lk = [braid([(s_ * 0.29, e[1] + 0.10, -0.29), (s_ * 0.36, e[1] - 0.16, -0.27), (s_ * 0.34, e[1] - 0.46, -0.31), (s_ * 0.38, e[1] - 0.74, -0.43), (s_ * 0.35, e[1] - 0.96, -0.50)], 0.052) for s_ in (1, -1)]
+    lk += [lock([(s_ * 0.35, e[1] + 0.06, -0.10 + 0.13 * i), (s_ * (0.43 + 0.02 * i), e[1] - 0.20, -0.09 + 0.12 * i), (s_ * (0.39 + 0.03 * i), e[1] - 0.44, -0.12 + 0.11 * i), (s_ * (0.46 + 0.01 * i), e[1] - 0.70 + 0.08 * i, -0.20 + 0.12 * i)], 0.066, 0.012) for s_ in (1, -1) for i in range(3)]
+    lk += [torus(0.050, 0.014, TRIM).move(s_ * 0.355, e[1] - 0.86, -0.468) for s_ in (1, -1)]
+    out.append(hat(m, U(*lk, k=0.02), (-0.64, e[1] - 1.14, -0.64), (0.64, e[1] + 0.22, 0.34), 760, "locks", flow=lambda P: np.tile([[0.1, -1.0, 0]], (len(P), 1))))
     out[-1].skin = neckskin
     # the hat: a round crown, a brim folded up on three sides
     y0 = e[1] + 0.20

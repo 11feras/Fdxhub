@@ -34,7 +34,10 @@ def light(p, share=1.0):
     own = p.local or p.solid
     V, T = p.raw
     if len(T) > want:
-        V, T = fs.simplify(V.astype(F), T.astype(np.int32), target_count=want, agg=4)
+        for agg in (4, 5, 6, 7):  # the higher, the bolder
+            V, T = fs.simplify(V.astype(F), T.astype(np.int32), target_count=want, agg=agg)
+            if len(T) <= want * 1.02:
+                break
     V = snap(own, V.astype(F), 3, 0.005, 0.03).astype(float)
     if p.local is not None:
         V = V @ p.frame[:3, :3].T + p.frame[:3, 3]
@@ -254,7 +257,8 @@ def build(hero, fast=False):
     say = lambda *a: print("  %5.1fs" % (time.time() - t0), *a, flush=True)
     parts = hero.parts
     share = 1.0
-    for go in range(4):
+    group = [getattr(p, "group", "") for p in parts]
+    for go in range(7):
         low = [light(p, share) for p in parts]
         say("meshes", sum(len(l[1]) * (2 if p.twin else 1) for l, p in zip(low, parts)))
         # what nobody can see is thrown away
@@ -267,8 +271,12 @@ def build(hero, fast=False):
                 tag.append((i, side, len(T)))
                 n += len(V)
         AV, AT = np.concatenate(Vs), np.concatenate(Ts)
-        cast = Caster(AV, AT)
-        vis = seen(AV, AT, cast)
+        # pieces that come and go never hide the rest of the hero
+        of = np.repeat([group[i] for i, _, _ in tag], [m for _, _, m in tag])
+        vis = np.zeros(len(AT), bool)
+        for g in sorted(set(group)):
+            w = of == g
+            vis[w] = seen(AV, AT[w], Caster(AV, AT[(of == g) | (of == "")]))
         keep, k = [None] * len(parts), 0
         for i, side, m in tag:
             v = vis[k:k + m]
@@ -290,7 +298,7 @@ def build(hero, fast=False):
         if total <= hero.budget:
             break
         say("too heavy:", total)
-        share *= hero.budget / total * 0.985
+        share *= (hero.budget / total) ** 1.35 * 0.985
     say("seen", sum(len(l[1]) * (2 if p.twin else 1) for l, p in zip(low, parts)), "triangles")
     # sheets bring their own pattern: the front, the back at half size, the hem as a strip
     jobs, back = [], []
@@ -429,20 +437,22 @@ def build(hero, fast=False):
     D_ = hemi(gn, kr, 5)
     acc = np.zeros(len(o))
     # the finished mesh is what throws shadows
-    MV, MT = [], []
-    for i, p in enumerate(parts):
-        w = TP == i
-        if not w.any():
-            continue
-        v = P3[w].reshape(-1, 3)
-        MV.append(v)
-        if p.twin:
-            MV.append(P3[w][:, ::-1].reshape(-1, 3) * [-1, 1, 1])
-    MV = np.concatenate(MV)
-    cast = Caster(MV, np.arange(len(MV)).reshape(-1, 3))
-    for q in range(kr):
-        r = cast.dist(o + gn * 0.022, D_[q])
-        acc += np.clip(r / 0.9, 0, 1) ** 0.7
+    texel = np.array(group)[TP[ti[sel]]]
+    for g in sorted(set(group)):
+        MV = []
+        for i, p in enumerate(parts):
+            w = TP == i
+            if not w.any() or group[i] not in ("", g):
+                continue
+            MV.append(P3[w].reshape(-1, 3))
+            if p.twin:
+                MV.append(P3[w][:, ::-1].reshape(-1, 3) * [-1, 1, 1])
+        MV = np.concatenate(MV)
+        cast = Caster(MV, np.arange(len(MV)).reshape(-1, 3))
+        w = np.flatnonzero(texel == g)
+        for q in range(kr):
+            r = cast.dist(o[w] + gn[w] * 0.022, D_[q][w])
+            acc[w] += np.clip(r / 0.9, 0, 1) ** 0.7
     A = np.full((SIZE, SIZE), np.nan)
     A[ys[sel], xs[sel]] = acc / kr
     ok = ~np.isnan(A[::2, ::2])
@@ -498,6 +508,8 @@ def build(hero, fast=False):
     say("maps saved")
     # corners that agree in place, normal and texture become one vertex
     out = export(hero, P3, UV, N, Tn, TP, cid)
+    for g in sorted(set(group) - {""}):
+        export(hero, P3, UV, N, Tn, TP, cid, g)
     say("done:", len(out["V"]), "vertices", len(out["T"]), "triangles")
     return out
 
@@ -514,12 +526,12 @@ def weights(p, P, left=False):
 BONES = B.BONES + ["WeapR", "WeapL"]
 
 
-def export(hero, P3, UV, N, Tn, TP, cid):
+def export(hero, P3, UV, N, Tn, TP, cid, group=""):
     V, T, U, NN, W = [], [], [], [], []
     n = 0
     for i, p in enumerate(hero.parts):
         w = TP == i
-        if not w.any():
+        if not w.any() or getattr(p, "group", "") != group:
             continue
         c = cid[w].ravel()
         _, first, inv = np.unique(c, return_index=True, return_inverse=True)
@@ -543,7 +555,7 @@ def export(hero, P3, UV, N, Tn, TP, cid):
     K = dict(hero.man.K)
     K["WeapR"], K["WeapL"] = K["HandR"], K["HandL"]
     out["K"] = np.stack([K[b] for b in BONES])
-    np.savez_compressed(f"{OUT}/{hero.name}.npz", **out)
+    np.savez_compressed(f"{OUT}/{hero.name}{group and '_' + group}.npz", **out)
     return out
 
 
