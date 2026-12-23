@@ -4,7 +4,7 @@
 -- Pad:      hold L2 guard mode, right stick guard side, R1 light, R2 heavy, Square guardbreak, Cross dodge,
 --           Circle feint, Triangle skill, L1 wrath, L3 sprint, R3 next enemy, Share pause
 -- Keyboard: mouse guard side, left and right click, E guardbreak, Space dodge, Q feint, F skill, R wrath,
---           Tab lock, Shift sprint, M pause
+--           Tab lock, T next enemy, Shift sprint, M pause
 local UserInputService = game:GetService("UserInputService")
 local Ui = require(script.Parent.UiKit)
 local Glyph = require(script.Parent.Glyph)
@@ -146,7 +146,7 @@ function Input:key(code, down)
 	if KEYS[code] then self:act(KEYS[code])
 	elseif PAD[code] then self:act(PAD[code])
 	elseif SIDES[code] then self:setGuard(SIDES[code])
-	elseif code == K.ButtonR3 then self.hooks.target()
+	elseif code == K.ButtonR3 or code == K.T then self.hooks.target()
 	elseif code == K.ButtonL3 then self.padSprint = not self.padSprint
 	elseif code == K.Tab or code == K.LeftControl then
 		if self.lockMode == "Always" then self.hooks.target() else self:wish(not self.want) end

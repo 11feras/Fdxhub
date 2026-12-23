@@ -25,7 +25,7 @@ local XBOX = {
 local KEYS = {
 	move = { "key", "WASD", GREY }, guard = { "key", "MOUSE", GREY }, look = { "key", "MOUSE", GREY }, light = { "key", "LEFT CLICK", GREY, "LMB" }, heavy = { "key", "RIGHT CLICK", GREY, "RMB" },
 	gb = { "key", "E", GREY }, dodge = { "key", "SPACE", GREY }, feint = { "key", "Q", GREY }, special = { "key", "F", GREY }, wrath = { "key", "R", GREY },
-	lock = { "key", "TAB", GREY }, target = { "key", "TAB", GREY }, sprint = { "key", "SHIFT", GREY }, menu = { "key", "M", GREY }, pick = { "key", "ENTER", GREY }, back = { "key", "BACKSPACE", GREY },
+	lock = { "key", "TAB", GREY }, target = { "key", "T", GREY }, sprint = { "key", "SHIFT", GREY }, menu = { "key", "M", GREY }, pick = { "key", "ENTER", GREY }, back = { "key", "BACKSPACE", GREY },
 	prev = { "key", "Z", GREY }, next = { "key", "C", GREY },
 }
 local TOUCH = {

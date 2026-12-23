@@ -11,6 +11,9 @@ original; the Jade Court heroes come from public-domain Chinese classics in our 
 - `tests` — runs without Studio: `tests/run.sh` checks the combat rules, then plays the real server and client
   against each other (menu, whole matches with pad, mouse and touch, pause, training, story, 2v2) with lag and loss
 
+`tools/pack.py` writes `dist/oathsteel.json`, and `tools/install.luau`, run once in Studio's command bar, fetches it
+and puts the game in the open place.
+
 Build with Rojo: `rojo build oathsteel/default.project.json -o Oathsteel.rbxl`.
 
 Story (`Shared/Story`), training steps (`Shared/Drills`) and saved progress (`OathsteelServer/Profile`) are plain
@@ -25,7 +28,7 @@ data failed to load is never saved over. Saving needs a published place.
 | Light / heavy (parry) | R1 / R2 | left / right button |
 | Grab / dodge / feint / skill | □ / ✕ / ○ / △ | E / Space / Q / F |
 | Wrath / lock on / run | L1 / L2 / L3 | R / Tab / Shift |
-| Next enemy / pause | R3 / Share | arrows / P |
+| Next enemy / pause | R3 / Share | T / P |
 
 ## Voices
 

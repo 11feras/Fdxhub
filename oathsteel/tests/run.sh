@@ -4,6 +4,7 @@ cd "$(dirname "$0")" || exit 1
 mkdir -p shots
 run() { n=$1; shift; "$@" > "shots/$n.txt" 2>&1 || echo "FAILED $n"; }
 lune run compile.luau
+python3 ../tools/pack.py > /dev/null && lune run install.luau
 selene --display-style quiet ../src | grep -v "^Results\|^0 " | grep "error" | head
 run unit lune run unit.luau & run pad lune run duel.luau pad & run keys lune run duel.luau keys & run touch lune run duel.luau touch & wait
 for m in pause training lock unplug; do run "$m" lune run modes.luau "$m" & done; wait
