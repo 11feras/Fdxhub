@@ -82,7 +82,7 @@ function LAND.Frosthold(S, g, field, rng, paved)
 		S:box(CF(x, h / 2 - 8, z) * a, V3(w, h + 16, w), M.Rock)
 		S:box(CF(x, h, z) * a, V3(w, 3.6, w), M.Snow)
 	end
-	local out, step = field and 12.5 or 17, 11
+	local out, step = 17, 11
 	for _, side in { -1, 1 } do
 		for t = -g.hx - 14, g.hx + 14, step do
 			pile(t, side * (g.hz + out), rng:NextNumber(14, 30))
@@ -137,6 +137,7 @@ function LAND.Moongarden(S, g, field, rng, paved)
 		-- a terrace in the middle of the lake
 		S:box(CF(0, -22, 0), V3(760, 20, 760), M.Water)
 		local more = paved and -1.4 or 0
+		if paved then S:colours({ [M.Limestone] = rgb(48, 48, 56) }) end -- seen only through the joints of the floor
 		plate(S, g.hx + more, g.hz + more, M.Limestone, M.Rock, 40, g.solids, paved and 0.8)
 		for _, s in g.solids do
 			if s.pit then S:box(CF(s.x, -22, s.z), V3((s.hx + HALF) * 2, 20, (s.hz + HALF) * 2), M.Water) end
