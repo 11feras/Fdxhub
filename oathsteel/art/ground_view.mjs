@@ -12,7 +12,8 @@ const opt = Object.fromEntries(rest.map(a => a.split("=")))
 const [w, h] = (opt.size || "960x540").split("x").map(Number)
 const d = JSON.parse(fs.readFileSync(file))
 
-// ---- terrain: how full every cell is and with what
+// ---- terrain: how full every cell is and with what. The surface of a cell that is full lies half a cell
+// outside it, one that holds little ends near its middle (see Client/Land.luau)
 const NX = 190, NY = 78, NZ = 190, X0 = -380, Y0 = -84, Z0 = -380, C = 4
 const occ = new Float32Array(NX * NY * NZ), kind = new Uint8Array(NX * NY * NZ), names = ["Air"]
 let water = null
@@ -42,22 +43,22 @@ const P = [], N = [], K = [], I = [], at = new Int32Array(NX * NY * NZ).fill(-1)
 const lin = v => Math.pow(v, 2.2)
 for (let y = 0; y < NY - 1; y++) for (let z = 0; z < NZ - 1; z++) for (let x = 0; x < NX - 1; x++) {
 	const v = []; let in_ = 0
-	for (let q = 0; q < 8; q++) { const o = occ[idx(x + (q & 1), y + (q >> 1 & 1), z + (q >> 2))]; v.push(o); if (o > .5) in_++ }
+	for (let q = 0; q < 8; q++) { const o = occ[idx(x + (q & 1), y + (q >> 1 & 1), z + (q >> 2))]; v.push(o); if (o > .02) in_++ }
 	if (in_ == 0 || in_ == 8) continue
 	let n = 0, s = [0, 0, 0]
-	for (const [a, b] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) if (v[a] > .5 != v[b] > .5) { const t = (.5 - v[a]) / (v[b] - v[a]); n++; for (let i = 0; i < 3; i++) s[i] += (a >> i & 1) + ((b >> i & 1) - (a >> i & 1)) * t }
+	for (const [a, b] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) if (v[a] > .02 != v[b] > .02) { const t = v[a] > .02 ? v[a] : 1 - v[b]; n++; for (let i = 0; i < 3; i++) s[i] += (a >> i & 1) + ((b >> i & 1) - (a >> i & 1)) * t }
 	at[idx(x, y, z)] = P.length / 3
 	P.push(X0 + (x + .5 + s[0] / n) * C, Y0 + (y + .5 + s[1] / n) * C, Z0 + (z + .5 + s[2] / n) * C)
 	const g = [0, 1, 2].map(i => { let e = 0; for (let q = 0; q < 8; q++) e += (q >> i & 1 ? 1 : -1) * v[q]; return -e }), L = Math.hypot(...g) || 1
 	N.push(g[0] / L, g[1] / L, g[2] / L)
 	const c = [0, 0, 0]; let W = 0
-	for (let q = 0; q < 8; q++) if (v[q] > .5) { const m = names[kind[idx(x + (q & 1), y + (q >> 1 & 1), z + (q >> 2))]], co = d.colours[m] || BASE[m] || [.5, .5, .5], w = 1 + 3 * (q >> 1 & 1); for (let i = 0; i < 3; i++) c[i] += co[i] * w; W += w }
+	for (let q = 0; q < 8; q++) if (v[q] > .02) { const m = names[kind[idx(x + (q & 1), y + (q >> 1 & 1), z + (q >> 2))]], co = d.colours[m] || BASE[m] || [.5, .5, .5], w = 1 + 3 * (q >> 1 & 1); for (let i = 0; i < 3; i++) c[i] += co[i] * w; W += w }
 	K.push(...c.map(q => lin(q / W)))
 }
 for (let y = 1; y < NY - 1; y++) for (let z = 1; z < NZ - 1; z++) for (let x = 1; x < NX - 1; x++) {
-	const a = occ[idx(x, y, z)] > .5
+	const a = occ[idx(x, y, z)] > .02
 	for (const [b, q] of [[idx(x + 1, y, z), [[0, -1, -1], [0, 0, -1], [0, 0, 0], [0, -1, 0]]], [idx(x, y + 1, z), [[-1, 0, -1], [-1, 0, 0], [0, 0, 0], [0, 0, -1]]], [idx(x, y, z + 1), [[-1, -1, 0], [0, -1, 0], [0, 0, 0], [-1, 0, 0]]]]) {
-		if (a == occ[b] > .5) continue
+		if (a == occ[b] > .02) continue
 		const v = q.map(o => at[idx(x + o[0], y + o[1], z + o[2])])
 		if (v.includes(-1)) continue
 		I.push(...(a ? [v[0], v[1], v[2], v[0], v[2], v[3]] : [v[0], v[2], v[1], v[0], v[3], v[2]]))

@@ -15,6 +15,7 @@ local Remotes = Root.Remotes
 Players.CharacterAutoLoads = false -- the game draws its own warriors, never Roblox avatars
 -- the arena is saved in the place; rebuild what is missing if someone deleted it or synced code only
 local World = require(Root.Client.World)
+local Land = require(Root.Client.Land)
 if not workspace:FindFirstChild("OathWorld") then World.build()
 elseif not workspace.OathWorld:GetAttribute("Land") then task.defer(World.land) end
 
@@ -96,6 +97,20 @@ local function open(modeName, people, level, foe)
 	matches[nextId] = m
 	for _, p in people do matchOf[p.player] = m end
 	m:begin()
+end
+
+-- in a test in Studio the land of the newest match lies on the server as well (see Client.Land)
+local STUDIO = RunService:IsStudio()
+local laid = "Causeway"
+local function lay()
+	local last = 0
+	for id in matches do last = math.max(last, id) end
+	local m = matches[last]
+	local key = m and m.map .. (m.ground.zones and "+" or "") or "Causeway"
+	if key == laid then return end
+	laid = key
+	local models = Root:FindFirstChild("Models")
+	Land.lay(m and m.map or "Causeway", m and m.modeName, models ~= nil and models:FindFirstChild("Grounds") ~= nil)
 end
 
 local function unqueue(player)
@@ -244,4 +259,5 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 		end
 	end
+	if STUDIO then lay() end
 end)

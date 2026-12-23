@@ -394,7 +394,7 @@ return function(o)
 	local services = {
 		ReplicatedStorage = { WaitForChild = function(_, k) return ref("ReplicatedStorage/" .. k) end },
 		Players = { PlayerRemoving = signal(), PlayerAdded = signal(), GetPlayers = function() return { me } end, LocalPlayer = { WaitForChild = function(_, k) return k == "PlayerGui" and host or { FindFirstChild = function() end } end } },
-		RunService = { Heartbeat = heartbeat, RenderStepped = rs, BindToRenderStep = function(_, name, _, fn) bound[name] = fn end },
+		RunService = { IsStudio = function() return true end, Heartbeat = heartbeat, RenderStepped = rs, BindToRenderStep = function(_, name, _, fn) bound[name] = fn end },
 		StarterGui = { SetCoreGuiEnabled = function() end, SetCore = function() end },
 		UserInputService = U, GuiService = G, TweenService = TweenService,
 		HapticService = { SetMotor = function(_, _, m, v) motors[m.Name] = v l.rumble = math.max(l.rumble or 0, v) end },

@@ -5,6 +5,7 @@ local Lighting = game:GetService("Lighting")
 local Config = require(script.Parent.Parent.Shared.Config)
 local Heroes = require(script.Parent.Parent.Shared.Heroes)
 local Emblems = require(script.Parent.Parent.Shared.Emblems)
+local Land = require(script.Parent.Land)
 local V3, CF, A, rad = Vector3.new, CFrame.new, CFrame.Angles, math.rad
 local M = Enum.Material
 local World = {}
@@ -232,24 +233,7 @@ end
 
 -- lava far below and mountains around
 function World.land()
-	local rng = Random.new(78)
-	local T = workspace.Terrain
-	T:Clear()
-	T:FillBlock(CF(0, -74, 0), V3(620, 14, 620), M.CrackedLava)
-	for i = 1, 34 do
-		local a = i / 34 * math.pi * 2 + rng:NextNumber(-0.05, 0.05)
-		local d, h = rng:NextNumber(290, 350), rng:NextNumber(70, 170)
-		local base = rng:NextNumber(52, 74)
-		for k = 0, 9 do
-			local u = k / 9
-			local jx, jz = rng:NextNumber(-1, 1) * 7 * (1 - u), rng:NextNumber(-1, 1) * 7 * (1 - u)
-			T:FillCylinder(CF(math.cos(a) * d + jx, -72 + h * (u + 0.05), math.sin(a) * d + jz) * A(rng:NextNumber(-0.12, 0.12), 0, rng:NextNumber(-0.12, 0.12)), h / 8, math.max(4, base * (1 - u) ^ 1.25), u > 0.3 and M.Rock or M.Basalt)
-		end
-	end
-	if not T:FindFirstChildOfClass("Clouds") then Instance.new("Clouds").Parent = T end
-	T:SetMaterialColor(M.CrackedLava, Color3.fromRGB(255, 92, 28))
-	T:SetMaterialColor(M.Rock, Color3.fromRGB(74, 66, 72))
-	T:SetMaterialColor(M.Basalt, Color3.fromRGB(48, 42, 48))
+	Land.lay("Causeway")
 	workspace.OathWorld:SetAttribute("Land", true)
 end
 

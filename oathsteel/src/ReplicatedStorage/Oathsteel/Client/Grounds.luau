@@ -7,6 +7,7 @@ local Shared = script.Parent.Parent.Shared
 local Maps = require(Shared.Maps)
 local World = require(script.Parent.World)
 local Scenery = require(script.Parent.Scenery)
+local Land = require(script.Parent.Land)
 local V3, CF, A, rad = Vector3.new, CFrame.new, CFrame.Angles, math.rad
 local M = Enum.Material
 local rgb = Color3.fromRGB
@@ -279,136 +280,6 @@ local function rise(c, r)
 	end
 end
 
----------------------------------------------------------------- the land under and around a map
-local function peaks(T, rng, near, far, high, rock, cap, base)
-	for i = 1, 26 do
-		local a = i / 26 * math.pi * 2 + rng:NextNumber(-0.08, 0.08)
-		local d, h = rng:NextNumber(near, far), rng:NextNumber(high * 0.45, high)
-		local wide = h * rng:NextNumber(0.5, 0.68)
-		local lx, lz = rng:NextNumber(-1, 1) * wide * 0.3, rng:NextNumber(-1, 1) * wide * 0.3
-		for k = 0, 11 do
-			local u = k / 12
-			local jag = rng:NextNumber(0.86, 1.14)
-			T:FillCylinder(CF(math.cos(a) * d + lx * u, base + h * (u + 0.04), math.sin(a) * d + lz * u) * A(rng:NextNumber(-0.2, 0.2), 0, rng:NextNumber(-0.2, 0.2)), h / 9, math.max(4, wide * (1 - u) * jag), u > 0.42 and cap or rock)
-		end
-	end
-end
--- a plate with drops cut through it
-local function plate(T, hx, hz, top, under, deep, solids, low)
-	low = low or 0 -- how far the ground lies below the feet, where a floor is laid over it
-	T:FillBlock(CF(0, -deep / 2 - 2, 0), V3(hx * 2, deep - 4, hz * 2), under)
-	T:FillBlock(CF(0, -2 - low / 2, 0), V3(hx * 2, 4 - low, hz * 2), top)
-	for _, s in solids do
-		if s.pit then T:FillBlock(CF(s.x, -deep / 2 + 3, s.z) * A(0, s.a or 0, 0), V3(s.hx * 2, deep + 8, s.hz * 2), M.Air) end
-	end
-end
-local LAND = {}
-function LAND.Frosthold(T, g, field, rng)
-	T:SetMaterialColor(M.Snow, rgb(222, 230, 242))
-	T:SetMaterialColor(M.Rock, rgb(92, 96, 110))
-	T:SetMaterialColor(M.Ground, rgb(112, 100, 92))
-	T:SetMaterialColor(M.Glacier, rgb(140, 178, 206))
-	T:SetMaterialColor(M.Ice, rgb(150, 190, 214))
-	T:FillBlock(CF(0, -76, 0), V3(760, 12, 760), M.Ice)
-	plate(T, g.hx + 22, g.hz + 22, M.Snow, M.Rock, 72, g.solids)
-	-- where many feet have walked the earth shows through
-	local function path(x1, z1, x2, z2, w)
-		local d = math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2)
-		T:FillBlock(CF((x1 + x2) / 2, -2, (z1 + z2) / 2) * A(0, math.atan2(x2 - x1, z2 - z1), 0), V3(w, 4, d), M.Ground)
-	end
-	if field then
-		for _, k in { 1, -1 } do
-			path(0, 90 * k, 0, 0, 9) path(-73 * k, 88 * k, -72 * k, 20 * k, 8) path(-72 * k, 4 * k, -74 * k, -40 * k, 8) path(-60 * k, 8 * k, -14 * k, 2 * k, 8) path(-40 * k, 92 * k, 40 * k, 92 * k, 10)
-		end
-		T:FillCylinder(CF(0, -2, 0), 4, 15, M.Ground)
-	else
-		T:FillCylinder(CF(0, -2, 0), 4, 17, M.Ground)
-		path(0, 26, 0, -26, 9)
-	end
-	-- cliffs stand around the field
-	local function pile(x, z, h)
-		local a = A(rng:NextNumber(-0.2, 0.2), rng:NextNumber(-0.8, 0.8), rng:NextNumber(-0.2, 0.2))
-		local w = rng:NextNumber(14, 21)
-		T:FillBlock(CF(x, h / 2 - 8, z) * a, V3(w, h + 16, w), M.Rock)
-		T:FillBlock(CF(x, h, z) * a, V3(w, 3.6, w), M.Snow)
-	end
-	local out, step = field and 10.5 or 16, 11
-	for _, side in { -1, 1 } do
-		for t = -g.hx - 14, g.hx + 14, step do
-			pile(t, side * (g.hz + out), rng:NextNumber(14, 30))
-			pile(t + 5, side * (g.hz + out + 14), rng:NextNumber(30, 54))
-		end
-		for t = -g.hz - 14, g.hz + 14, step do
-			-- the gorge of the duel stays open to both sides
-			if field or math.abs(t) > 26 then
-				pile(side * (g.hx + out), t, rng:NextNumber(14, 30))
-				pile(side * (g.hx + out + 14), t + 5, rng:NextNumber(30, 54))
-			end
-		end
-	end
-	for _, s in g.solids do
-		if s.p == "Rock" and s.r >= 5 then
-			T:FillBall(V3(s.x, s.r * 0.25, s.z), s.r + 1, M.Rock)
-			T:FillBall(V3(s.x + 1, s.r * 0.9, s.z - 1), s.r * 0.8, M.Rock)
-			T:FillBall(V3(s.x + 1, s.r * 1.45, s.z - 1), s.r * 0.6, M.Snow)
-		end
-	end
-	peaks(T, rng, 235, 320, 210, M.Rock, M.Snow, -72)
-end
-function LAND.Moongarden(T, g, field, rng, paved)
-	T:SetMaterialColor(M.Grass, rgb(74, 96, 68))
-	T:SetMaterialColor(M.LeafyGrass, rgb(68, 92, 62))
-	T:SetMaterialColor(M.Rock, rgb(84, 88, 98))
-	T:SetMaterialColor(M.Pavement, rgb(124, 126, 132))
-	T:SetMaterialColor(M.Limestone, rgb(146, 146, 150))
-	T.WaterColor, T.WaterReflectance, T.WaterTransparency, T.WaterWaveSize, T.WaterWaveSpeed = rgb(22, 48, 62), 1, 0.4, 0.06, 5
-	if field then
-		T:FillBlock(CF(0, -78, 0), V3(760, 12, 760), M.Water)
-		plate(T, g.hx + 14, g.hz + 16, M.Grass, M.Rock, 76, g.solids)
-		-- the garden ends at the cliff on both sides
-		for _, s in g.solids do
-			if s.pit then
-				local side = s.x < 0 and -1 or 1
-				T:FillBlock(CF(s.x + side * 24, -20, s.z), V3(s.hx * 2 + 30, 130, s.hz * 2), M.Air)
-				T:FillBlock(CF(s.x + side * 24, -78, s.z), V3(s.hx * 2 + 30, 12, s.hz * 2), M.Water)
-			end
-		end
-		local function path(x1, z1, x2, z2, w)
-			local d = math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2)
-			T:FillBlock(CF((x1 + x2) / 2, -2, (z1 + z2) / 2) * A(0, math.atan2(x2 - x1, z2 - z1), 0), V3(w, 4, d), M.Pavement)
-		end
-		for _, k in { 1, -1 } do
-			path(0, 98 * k, 0, 0, 10) path(-90 * k, 90 * k, 90 * k, 90 * k, 11) path(-53 * k, 90 * k, -53 * k, 70 * k, 9) path(-87 * k, 72 * k, -86 * k, 32 * k, 8) path(-66 * k, 30 * k, -66 * k, -40 * k, 9) path(-60 * k, 7 * k, -14 * k, 6 * k, 9) path(53 * k, 90 * k, 53 * k, 40 * k, 9)
-		end
-		if paved then T:FillCylinder(CF(0, 0, 0), 2, 19, M.Air) else T:FillCylinder(CF(0, -2, 0), 4, 19, M.Limestone) end
-		for _, s in g.solids do
-			if s.p == "Rock" and s.r >= 5 then
-				T:FillBall(V3(s.x, s.r * 0.2, s.z), s.r + 1, M.Rock)
-				T:FillBall(V3(s.x - 1, s.r * 0.8, s.z + 1), s.r * 0.75, M.Rock)
-			end
-		end
-		peaks(T, rng, 230, 320, 190, M.Rock, M.Rock, -76)
-	else
-		-- a terrace in the middle of the lake
-		T:FillBlock(CF(0, -22, 0), V3(760, 20, 760), M.Water)
-		local more = paved and 0.6 or 2
-		plate(T, g.hx + more, g.hz + more, M.Limestone, M.Rock, 40, g.solids, paved and 0.8)
-		for _, s in g.solids do
-			if s.pit then T:FillBlock(CF(s.x, -22, s.z), V3(s.hx * 2, 20, s.hz * 2), M.Water) end
-		end
-		for _, k in { 1, -1 } do -- an island behind each end
-			T:FillBlock(CF(0, -13, 88 * k), V3(76, 18, 44), M.Rock)
-			T:FillBlock(CF(0, -5, 88 * k), V3(72, 6, 40), M.Grass)
-		end
-		for i = 1, 14 do
-			local a = i / 14 * math.pi * 2 + rng:NextNumber(-0.2, 0.2)
-			local d = rng:NextNumber(74, 110)
-			T:FillBall(V3(math.cos(a) * d, -13, math.sin(a) * d), rng:NextNumber(4, 9), M.Rock)
-		end
-		peaks(T, rng, 200, 300, 190, M.Rock, M.Rock, -20)
-	end
-end
-
 ---------------------------------------------------------------- what stands at the edge
 local RIM = {}
 function RIM.Palisade(c, g)
@@ -543,7 +414,9 @@ function Grounds.open(id, mode, field)
 	end
 	for _, r in g.rises or {} do rise(c, r) end
 	RIM[g.rim](c, g)
-	local paved = not cold and real(model, g.zones and "Court" or "Terrace", CF(0, -0.11, 0))
+	-- a round place of old stone in the middle, or the terrace over the lake
+	local paved = real(model, (cold or g.zones) and "Court" or "Terrace", CF(0, -0.11, 0))
+	if paved and cold and not g.zones then disc(model, CF(0, -0.42, 0), 3.05, 1, M.Slate, STONE) end
 	local set = { c = c, model = model, field = field, cold = cold }
 	local fires = {}
 	if g.zones then
@@ -580,9 +453,7 @@ function Grounds.open(id, mode, field)
 	elseif g.zones then pines(c, g, 26, function() return -4 end) end
 	set.weather = weather(c, cold)
 	model.Parent = world
-	local T = workspace.Terrain
-	T:Clear()
-	LAND[id](T, g, g.zones ~= nil, Random.new(12), paved)
+	Land.lay(id, mode, paved)
 	Grounds.now, Grounds.set = key, set
 	Grounds.detail(Grounds.low)
 end
@@ -632,10 +503,13 @@ function Grounds.step(dt, eye, clock)
 		-- the cloth climbs the pole as the zone is taken
 		local top = 6.9 + 6.8 * z.cap
 		for _, f in z.flags do
+			-- a cloth right in front of the camera must not hide the fight
+			local thin = eye and 0.85 * math.clamp((13 - (f.at.Position + V3(0, top - 2.5, 0) - eye).Magnitude) / 5, 0, 1) or 0
 			for i, p in f.cloth do
 				local u = i - 0.5
 				p.CFrame = f.at * CF(0, top - u * 1.66, 0.5 + math.sin(clock * 2.4 - u * 0.9 + z.x) * 0.09 * u) * A(math.cos(clock * 2.4 - u * 0.9 + z.x) * 0.07 * u, 0, 0)
 				p.Color = z.side
+				if p.Transparency ~= thin then p.Transparency = thin end
 			end
 		end
 	end
