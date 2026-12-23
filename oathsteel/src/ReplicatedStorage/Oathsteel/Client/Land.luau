@@ -106,12 +106,13 @@ function LAND.Frosthold(S, g, field, rng, paved)
 	peaks(S, rng, 235, 320, 210, M.Rock, M.Snow, -72)
 end
 function LAND.Moongarden(S, g, field, rng, paved)
-	S:colours({ [M.Grass] = rgb(74, 96, 68), [M.LeafyGrass] = rgb(68, 92, 62), [M.Rock] = rgb(84, 88, 98), [M.Pavement] = rgb(124, 126, 132), [M.Limestone] = rgb(146, 146, 150) })
+	S:colours({ [M.LeafyGrass] = rgb(70, 94, 64), [M.Rock] = rgb(84, 88, 98), [M.Pavement] = rgb(124, 126, 132), [M.Limestone] = rgb(146, 146, 150) })
 	local T = S.T
 	T.WaterColor, T.WaterReflectance, T.WaterTransparency, T.WaterWaveSize, T.WaterWaveSpeed = rgb(22, 48, 62), 1, 0.4, 0.06, 5
 	if field then
 		S:box(CF(0, -78, 0), V3(760, 12, 760), M.Water)
-		plate(S, g.hx + 14, g.hz + 16, M.Grass, M.Rock, 76, g.solids)
+		-- plain grass would grow long blades that hide the feet
+		plate(S, g.hx + 14, g.hz + 16, M.LeafyGrass, M.Rock, 76, g.solids)
 		-- the garden ends at the cliff on both sides
 		for _, s in g.solids do
 			if s.pit then
@@ -144,7 +145,7 @@ function LAND.Moongarden(S, g, field, rng, paved)
 		end
 		for _, k in { 1, -1 } do -- an island behind each end
 			S:box(CF(0, -13, 88 * k), V3(76, 18, 44), M.Rock)
-			S:box(CF(0, -5, 88 * k), V3(72, 6, 40), M.Grass)
+			S:box(CF(0, -5, 88 * k), V3(72, 6, 40), M.LeafyGrass)
 		end
 		for i = 1, 14 do
 			local a = i / 14 * math.pi * 2 + rng:NextNumber(-0.2, 0.2)

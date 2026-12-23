@@ -90,7 +90,7 @@ function Hud:layout()
 	self.sub.Size = UDim2.fromOffset(thumbs and (w < 780 and w - 290 or w - 500) or math.min(620, w - 60), 52)
 	-- a small screen in the hands keeps the sign and the bars large enough to read
 	self.sign:resize(self.touch and 152 or 176)
-	self.sign.wall = thumbs and w - 276 or nil
+	self.sign.wall = thumbs and w - (w < 780 and 314 or 276) or nil
 	self.wide = self.touch and 118 or 156
 	if self.plates then self.plates:resize(self.wide) end
 	if self.onLayout then self.onLayout() end
@@ -314,7 +314,7 @@ function Hud:update(dt, d)
 	local foe = d.foe and d.rows[d.foe]
 	local function down(r) return r.st == S.Dead or r.st == S.Executed end
 	self.plates:update(dt, {
-		rows = d.rows, foe = d.foe, quiet = quiet, w = self.layer.w, h = self.layer.h, top = self.roof and self.roof - 48 or self.layer.top, wall = self.wall, nook = self.nook, ready = self.device ~= "touch" and Glyph.name("wrath") or nil, gone = down,
+		rows = d.rows, foe = d.foe, quiet = quiet, w = self.layer.w, h = self.layer.h, top = self.roof and self.roof - 48 or self.layer.top, wall = self.wall, nook = self.nook, mark = self.mark, reach = self.sign.size * 0.5, ready = self.device ~= "touch" and Glyph.name("wrath") or nil, gone = down,
 		at = function(i) return (not d.near or i == self.you or d.near(i)) and d.project(d.posOf(i) + HEAD) or nil end,
 	})
 	for i = #self.pops, 1, -1 do
@@ -378,6 +378,7 @@ function Hud:update(dt, d)
 		local edge = self.sign.size * 0.62
 		at = Vector2.new(math.clamp(at.X, edge, self.layer.w - edge), math.clamp(at.Y, self.layer.top + edge, self.layer.h - edge))
 	end
+	self.mark = at
 	local s = { at = at, u = u, now = a.now, ub = a.outside and side.ub or not a.outside and foe and foe.ub, body = self.body, mine = a.myFull and 4 or me.guard }
 	if foe then
 		local full = foe.stance > 0 and hero.stances[hero.stanceIds[foe.stance]].full

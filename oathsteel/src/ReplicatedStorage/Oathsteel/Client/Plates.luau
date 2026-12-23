@@ -81,7 +81,8 @@ end
 
 -- d: rows, foe (the slot you face), quiet, at(slot) -> Vector2? of the place above the head, w, h (screen), top,
 -- ready (what to press for Revenge, nil where the button itself lights up), gone(row) -> true for somebody who lies on the ground,
--- nook: Vector2?, nobody but us and the enemy we face gets a bar to the right of and above it
+-- mark, reach: middle of the guard sign (or nil) and how far it reaches up,
+-- nook: corners where only we and the enemy we face get a bar: left of `left` above `leftLow`, the same on the right
 function Plates:update(dt, d)
 	self.t = (self.t or 0) + dt
 	for i, p in self.list do
@@ -97,9 +98,13 @@ function Plates:update(dt, d)
 			p.last = p.last and p.last:Lerp(at, 1 - math.exp(-16 * dt)) or at
 			at = p.last
 		elseif at and foe then
-			at = Vector2.new(math.clamp(at.X + self.wide * 0.42, self.wide / 2 + 14, d.w - self.wide / 2 - 44), math.max(at.Y, d.top + 48))
-		elseif at and d.nook and at.X + self.wide * 0.4 > d.nook.X and at.Y - 34 < d.nook.Y then
-			at = nil -- the feats stand there
+			local x, y = at.X + self.wide * 0.42, math.max(at.Y, d.top + 48)
+			-- where the bar comes down to the guard sign it moves aside, so the name can be read
+			if d.mark then x = x + math.max(0, d.mark.X + 48 + self.wide / 2 - x) * math.clamp((y + 16 - d.mark.Y + d.reach) / 24, 0, 1) end
+			at = Vector2.new(math.clamp(x, self.wide / 2 + 14, d.w - self.wide / 2 - 44), y)
+		elseif at and d.nook then
+			local n, half, y = d.nook, self.wide * 0.4, at.Y - 34
+			if at.X - half < n.left and y < n.leftLow or at.X + half > n.right and y < n.rightLow then at = nil end
 		end
 		p.f.Visible = at ~= nil
 		if not at then continue end
