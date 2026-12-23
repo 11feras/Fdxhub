@@ -2,6 +2,7 @@
 -- runs the same on the server, in edit mode and in unit tests. The server owns the only real copy.
 local Config = require(script.Parent.Config)
 local Heroes = require(script.Parent.Heroes)
+local Field = require(script.Parent.Field)
 
 local S, C, ST, W, V, KN = Config.State, Config.Combat, Config.Stamina, Config.Wrath, Config.Speed, Config.Knock
 local MIRROR = Config.Mirror
@@ -15,12 +16,14 @@ local function wrap(a)
 end
 Sim.wrap = wrap
 
--- opts.radius arena radius, opts.ledges = { {from, to}, ... } wall gaps in radians (angle of x,z)
+-- opts.field: the ground (see Field); or opts.radius and opts.ledges for a plain round arena.
+-- opts.sight: beyond this distance nobody can be locked on. opts.revives: fallen friends can be helped up.
 function Sim.new(opts)
 	opts = opts or {}
 	return setmetatable({
-		radius = opts.radius or Config.Arena.Radius,
-		ledges = opts.ledges or {},
+		field = opts.field or Field.new({ radius = opts.radius or Config.Arena.Radius, ledges = opts.ledges }),
+		sight = opts.sight,
+		revives = opts.revives,
 		f = {},
 		order = {},
 		events = {},
@@ -92,6 +95,8 @@ function Sim:reset(id, x, z, yaw)
 	f.buf, f.bufT, f.bufArg = nil, 0, nil
 	f.vx, f.vz, f.vT, f.vLen, f.soft = 0, 0, 0, 1, false
 	f.wx, f.wz, f.loose = 0, 0, nil
+	f.hasteT, f.weakT, f.boldT, f.safeT, f.mendT, f.mendRate, f.shieldT = 0, 0, 0, 0, 0, 0, 0
+	f.hurtT, f.blame, f.pile, f.pileBy = 99, {}, 0, nil
 	setState(f, S.Idle)
 end
 
@@ -114,11 +119,16 @@ function Sim:enemies(f)
 	return out
 end
 
+-- nothing solid between two fighters
+function Sim:sees(a, b)
+	return self.field:clear(a.x, a.z, b.x, b.z)
+end
+
 function Sim:nearestEnemy(f)
 	local best, bd = nil, math.huge
 	for _, o in self:enemies(f) do
 		local d = self:dist(f, o)
-		if d < bd then best, bd = o, d end
+		if d < bd and (not self.sight or d < self.sight and self:sees(f, o)) then best, bd = o, d end
 	end
 	return best, bd
 end
@@ -136,8 +146,15 @@ function Sim:impactIn(a)
 	return nil
 end
 
-local function guardMatches(def, dir)
-	return def.guard == MIRROR[dir]
+-- The side v has to hold to stop this attack. The one he is locked on strikes from the mirrored side;
+-- anybody else is stopped by guarding toward the side he comes from.
+function Sim:need(v, f)
+	if #self.order > 2 and v.target ~= f.id then
+		local a = wrap(bearing(v, f) - v.yaw)
+		if abs(a) > (v.target and C.FrontLocked or C.FrontFree) then return a > 0 and 2 or 3 end
+		if v.target then return 1 end
+	end
+	return MIRROR[f.dir]
 end
 
 function Sim:unblockable(f)
@@ -190,7 +207,7 @@ function Sim:tryParry(f)
 		local m = o.move
 		local left = self:impactIn(o)
 		if left and m.k ~= "bash" and m.k ~= "shot" and m.k ~= "grab" and o.target == f.id
-			and left <= C.ParryEarly + (f.ease or 0) and left >= C.ParryLate and guardMatches(f, o.dir) then
+			and left <= C.ParryEarly + (f.ease or 0) and left >= C.ParryLate and f.guard == self:need(f, o) then
 			f.parry = o.id
 			f.parryT = left + 0.05
 			return true
@@ -302,6 +319,48 @@ function Sim:beginWrath(f)
 	end
 end
 
+-- the nearest fallen friend who can still be helped up
+function Sim:fallen(f)
+	local best, bd = nil, C.ReviveRange
+	for _, id in self.order do
+		local o = self.f[id]
+		if o.team == f.team and o ~= f and o.dead and o.st == S.Dead and not o.fell and not o.executed then
+			local d = self:dist(f, o)
+			if d < bd and self:sees(f, o) then best, bd = o, d end
+		end
+	end
+	return best
+end
+-- a grab means helping up when a friend lies here and no enemy stands in reach
+function Sim:beginHelp(f)
+	local v = self.revives and self:fallen(f)
+	if not v then return false end
+	local o = f.target and self.f[f.target]
+	if o and not o.dead and self:dist(f, o) <= C.GrabRange then return false end
+	f.stance, f.other = nil, v.id
+	f.yaw = bearing(f, v)
+	setState(f, S.Revive, C.ReviveTime * (f.medic and 0.6 or 1))
+	self:emit("help", { id = f.id, on = v.id })
+	return true
+end
+function Sim:raise(v, by)
+	v.dead, v.executed, v.fell, v.exec = false, false, false, nil
+	v.hp = math.floor(v.maxHp * (by and by.medic and 0.75 or C.ReviveHealth))
+	v.sta, v.winded, v.safeT = v.maxSta, false, 1.2
+	v.vT, v.wx, v.wz = 0, 0, 0
+	table.clear(v.blame)
+	setState(v, S.Down, C.RiseTime)
+	v.t = C.RiseFrom
+	self:emit("revive", { id = v.id, by = by and by.id })
+end
+-- half a second of concentration before a feat; a blow breaks it
+function Sim:cast(f)
+	if f.dead or f.st ~= S.Idle then return false end
+	f.stance = nil
+	setState(f, S.Cast, C.CastTime)
+	return true
+end
+
 function Sim:release(f)
 	local o = f.other and self.f[f.other]
 	if o and (o.st == S.Held or o.st == S.Holding) then setState(o, S.Idle) end
@@ -331,7 +390,7 @@ function Sim:tryExecute(f)
 	f.yaw = bearing(f, v)
 	setState(f, S.Execute, C.ExecuteTime)
 	setState(v, S.Executed, C.ExecuteTime)
-	v.x, v.z = f.x - sin(f.yaw) * 4.2, f.z - cos(f.yaw) * 4.2
+	v.x, v.z = self.field:hold(f.x - sin(f.yaw) * 4.2, f.z - cos(f.yaw) * 4.2, C.BodyRadius)
 	v.yaw = wrap(f.yaw + pi)
 	v.other, f.other = f.id, v.id
 	self:emit("execute", { id = f.id, on = v.id })
@@ -356,7 +415,7 @@ function Sim:act(f)
 		elseif f.stance and f.stance.open[a] ~= nil then
 			used = self:use(f, f.stance.open[a])
 		elseif a == "gb" then
-			self:beginGrab(f)
+			if not self:beginHelp(f) then self:beginGrab(f) end
 			used = true
 		elseif f.ripT > 0 and h.riposte and h.riposte[a] then
 			used = self:use(f, h.riposte[a])
@@ -417,6 +476,12 @@ function Sim:act(f)
 				setState(v, S.Stagger, used and f.wind + 0.08 or 0.3)
 			end
 		end
+	elseif f.st == S.Revive then
+		if a == "dodge" and f.sta > 0 then
+			f.other = nil
+			self:beginDodge(f)
+			used = true
+		end
 	elseif f.st == S.Feint and f.t > 0.12 then
 		if a == "gb" then self:beginGrab(f) used = true
 		elseif a == "dodge" and f.sta > 0 then self:beginDodge(f) used = true end
@@ -426,11 +491,22 @@ end
 
 ---------------------------------------------------------------- hits
 function Sim:gainWrath(f, n)
-	if f.wrathT <= 0 then f.wrath = min(W.Max, f.wrath + n) end
+	if f.wrathT > 0 then return end
+	-- the more enemies are on you, the faster it fills
+	if #self.order > 2 then
+		local on = 0
+		for _, o in self:enemies(f) do
+			if o.target == f.id and self:dist(f, o) < 16 then on = on + 1 end
+		end
+		n = n * (1 + W.PerEnemy * max(0, on - 1))
+	end
+	f.wrath = min(W.Max, f.wrath + n)
 end
 
 function Sim:hurt(v, n, by, kind)
-	if v.dead then return 0 end
+	if v.dead or v.safeT > 0 then return 0 end
+	v.hurtT = 0
+	if by then v.blame[by.id] = self.time end
 	if v.wrathT > 0 then n = n * W.Taken end
 	if v.shield > 0 then
 		local s = min(v.shield, n)
@@ -460,9 +536,10 @@ end
 
 function Sim:resolve(f, v)
 	local m = f.move
-	if v.dead or v.st == S.Executed or v.st == S.Execute or v.st == S.Wrath then return end
+	if v.dead or v.safeT > 0 or v.st == S.Executed or v.st == S.Execute or v.st == S.Wrath then return end
 	local directional = m.k == "light" or m.k == "heavy"
 	local ub = self:unblockable(f)
+	local need = self:need(v, f)
 
 	-- 1. evasion and deflects
 	-- weak bots and the training partner swing slowly, so an early dodge still beats them
@@ -471,7 +548,7 @@ function Sim:resolve(f, v)
 		local inI = v.dodgedT >= C.DodgeIFrom - (v.lag or 0) and v.dodgedT <= C.DodgeITo + early
 		if directional and v.hero.deflect and v.st == S.Dodge and v.t >= C.DeflectFrom and v.t <= C.DeflectTo + (v.ease or 0) then
 			local side = v.dside > 0.4 and 3 or v.dside < -0.4 and 2 or 1
-			if side == MIRROR[f.dir] or (f.dir == 1 and side ~= 1) then
+			if side == need or (need == 1 and side ~= 1) then
 				v.deflectT = 0.45
 				setState(f, S.Parried, C.ParriedLight)
 				self:emit("deflect", { id = v.id, by = f.id })
@@ -503,7 +580,7 @@ function Sim:resolve(f, v)
 	end
 
 	-- 3. superior block: some attacks catch a blow from their own side
-	if directional and v.st == S.Attack and v.move.sup and not v.done and v.dir == MIRROR[f.dir] and v.t > 0.1 then
+	if directional and v.st == S.Attack and v.move.sup and not v.done and v.dir == need and v.t > 0.1 then
 		setState(f, S.Parried, C.ParriedLight)
 		self:emit("superior", { id = v.id, by = f.id, dir = f.dir })
 		return "superior"
@@ -513,7 +590,7 @@ function Sim:resolve(f, v)
 	if directional and not ub then
 		local full = v.stance and v.stance.full
 		local canGuard = (v.st == S.Idle or v.st == S.Feint or (v.st == S.Recoil and v.t > 0.2)) and not (v.stance and v.stance.noblock)
-		if canGuard and not v.running and (full or (guardMatches(v, f.dir) and v.guardT >= C.GuardSwitch)) then
+		if canGuard and not v.running and (full or (v.guard == need and v.guardT >= C.GuardSwitch)) then
 			spend(v, ST.Blocked)
 			self:gainWrath(v, W.PerBlock)
 			if m.k == "heavy" then self:hurt(v, m.d * C.ChipHeavy, f, "chip") end
@@ -532,7 +609,16 @@ function Sim:resolve(f, v)
 		if m.healper then f.hp = min(f.maxHp, f.hp + m.healper * f.stacks) end
 	end
 	if f.wrathT > 0 then dmg = dmg * W.Damage end
+	if f.boldT > 0 then dmg = dmg * C.Bold end
+	if f.weakT > 0 then dmg = dmg * C.Weak end
 	dmg = dmg * (f.might or 1)
+	-- a crowd may not juggle one fighter: blows on somebody another one has already staggered do less
+	if #self.order > 2 then
+		local reeling = v.st == S.Stagger or v.st == S.Down or v.st == S.Held or v.st == S.Thrown
+		v.pile = reeling and v.pileBy ~= f.id and v.pile + 1 or reeling and v.pile or 0
+		v.pileBy = f.id
+		dmg = dmg * (v.pile == 0 and 1 or v.pile == 1 and C.PileSecond or C.PileMore)
+	end
 	local armored = self:armored(v)
 	if armored then dmg = dmg * C.ArmorTaken end
 	if v.hero.passiveArmor and m.k == "light" and v.armorCd <= 0 and v.st ~= S.Stagger then
@@ -573,7 +659,7 @@ function Sim:strike(f)
 		return self:dist(f, a) < self:dist(f, b)
 	end)
 	for _, v in list do
-		if self:dist(f, v) <= m.range + C.BodyRadius * 0.5 and abs(wrap(bearing(f, v) - f.yaw)) <= math.rad(arc) then
+		if self:dist(f, v) <= m.range + C.BodyRadius * 0.5 and abs(wrap(bearing(f, v) - f.yaw)) <= math.rad(arc) and self:sees(f, v) then
 			local r = self:resolve(f, v)
 			if r and r ~= "miss" then hitAny = true end
 			if f.st ~= S.Attack then break end
@@ -581,6 +667,8 @@ function Sim:strike(f)
 		end
 	end
 	if f.st == S.Attack then
+		-- soldiers in the way of the blade
+		if self.onStrike and self.onStrike(f, m, arc) then hitAny = true end
 		if m.spend and hitAny then f.stacks = 0 end
 		f.landed = hitAny
 	end
@@ -588,23 +676,13 @@ function Sim:strike(f)
 end
 
 ---------------------------------------------------------------- stepping
-function Sim:ledgeAt(x, z)
-	local a = atan2(z, x)
-	for _, g in self.ledges do
-		if g[1] <= g[2] then
-			if a >= g[1] and a <= g[2] then return true end
-		elseif a >= g[1] or a <= g[2] then
-			return true
-		end
-	end
-	return false
-end
-
 function Sim:bounds(f)
-	local r = sqrt(f.x * f.x + f.z * f.z)
-	if r <= self.radius then return end
-	if f.vT > 0 and not f.soft and self:ledgeAt(f.x, f.z) and not f.dead then
+	if f.dead and f.fell then return end
+	local thrown = f.vT > 0 and not f.soft and not f.dead
+	local x, z, hit = self.field:hold(f.x, f.z, C.BodyRadius, thrown)
+	if hit == "fall" then
 		local by = f.pusher and self.f[f.pusher]
+		if by then f.blame[by.id] = self.time end
 		f.hp, f.dead = 0, true
 		self:release(f)
 		setState(f, S.Dead)
@@ -612,9 +690,8 @@ function Sim:bounds(f)
 		self:emit("death", { id = f.id, by = by and by.id, kind = "fall" })
 		return
 	end
-	if f.dead and f.fell then return end
-	f.x, f.z = f.x / r * self.radius, f.z / r * self.radius
-	if f.vT > 0 and not f.soft and (f.st == S.Thrown or f.st == S.Stagger) then
+	f.x, f.z = x, z
+	if hit and thrown and (f.st == S.Thrown or f.st == S.Stagger) then
 		f.vT = 0
 		setState(f, S.Stagger, C.WallStun)
 		self:emit("wall", { id = f.id })
@@ -623,7 +700,7 @@ end
 
 function Sim:locomote(f, dt)
 	local h = f.hero
-	local speed = h.speed * (f.slowT > 0 and 0.6 or 1) * (f.winded and 0.8 or 1)
+	local speed = h.speed * (f.slowT > 0 and 0.6 or 1) * (f.winded and 0.8 or 1) * (f.hasteT > 0 and V.Haste or 1)
 	local vx, vz = 0, 0
 	f.running = false
 	if f.st == S.Idle then
@@ -695,13 +772,28 @@ function Sim:stepFighter(f, dt)
 	f.armorCd = max(0, f.armorCd - dt)
 	f.deflectT = max(0, f.deflectT - dt)
 	f.evadeT = max(0, f.evadeT - dt)
+	f.hurtT = f.hurtT + dt
+	f.hasteT, f.weakT = max(0, f.hasteT - dt), max(0, f.weakT - dt)
+	f.boldT, f.safeT = max(0, f.boldT - dt), max(0, f.safeT - dt)
+	if f.shieldT > 0 then
+		f.shieldT = f.shieldT - dt
+		if f.shieldT <= 0 and f.wrathT <= 0 then f.shield = 0 end
+	end
+	if f.mendT > 0 and not f.dead then
+		f.mendT = f.mendT - dt
+		f.hp = min(f.maxHp, f.hp + f.mendRate * dt)
+	end
+	if self.sight and f.target then
+		local o = self.f[f.target]
+		if o and self:dist(f, o) > self.sight * 1.2 then f.target, f.loose = nil, nil end
+	end
 	if f.parry then
 		f.parryT = f.parryT - dt
 		if f.parryT <= 0 then f.parry = nil end
 	end
 	if f.wrathT > 0 then
 		f.wrathT = max(0, f.wrathT - dt)
-		if f.wrathT == 0 then f.shield = 0 end
+		if f.wrathT == 0 and f.shieldT <= 0 then f.shield = 0 end
 	end
 	if f.exec and self.time > f.exec.till then f.exec = nil end
 	if f.dead then
@@ -793,6 +885,16 @@ function Sim:stepFighter(f, dt)
 			f.hp = min(f.maxHp, f.hp + C.ExecuteHeal)
 			setState(f, S.Idle)
 			self:emit("executed", { id = f.id })
+		end
+	elseif f.st == S.Revive then
+		local v = f.other and self.f[f.other]
+		if not (v and v.dead and v.st == S.Dead) or f.t > 0.3 and f.mx * f.mx + f.mz * f.mz > 0.36 then
+			f.other = nil
+			setState(f, S.Idle)
+		elseif f.t >= f.len then
+			f.other = nil
+			setState(f, S.Idle)
+			self:raise(v, f)
 		end
 	elseif f.st ~= S.Idle and f.st ~= S.Executed and f.t >= f.len then
 		setState(f, S.Idle)

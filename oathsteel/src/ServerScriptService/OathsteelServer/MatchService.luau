@@ -1,28 +1,44 @@
 -- OATHSTEEL: owns matches. Each match has one simulation stepped at 60 Hz, sends snapshots to its
--- own players only, and runs the round flow: intro, fight, round end, next round, result.
+-- own players only, and runs the round flow: intro, fight, round end, next round, result. In Dominion
+-- there is one long round, and the rules in Shared.Dominion decide when it is over.
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Oathsteel"):WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Heroes = require(Shared.Heroes)
 local Sim = require(Shared.CombatSim)
 local Codec = require(Shared.NetCodec)
+local Maps = require(Shared.Maps)
+local Field = require(Shared.Field)
+local Dominion = require(Shared.Dominion)
 local BotBrain = require(script.Parent.BotBrain)
+local BotOrders = require(script.Parent.BotOrders)
 local Trainer = require(script.Parent.Trainer)
 
 local Match = {}
 Match.__index = Match
 
--- gaps in the arena wall where a throw means death; must match World.Ledges on the client
-Match.Ledges = { { -0.42, 0.42 }, { 2.72, -2.72 } }
+-- a ground never changes, so all matches on it share one
+local fields = {}
+local function fieldOf(ground)
+	fields[ground] = fields[ground] or Field.new(ground)
+	return fields[ground]
+end
 
 -- seats: { {player=Player?, hero, skin, level, team?, power?, wrath?, name?}, ... }; without a team
 -- they are filled 1,2,1,2...
-function Match.new(id, modeName, seats, net)
+function Match.new(id, modeName, seats, net, map)
 	local mode = Config.Modes[modeName]
+	map = Maps.fits(map, modeName) and map or Maps.of(modeName)[1]
+	local ground = Maps.ground(map, modeName)
+	local dominion = modeName == "Dominion"
 	local self = setmetatable({
-		id = id, mode = mode, modeName = modeName, net = net, seats = seats, bots = {}, slots = {}, fighters = {},
-		score = { 0, 0 }, round = 0, phase = "intro", clock = 0, acc = 0, snap = 0, time = 0, over = false,
-		sim = Sim.new({ radius = Config.Arena.Radius, ledges = Match.Ledges }),
+		id = id, mode = mode, modeName = modeName, net = net, seats = seats, bots = {}, slots = {}, fighters = {}, map = map, ground = ground,
+		score = { 0, 0 }, round = 0, phase = "intro", clock = 0, acc = 0, snap = 0, time = 0, over = false, sent = 0,
+		sim = Sim.new({ field = fieldOf(ground), sight = dominion and Config.Dominion.Sight or nil, revives = mode.Size > 1 }),
 	}, Match)
+	if dominion then
+		self.dom = Dominion.new(self.sim, ground, os.time() * 7 + id * 131)
+		self.captains = { BotOrders.new(self.dom, 1), BotOrders.new(self.dom, 2) }
+	end
 	for i, seat in seats do
 		seat.slot = i
 		seat.team = seat.team or (i - 1) % 2 + 1
@@ -30,17 +46,25 @@ function Match.new(id, modeName, seats, net)
 		seat.id = fid
 		self.slots[fid] = i
 		self.fighters[i] = self.sim:add(fid, seat.hero, seat.team, 0, 0, 0)
+		if self.dom then self.dom:join(fid) end
 		if not seat.player and modeName == "Training" then
 			self.trainer = Trainer.new(fid, seats[1].id, function(d) self:send("drill", d) end)
 		elseif not seat.player then
-			self.bots[#self.bots + 1] = BotBrain.new(fid, seat.level, os.time() * 31 + i * 7919 + id * 101)
-			BotBrain.shape(self.fighters[i], self.bots[#self.bots].level)
+			BotBrain.shape(self.fighters[i], self:recruit(seat, seat.level, os.time() * 31 + i * 7919 + id * 101).level)
 		end
 	end
 	self.loading, self.patience = {}, self:solo() and Config.LoadAlone or Config.LoadTogether
 	for _, seat in seats do if seat.player then self.loading[seat.player] = true end end
 	self:startRound()
 	return self
+end
+
+-- a bot takes this seat; in Dominion it also gets a captain
+function Match:recruit(seat, level, seed)
+	local b = BotBrain.new(seat.id, level, seed)
+	self.bots[#self.bots + 1] = b
+	if self.captains then self.captains[seat.team]:enlist(b) end
+	return b
 end
 
 -- only a player who is alone against bots may stop the clock or change how strong they are
@@ -81,7 +105,7 @@ end
 function Match:begin()
 	for _, seat in self.seats do
 		if seat.player then
-			self.net.event(seat.player, "match", { mode = self.modeName, you = seat.slot, roster = self:roster(), score = self.score, round = self.round, intro = self.clock })
+			self.net.event(seat.player, "match", { mode = self.modeName, map = self.map, you = seat.slot, roster = self:roster(), score = self.score, round = self.round, intro = self.clock })
 		end
 	end
 end
@@ -99,8 +123,12 @@ end
 
 function Match:startRound()
 	self.round = self.round + 1
-	self.phase, self.clock = "intro", self.round == 1 and Config.EntranceTime or Config.IntroTime
+	self.phase, self.clock = "intro", self.dom and Config.Dominion.Intro or self.round == 1 and Config.EntranceTime or Config.IntroTime
 	self.sim.frozen = true
+	if self.dom then
+		self.sim:drain()
+		return -- everyone already stands in the own yard
+	end
 	local size, placed = { 0, 0 }, { 0, 0 }
 	for _, seat in self.seats do size[seat.team] = size[seat.team] + 1 end
 	for _, seat in self.seats do
@@ -108,7 +136,7 @@ function Match:startRound()
 		local side = team == 1 and 1 or -1
 		local x = (placed[team] - (size[team] - 1) / 2) * 7
 		placed[team] = placed[team] + 1
-		self.sim:reset(seat.id, x, side * Config.Arena.SpawnDistance, side == 1 and 0 or math.pi)
+		self.sim:reset(seat.id, x, side * self.ground.spawn, side == 1 and 0 or math.pi)
 		local f = self.sim.f[seat.id]
 		-- story opponents may be tougher; health travels in one byte, so it is capped
 		f.maxHp = math.min(250, math.floor(f.maxHp * (seat.power or 1)))
@@ -142,39 +170,63 @@ end
 
 function Match:endRound(winner)
 	self.phase, self.clock = "roundEnd", Config.RoundEndTime
-	if winner > 0 then self.score[winner] = self.score[winner] + 1 end
-	local need = math.ceil((self.mode.Rounds + 1) / 2)
-	local final = winner > 0 and self.score[winner] >= need
+	local final, table_ = true, nil
+	if self.dom then
+		self.score, table_ = { self.dom.score[1], self.dom.score[2] }, self:tally()
+	else
+		if winner > 0 then self.score[winner] = self.score[winner] + 1 end
+		final = winner > 0 and self.score[winner] >= math.ceil((self.mode.Rounds + 1) / 2)
+	end
 	self.final = final
 	for _, f in self.fighters do self.sim:setMove(f.id, 0, 0, false) end
-	self:send(final and "result" or "roundEnd", { winner = winner, score = self.score })
+	self:send(final and "result" or "roundEnd", { winner = winner, score = self.score, tally = table_ })
 	if final and self.net.finished then self.net.finished(self, winner) end
+end
+
+-- what everybody did, in slot order: kills, assists, deaths, zones, soldiers, revives, renown
+function Match:tally()
+	local out = {}
+	for i, seat in self.seats do
+		local w = self.dom.who[seat.id]
+		out[i] = { w.kills, w.assists, w.deaths, w.caps, w.culled, w.raised, math.floor(w.renown) }
+	end
+	return out
+end
+-- messages name slots, not the ids of the simulation
+function Match:slotted(list)
+	local out = {}
+	for i, e in list do
+		local c = table.clone(e)
+		c.id, c.by, c.on = e.id and self.slots[e.id], e.by and (self.slots[e.by] or e.by), e.on and self.slots[e.on]
+		out[i] = c
+	end
+	return out
 end
 
 function Match:tick(dt)
 	if self.phase ~= "over" and self.phase ~= "intro" and self.phase ~= "roundEnd" then
+		for _, c in self.captains or {} do c:step(dt) end
 		for _, b in self.bots do b:step(self.sim, dt) end
 		if self.trainer then self.trainer:step(self.sim, dt) end
 	end
 	self.sim:step(dt)
 	local ev = self.sim:drain()
 	if self.trainer and self.phase == "fight" then self.trainer:watch(ev) end
-	if #ev > 0 then
-		local out = {}
-		for _, e in ev do
-			local c = table.clone(e)
-			c.id, c.by, c.on = self.slots[e.id], e.by and self.slots[e.by], e.on and self.slots[e.on]
-			out[#out + 1] = c
-		end
-		self:send("fx", out)
+	if #ev > 0 then self:send("fx", self:slotted(ev)) end
+	if self.dom and self.phase == "fight" then
+		self.dom:step(dt, ev)
+		local said = self.dom:drain()
+		if #said > 0 then self:send("dom", self:slotted(said)) end
 	end
 	self.clock = self.clock - dt
 	if self.phase == "intro" then
 		if self.clock <= 0 then
 			self.sim.frozen = false
-			self.phase, self.clock = "fight", Config.RoundTime
-			self:send("fight", { time = Config.RoundTime })
+			self.phase, self.clock = "fight", self.dom and Config.Dominion.TimeLimit or Config.RoundTime
+			self:send("fight", { time = self.clock })
 		end
+	elseif self.phase == "fight" and self.dom then
+		if self.dom.winner then self:endRound(self.dom.winner) end
 	elseif self.phase == "fight" and self.trainer then
 		if self.trainer.finished and not self:executing() then self:endRound(1) end
 	elseif self.phase == "fight" then
@@ -220,7 +272,9 @@ function Match:step(dt)
 	self.snap = self.snap + dt
 	if self.snap >= 1 / Config.SnapshotRate then
 		self.snap = self.snap % (1 / Config.SnapshotRate)
-		local b = Codec.pack(self.sim, self.fighters, self.slots, self.time)
+		-- soldiers move slowly: every second snapshot carries them
+		self.sent = self.sent + 1
+		local b = Codec.pack(self.sim, self.fighters, self.slots, self.time, self.dom, self.sent % 2 == 1)
 		for _, seat in self.seats do
 			if seat.player then self.net.snapshot(seat.player, b) end
 		end
@@ -242,7 +296,7 @@ function Match:leave(player)
 	self:pause(false)
 	self.pingAt = 0
 	self.sim:setMove(seat.id, 0, 0, false)
-	self.bots[#self.bots + 1] = BotBrain.new(seat.id, 5, os.time())
+	self:recruit(seat, 5, os.time())
 	self:send("swap", { slot = seat.slot })
 	self:loaded(player)
 	for _, s in self.seats do

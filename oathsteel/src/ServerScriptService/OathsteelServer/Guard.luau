@@ -5,6 +5,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Oathsteel"):Wa
 local Config = require(Shared.Config) :: any
 local Heroes = require(Shared.Heroes) :: any
 local Story = require(Shared.Story) :: any
+local Maps = require(Shared.Maps) :: any
 
 local Guard = {}
 Guard.now = os.clock -- tests run on their own clock
@@ -46,6 +47,9 @@ end
 function Guard.dir(d: unknown): number?
 	return if d == 1 or d == 2 or d == 3 then d :: number else nil
 end
+function Guard.feat(n: unknown): number?
+	return if n == 1 or n == 2 or n == 3 or n == 4 then n :: number else nil
+end
 function Guard.move(x: unknown, z: unknown): (number?, number?)
 	if not finite(x) or not finite(z) then return nil, nil end
 	return math.clamp(x :: number, -1, 1), math.clamp(z :: number, -1, 1)
@@ -79,6 +83,8 @@ function Guard.request(r: any): any?
 		online = r.online == true and not mode.Hidden,
 		foe = foe,
 		story = story,
+		-- the wished battlefield; nil lets the server pick one
+		map = if type(r.map) == "string" and Maps.fits(r.map, r.mode) then r.map else nil,
 	}
 end
 

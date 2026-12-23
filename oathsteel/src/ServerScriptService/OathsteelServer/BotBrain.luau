@@ -89,7 +89,7 @@ function Bot:answer(sim, me, o)
 	local directional = m.k == "light" or m.k == "heavy"
 	if left < react then
 		-- too fast to read: a guess, better at higher levels
-		if directional and self:chance(lv.block * 0.45) then sim:setGuard(self.id, MIRROR[o.dir]) end
+		if directional and self:chance(lv.block * 0.45) then sim:setGuard(self.id, sim:need(me, o)) end
 		return
 	end
 	local ub = sim:unblockable(o)
@@ -100,7 +100,7 @@ function Bot:answer(sim, me, o)
 	end
 	if directional then
 		self:later(react, function()
-			if self:chance(lv.block) or ub then sim:setGuard(self.id, MIRROR[o.dir]) end
+			if self:chance(lv.block) or ub then sim:setGuard(self.id, sim:need(me, o)) end
 			local wait = (o.wind - o.t) - self.rng:NextNumber(0.07, C.ParryEarly - 0.03)
 			if self:chance(ub and lv.parry + 0.25 or lv.parry) then
 				self:later(math.max(0, wait), function()
@@ -121,7 +121,8 @@ function Bot:dodgeAt(sim, me, o, m, react)
 		if o.st == S.Attack and o.move == m and not o.done then
 			local side = self:chance(0.5) and 1 or -1
 			-- stepping into a side attack is what makes a deflect
-			if self.level >= 6 and o.dir ~= 1 and self:chance(self.lv.dodge) then side = MIRROR[o.dir] == 3 and 1 or -1 end
+			local need = sim:need(me, o)
+			if self.level >= 6 and need ~= 1 and self:chance(self.lv.dodge) then side = need == 3 and 1 or -1 end
 			sim:setMove(self.id, math.cos(me.yaw) * side, -math.sin(me.yaw) * side, false)
 			self.hold = 0.12
 			sim:press(self.id, "dodge")
@@ -187,7 +188,9 @@ function Bot:step(sim, dt)
 	end
 	self.hold = math.max(0, (self.hold or 0) - dt)
 
-	local o, d = sim:nearestEnemy(me)
+	-- in Dominion a captain says where to go; the fighting below only starts when an enemy is near
+	local o, d
+	if self.orders then o, d = self.orders:foe(self, me) else o, d = sim:nearestEnemy(me) end
 	if me.exec and me.st == S.Idle and not self.execTried then
 		self.execTried = true
 		if self:chance(self.lv.execute) then
@@ -197,9 +200,10 @@ function Bot:step(sim, dt)
 		self.execTried = nil
 	end
 	if not o then
-		sim:setMove(self.id, 0, 0, false)
+		if self.orders then self.orders:travel(self, me) else sim:setMove(self.id, 0, 0, false) end
 		return
 	end
+	if self.orders then self.orders:help(self, me, o, d) end
 	if me.target ~= o.id then sim:lock(self.id, o.id) end
 
 	for _, e in sim:enemies(me) do
@@ -214,8 +218,17 @@ function Bot:step(sim, dt)
 		end
 	elseif me.st == S.Holding and self.heldSeq ~= me.seq then
 		self.heldSeq = me.seq
-		local throw = self:chance(0.35)
-		self:later(self.rng:NextNumber(0.32, 0.45), function() sim:press(self.id, throw and "gb" or "heavy") end)
+		-- a drop close by is the best reason to throw
+		local wx, wz = sim.field:drop(me.x, me.z, C.ThrowDistance - 2)
+		local over = wx ~= nil and self:chance(0.1 + 0.08 * self.level)
+		local throw = over or self:chance(0.35)
+		self:later(self.rng:NextNumber(0.32, 0.45), function()
+			if over then
+				sim:setMove(self.id, wx, wz, false)
+				self.hold = 0.1
+			end
+			sim:press(self.id, throw and "gb" or "heavy")
+		end)
 	elseif me.st == S.Attack and me.done and self.chainSeq ~= me.seq then
 		self.chainSeq = me.seq
 		local nxt = me.move.nxt
@@ -238,10 +251,9 @@ function Bot:step(sim, dt)
 	if self.hold <= 0 then
 		local fx, fz = (o.x - me.x) / math.max(d, 0.01), (o.z - me.z) / math.max(d, 0.01)
 		local close = math.clamp((d - self.dist) / 3, -1, 1)
-		-- stay off the rim
-		local r = math.sqrt(me.x ^ 2 + me.z ^ 2)
-		local inx, inz = 0, 0
-		if r > sim.radius * 0.78 then inx, inz = -me.x / r * 0.8, -me.z / r * 0.8 end
+		-- stay off the rim, the walls and the drops
+		local inx, inz = sim.field:lean(me.x, me.z, sim.field.radius and sim.field.radius * 0.22 or 5)
+		inx, inz = inx * 0.8, inz * 0.8
 		local sx, sz = -fz * self.strafe * 0.6, fx * self.strafe * 0.6
 		sim:setMove(self.id, fx * close + sx + inx, fz * close + sz + inz, d > 19 or (me.running and d > 13))
 	end

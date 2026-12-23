@@ -29,6 +29,8 @@ Config.State = {
 	Feint = 13,
 	Down = 14,
 	Wrath = 15,
+	Revive = 16, -- helping a fallen friend up
+	Cast = 17, -- calling on a feat
 }
 
 Config.Combat = {
@@ -66,6 +68,16 @@ Config.Combat = {
 	ExecuteHeal = 40,
 	BodyRadius = 1.6,
 	Spacing = 4.8, -- two standing fighters never come closer than this, so their models do not merge
+	FrontLocked = 0.4, -- a stranger more than this to the side of your enemy is blocked left or right
+	FrontFree = 1.05,
+	PileSecond = 0.75, PileMore = 0.25, -- blows on somebody whom another fighter has already staggered
+	Bold = 1.15, Weak = 0.75, -- damage under a war banner, and after a dread roar
+	ReviveTime = 3,
+	ReviveRange = 6.5,
+	ReviveHealth = 0.5,
+	RiseTime = 1.05, -- getting back up, from this moment of being knocked down
+	RiseFrom = 0.45,
+	CastTime = 0.6,
 }
 
 -- Steel has weight: every contact moves both fighters a little. Studs and seconds.
@@ -103,11 +115,12 @@ Config.Wrath = {
 	Taken = 0.85,
 	Blast = 9,
 	CastTime = 0.5,
+	PerEnemy = 0.6, -- every further enemy on you fills it this much faster
 }
 
 -- Accel, Brake and Build are how fast a body follows the stick (higher is snappier): feet push off at
 -- once, a stop takes a short step, and a sprint builds up.
-Config.Speed = { Forward = 8.6, Strafe = 7.4, Back = 6.4, Sprint = 17.5, Dodge = 17, Accel = 13, Brake = 11, Build = 4.5 }
+Config.Speed = { Forward = 8.6, Strafe = 7.4, Back = 6.4, Sprint = 17.5, Dodge = 17, Accel = 13, Brake = 11, Build = 4.5, Haste = 1.18 }
 
 -- How strong the bots are, from 1 to 10. Slow stretches their windups, Might scales their damage; from
 -- 5 up they fight by exactly the same rules as a person.
@@ -126,9 +139,27 @@ Config.Strength = {
 Config.Modes = {
 	Duel = { Teams = 2, Size = 1, Rounds = 3, En = "DUEL 1v1", note = "One on one, first to two rounds", Ready = true },
 	Brawl = { Teams = 2, Size = 2, Rounds = 3, En = "BRAWL 2v2", note = "Two on two, first to two rounds", Ready = true },
-	Conquest = { Teams = 2, Size = 4, Rounds = 1, En = "BANNERS 4v4", note = "Coming later", Ready = false },
+	Dominion = { Teams = 2, Size = 4, Rounds = 1, En = "DOMINION 4v4", note = "Hold three zones, break the enemy team", Ready = true },
 	Story = { Teams = 2, Size = 1, Rounds = 1, En = "STORY", Ready = true, Hidden = true },
 	Training = { Teams = 2, Size = 1, Rounds = 1, En = "TRAINING", note = "A partner teaches you every move", Ready = true, Hidden = true },
+}
+-- Dominion, four against four. Points come from zones and fallen soldiers; at Goal the other team breaks
+-- and stays down until it takes ground back.
+Config.Dominion = {
+	Goal = 1000,
+	ZoneWorth = 100, -- every zone you own counts this much, until you lose it
+	Rate = 1, Boost = 1, -- points per second for A and C; a hero standing there adds the boost
+	Soldier = 2, -- points for a soldier cut down by a hero
+	Capture = 5.5, Drain = 3.5, -- seconds for one hero to fill a zone, and to wipe out the enemy's colour first
+	Extra = 0.5, -- each further hero makes it this much faster, up to three
+	Respawn = 12, Executed = 3,
+	Heal = 3, HealAfter = 3, -- health per second in your own quiet zone, this long after the last blow
+	Sight = 38, -- nobody can be locked on from further away
+	TimeLimit = 900,
+	Intro = 6,
+	Wave = 9, Squad = 4, Most = 10, SoldierHp = 30, SoldierSpeed = 8, SoldierHit = 2,
+	Renown = { 50, 120, 210, 320 }, -- opens feat 1 to 4
+	Gain = { Soldier = 3, Zone = 20, Kill = 20, Assist = 10, Execute = 5, Revive = 15, Hold = 1 },
 }
 Config.RoundTime = 150
 Config.IntroTime = 3 -- later rounds; the first one also has the entrance

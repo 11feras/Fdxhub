@@ -9,6 +9,7 @@ local Guard = require(script.Parent.Guard)
 local Profile = require(script.Parent.Profile)
 local ArtStore = require(script.Parent.ArtStore)
 local Story = require(Root.Shared.Story)
+local Maps = require(Root.Shared.Maps)
 local Remotes = Root.Remotes
 
 Players.CharacterAutoLoads = false -- the game draws its own warriors, never Roblox avatars
@@ -56,8 +57,20 @@ local nextId = 0
 local waiting = {} -- players whose story request is waiting for their saved progress
 local rng = Random.new()
 
-local function randomHero()
-	return Heroes.List[rng:NextInteger(1, #Heroes.List)].id
+-- a hero for a bot; in a big match everybody is somebody else as long as there are heroes left
+local function randomHero(seats)
+	local taken, free = {}, {}
+	for _, s in seats do taken[s.hero] = true end
+	for _, h in Heroes.List do if not taken[h.id] then free[#free + 1] = h.id end end
+	return #free > 0 and free[rng:NextInteger(1, #free)] or Heroes.List[rng:NextInteger(1, #Heroes.List)].id
+end
+
+-- one of the wishes, or any battlefield that fits; the story and the training keep to the first one
+local function pickMap(modeName, people)
+	local wishes = {}
+	for _, p in people do if Maps.fits(p.map, modeName) then wishes[#wishes + 1] = p.map end end
+	if #wishes == 0 then wishes = Maps.of(modeName) end
+	return Config.Modes[modeName].Hidden and wishes[1] or wishes[rng:NextInteger(1, #wishes)]
 end
 
 local function open(modeName, people, level, foe)
@@ -75,10 +88,10 @@ local function open(modeName, people, level, foe)
 		seats[2] = { hero = "Quillon", skin = 1, team = 2, name = "Trainer" }
 	end
 	while #seats < mode.Teams * mode.Size do
-		seats[#seats + 1] = { hero = (#seats == 1 and foe) or randomHero(), skin = rng:NextInteger(1, 3), level = level }
+		seats[#seats + 1] = { hero = (#seats == 1 and foe) or randomHero(seats), skin = rng:NextInteger(1, 3), level = level }
 	end
 	nextId = nextId + 1
-	local m = Match.new(nextId, modeName, seats, net)
+	local m = Match.new(nextId, modeName, seats, net, pickMap(modeName, people))
 	m.story = own.story
 	matches[nextId] = m
 	for _, p in people do matchOf[p.player] = m end
@@ -131,7 +144,7 @@ Remotes.Lobby.OnServerEvent:Connect(function(player, what, data)
 			end
 		end
 		unqueue(player)
-		local ticket = { player = player, story = r.story, hero = r.hero, skin = r.skin, level = r.level, at = os.clock() }
+		local ticket = { player = player, story = r.story, hero = r.hero, skin = r.skin, level = r.level, map = r.map, at = os.clock() }
 		if r.online then
 			local q = queues[r.mode] or {}
 			queues[r.mode] = q
@@ -177,6 +190,9 @@ Remotes.Intent.OnServerEvent:Connect(function(player, kind, value, n, x, z)
 		local mx, mz = Guard.move(x, z)
 		if a == "dodge" and mx then m.sim:setMove(seat.id, mx, mz) end
 		if a then m.sim:press(seat.id, a) end
+	elseif kind == "feat" then
+		local f = Guard.feat(value)
+		if f and m.dom then m.dom:feat(seat.id, f) end
 	elseif kind == "lock" then
 		local s = Guard.slot(value)
 		local target = s and s > 0 and m.seats[s]
