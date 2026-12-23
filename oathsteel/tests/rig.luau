@@ -1,6 +1,7 @@
 -- Local rehearsal: the real server script and the real client scripts in one Lua process, joined by
 -- stand-in remotes with lag and loss, on a simulated clock. Real layout maths and real input events.
-local fs, luau, roblox = require("@lune/fs"), require("@lune/luau"), require("@lune/roblox")
+local fs, luau, roblox, serde = require("@lune/fs"), require("@lune/luau"), require("@lune/roblox"), require("@lune/serde")
+local workshop = require("./workshop")
 local ROOT = "../src/"
 local Inst = roblox.Instance
 local Enum, V2, UDim2 = roblox.Enum, roblox.Vector2, roblox.UDim2
@@ -13,7 +14,7 @@ end
 
 return function(o)
 	o = o or {}
-	local l = { clock = 0, warns = {}, sent = {}, got = {}, errors = {}, W = o.w or 1280, H = o.h or 720, tweens = 0 }
+	local l = { o = o, clock = 0, warns = {}, sent = {}, got = {}, errors = {}, W = o.w or 1280, H = o.h or 720, tweens = 0 }
 	local rng = Random_new(o.seed or 5)
 
 	------------------------------------------------ scheduler on the simulated clock
@@ -40,6 +41,7 @@ return function(o)
 		coroutine.yield()
 		return l.clock - from
 	end
+	l.sleep, l.spawn = task.wait, task.spawn
 	function task.cancel(co) for i, q in queue do if q.co == co then table.remove(queue, i) break end end end
 	local function pump()
 		local due = {}
@@ -307,6 +309,17 @@ return function(o)
 		return r
 	end
 	local remotes = { Lobby = remote("Lobby", true), Intent = remote("Intent", true), Move = remote("Move", false), Event = remote("Event", true), Snapshot = remote("Snapshot", false) }
+	-- asks the server and waits for the answer, there and back over the same slow line
+	remotes.Art = { InvokeServer = function(self, ...)
+		local a, co = table.pack(...), coroutine.running()
+		l.sent.Art = (l.sent.Art or 0) + 1
+		post("up", true, function()
+			local r = table.pack(self.OnServerInvoke(me, table.unpack(a, 1, a.n)))
+			post("down", true, function() resume(co, table.unpack(r, 1, r.n)) end)
+		end)
+		return coroutine.yield()
+	end }
+	function remotes.FindFirstChild(_, k) return rawget(remotes, k) end
 	l.remotes = remotes
 
 	------------------------------------------------ modules
@@ -342,7 +355,12 @@ return function(o)
 	function ref(path)
 		return setmetatable({ __p = path }, { __index = function(_, k)
 			if k == "Parent" then return ref(path:match("^(.*)/[^/]+$") or "") end
-			if k == "WaitForChild" or k == "FindFirstChild" then return function(_, s) return s == "Remotes" and remotes or ref(path .. "/" .. s) end end
+			if k == "WaitForChild" then return function(_, s) return s == "Remotes" and remotes or ref(path .. "/" .. s) end end
+			if k == "FindFirstChild" then return function(_, s)
+				if s == "Remotes" then return remotes end
+				for p in sources do if p == path .. "/" .. s or p:sub(1, #path + #s + 2) == path .. "/" .. s .. "/" then return ref(path .. "/" .. s) end end
+				return nil
+			end end
 			if k == "Remotes" then return remotes end
 			return ref(path .. "/" .. k)
 		end })
@@ -357,11 +375,27 @@ return function(o)
 		StarterGui = { SetCoreGuiEnabled = function() end, SetCore = function() end },
 		UserInputService = U, GuiService = G, TweenService = TweenService,
 		HapticService = { SetMotor = function(_, _, m, v) motors[m.Name] = v l.rumble = math.max(l.rumble or 0, v) end },
-		AssetService = {}, -- no mesh API, like a phone that has run out of its eight meshes
+		AssetService = o.art and workshop(l, roblox) or {}, -- without: no mesh API, like a phone that has run out of its eight meshes
+		EncodingService = { DecompressBuffer = function(_, b) return buffer.fromstring(serde.decompress("zstd", buffer.tostring(b))) end, Base64Decode = function(_, b) return b end },
+		HttpService = { JSONDecode = function(_, t) return serde.decode("json", t) end },
+		ContentProvider = { PreloadAsync = function() end },
 		DataStoreService = { GetDataStore = function() error("no store here") end },
 		Debris = { AddItem = function() end },
 		ReplicatedFirst = { RemoveDefaultLoadingScreen = function() end },
 	}
+	-- the hero files as the installer leaves them in the place (without the base64 step)
+	services.ServerStorage = { FindFirstChild = function(_, n)
+		if n ~= "OathsteelArt" or not o.art then return nil end
+		return { FindFirstChild = function(_, hero)
+			local path = "../dist/art/" .. hero .. ".bin"
+			if not fs.isFile(path) then return nil end
+			local all, set = fs.readFile(path), {}
+			for i = 1, #all, 200000 do set[tostring(#set + 1)] = 0 table.insert(set, { Value = all:sub(i, i + 199999) }) end
+			return { GetChildren = function() local c = {} for i, v in ipairs(set) do c[i] = v end return c end, FindFirstChild = function(_, i) return set[tonumber(i)] end }
+		end }
+	end }
+	env.Content = { fromObject = function(x) return { object = x } end }
+	env.Enum = setmetatable({ CreateContentResult = { Success = "Success" }, CompressionAlgorithm = { Zstd = "zstd" } }, { __index = function(_, k) return roblox.Enum[k] end })
 	l.services = services
 	env.game = setmetatable({}, { __index = function(_, k)
 		if k == "GetService" then return function(_, s) return services[s] or game:GetService(s) end end

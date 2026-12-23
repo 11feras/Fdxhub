@@ -1,0 +1,71 @@
+-- the hero models from the server's files to moving bones, through the real loader and the real remote
+local rig = require("./rig")
+local C = "ReplicatedStorage/Oathsteel/Client/"
+local l = rig({ art = true, lag = 0.04, jitter = 0.01, w = 1280, h = 720, limit = 8 })
+local Models = l.cache[C .. "Models"]
+assert(l.run(30, function() return l.core.model ~= nil end), "no hero in the menu")
+print("first hero after", l.clock, "asked", l.sent.Art, "most editable objects at once", l.workshop.most)
+local function check(r)
+	assert(r.apply, r.hero.id .. " is a simple body")
+	local body = r.model:FindFirstChild("Body")
+	assert(body and body:IsA("MeshPart") and body:FindFirstChildOfClass("SurfaceAppearance"), "no body")
+	local n = 0
+	for _, b in body:GetChildren() do
+		if b:IsA("Bone") then
+			n += 1
+			-- where the engine will put the bone must be where the solver wants it
+			local weld = r.root:FindFirstChild("Body")
+			local at = weld.C0 * b.CFrame * b.Transform
+			local want = r.w[b.Name].C0
+			assert((at.Position - want.Position).Magnitude < 1e-3 and (at.LookVector - want.LookVector).Magnitude < 1e-3, b.Name .. " is not where it should be")
+		end
+	end
+	assert(n == 20, n .. " bones")
+	for _, k in { "Chest", "Head", "WeapR", "WeapL" } do assert((r.root[k].C0.Position - r.w[k].C0.Position).Magnitude < 1e-3) end
+end
+check(l.core.model)
+local m = l.workshop.meshes[1]
+print("mesh", #m.v, "vertices", m.f, "triangles", m.skinned, "skinned", "images", #l.workshop.images)
+assert(m.skinned == #m.v)
+-- another skin of the same hero needs one picture more, nothing else
+local parts, images, looks = l.workshop.parts, #l.workshop.images, l.workshop.looks
+l.core:display(l.core.modelId, 2)
+assert(l.run(10, function() return l.core.modelSkin == 2 and l.core.shown end))
+assert(l.workshop.parts == parts and #l.workshop.images == images + 1 and l.workshop.looks == looks + 1, "a new skin rebuilt the hero")
+-- quick browsing: only the last choice is shown
+for _, h in { "Bellwarden", "PaperCrane", "Wukong", "PaperCrane" } do l.core:display(h, 1) l.run(0.05) end
+assert(l.run(30, function() return l.core.shown end), "browsing got stuck")
+assert(l.core.model.hero.id == "PaperCrane")
+check(l.core.model)
+local r = l.core.model
+assert(r.extra.canopy and r.extra.folded, "the umbrella is not there")
+l.run(0.2)
+assert(r.extra.canopy.LocalTransparencyModifier == 1 and r.extra.folded.LocalTransparencyModifier == 0, "the umbrella is open in the menu")
+print("open editable objects", l.workshop.open)
+-- the server only answers sensible questions
+local Store = l.cache["ServerScriptService/OathsteelServer/ArtStore"]
+local head = Store.answer(l.me, "Wukong")
+for _, q in { { "Nobody" }, { 5 }, { "Wukong", -1, 10 }, { "Wukong", 0, 1e9 }, { "Wukong", 0.5, 10 }, { "Wukong", "x", 10 }, { "Wukong", 0, 0 }, { "Wukong", 1e8, 10 }, { "Wukong", 0 / 0, 10 }, { "Wukong", 0, 0 / 0 } } do
+	assert(Store.answer(l.me, table.unpack(q)) == nil, "answered nonsense")
+end
+assert(head.parts.mesh and buffer.len(Store.answer(l.me, "Wukong", 0, 100)) == 100)
+local no = 0
+for _ = 1, 200 do if Store.answer(l.me, "Wukong", 0, 1) == false then no += 1 end end
+assert(no > 100, "no limit on requests")
+l.run(3)
+-- a duel with both heroes as models
+l.press("FIGHT")
+assert(l.run(40, function() return l.core.phase == "fight" end), "the fight did not start")
+for _, e in l.core.rigs do check(e.rig) end
+l.run(2)
+for _, e in l.core.rigs do check(e.rig) end
+print("duel after", l.clock, "most editable objects", l.workshop.most, "asked", l.sent.Art)
+-- forced to share the frame at every step, two at once
+Models.clear()
+Models.Budget = -1
+local done = 0
+for _, h in { "Bellwarden", "Wukong" } do l.spawn(function() assert(Models.build(h, 1)) done += 1 end) end
+assert(l.run(400, function() return done == 2 end), "sharing frames got stuck")
+assert(#l.errors == 0, table.concat(l.errors, "\n"))
+assert(#l.warns == 0, table.concat(l.warns, "\n"))
+print("art ok")

@@ -7,12 +7,15 @@ local Heroes = require(Root.Shared.Heroes)
 local Match = require(script.Parent.MatchService)
 local Guard = require(script.Parent.Guard)
 local Profile = require(script.Parent.Profile)
+local ArtStore = require(script.Parent.ArtStore)
 local Story = require(Root.Shared.Story)
 local Remotes = Root.Remotes
 
 Players.CharacterAutoLoads = false -- the game draws its own warriors, never Roblox avatars
 -- the arena is saved in the place; rebuild it if someone deleted it or synced code only
 if not workspace:FindFirstChild("OathWorld") then require(Root.Client.World).build() end
+
+Remotes.Art.OnServerInvoke = ArtStore.answer
 
 local bad = Heroes.validate()
 if #bad > 0 then warn("[Oathsteel] hero data problems: " .. table.concat(bad, "; ")) end

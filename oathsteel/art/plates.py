@@ -35,8 +35,8 @@ def skin_body(m, arm=0.2, leg=0.24):
         Q = np.stack([np.abs(P[:, 0]), P[:, 1], P[:, 2]], 1)
         a = K["UArmR"]
         q = (Q - a[:3, 3]) @ a[:3, :3]
-        # arm: beyond a slanted plane through the shoulder
-        ta = smooth(0.5 - (q[:, 1] + 0.12 + 0.35 * np.maximum(0, -q[:, 0])) / (2 * arm)) * (Q[:, 1] > WAIST - 0.6) * (Q[:, 0] > 0.42 * m.bulk)
+        # arm: beyond a slanted plane through the shoulder that also leaves the flanks to the trunk
+        ta = smooth(0.5 - (q[:, 1] + 0.12 + np.maximum(0, -q[:, 0])) / (2 * arm)) * smooth((Q[:, 0] / m.bulk - 0.40) / 0.12) * smooth((Q[:, 1] - WAIST + 0.45) / 0.3)
         e = K["LArmR"]
         n = e[:3, 1] + a[:3, 1]
         te = smooth(0.5 - ((Q - e[:3, 3]) @ (n / np.linalg.norm(n))) / 0.36)

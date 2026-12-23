@@ -11,7 +11,8 @@
           "Lobby": { "$className": "RemoteEvent" },
           "Event": { "$className": "RemoteEvent" },
           "Move": { "$className": "UnreliableRemoteEvent" },
-          "Snapshot": { "$className": "UnreliableRemoteEvent" }
+          "Snapshot": { "$className": "UnreliableRemoteEvent" },
+          "Art": { "$className": "RemoteFunction" }
         }
       }
     },
@@ -19,6 +20,7 @@
     "Workspace": { "$properties": { "StreamingEnabled": false } },
     "ReplicatedFirst": { "$path": "src/ReplicatedFirst" },
     "ServerScriptService": { "$path": "src/ServerScriptService" },
+    "ServerStorage": { "OathsteelArt": { "$path": { "optional": "build/art" } } },
     "StarterPlayer": { "StarterPlayerScripts": { "$path": "src/StarterPlayer/StarterPlayerScripts" } }
   }
 }

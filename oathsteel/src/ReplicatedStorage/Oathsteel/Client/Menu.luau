@@ -51,12 +51,18 @@ function Menu.new(hooks, touch)
 	self.plateName = Ui.text({ Size = UDim2.new(1, 0, 0, 40), Text = "", FontFace = Ui.Title, TextSize = 34, TextXAlignment = RIGHT, TextStrokeTransparency = 0.5, TextWrapped = false, Parent = self.plate })
 	self.plateWho = Ui.text({ Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 40), Text = "", FontFace = Ui.Bold, TextSize = 14, TextXAlignment = RIGHT, TextStrokeTransparency = 0.6, TextWrapped = false, Parent = self.plate })
 	self.plateLine = Ui.text({ Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 62), Text = "", TextSize = 14, TextColor3 = C.dim, TextXAlignment = RIGHT, TextYAlignment = TOP, TextStrokeTransparency = 0.6, Parent = self.plate })
+	self.wait = Ui.text({ AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 0, 0, -4), Size = UDim2.new(1, 0, 0, 20), Text = "", FontFace = Ui.Bold, TextSize = 13, TextColor3 = C.gold, TextXAlignment = RIGHT, TextStrokeTransparency = 0.6, TextWrapped = false, Parent = self.plate })
 	self.record = Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -24, 0, 16), Size = UDim2.fromOffset(240, 24), Text = "", FontFace = Ui.Bold, TextSize = 14, TextColor3 = C.dim, TextXAlignment = RIGHT, TextStrokeTransparency = 0.7, TextWrapped = false, Parent = root })
 	self.help = new("Frame", { Name = "Help", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -22, 1, -14), Size = UDim2.fromOffset(300, 24), BackgroundTransparency = 1, Visible = false, Parent = root })
 	layer.onFit = function() self:fit() end
 	self:fit()
 	self:open("Play")
 	return self
+end
+
+-- a hero is still being made ready; the old one stands on the dais until then
+function Menu:loading(on)
+	self.wait.Text = on and "PUTTING ON THE ARMOUR ..." or ""
 end
 
 -- wide screens keep the tabs on the left; narrow and square ones move them to the top, so the hero

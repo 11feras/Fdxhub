@@ -4,7 +4,7 @@
 -- stores them), meshes are small steps from corner to corner. Pure maths, no services.
 -- `rest` is called often during long work, so the caller can give the frame back.
 local readu8, readi8, readu32 = buffer.readu8, buffer.readi8, buffer.readu32
-local writeu8, writeu32 = buffer.writeu8, buffer.writeu32
+local writeu32 = buffer.writeu32
 local floor, sqrt, max, min, clamp = math.floor, math.sqrt, math.max, math.min, math.clamp
 
 local Codec = {}
@@ -26,6 +26,8 @@ do
 	end
 end
 
+local ZIG4 = table.create(16, 0)
+
 -- head of a file: returns the JSON text and where the blocks start
 function Codec.open(b: buffer): (string, number)
 	assert(buffer.len(b) > 8 and buffer.readstring(b, 0, 4) == "OSA2", "not a hero file")
@@ -34,6 +36,57 @@ function Codec.open(b: buffer): (string, number)
 end
 
 local SQ2, C2, C26, C62 = 1.414213562, 1.847759065, 1.082392200, 2.613125930
+
+-- the same picture at half the width and height, from the coarse waves alone (for small screens)
+local function small(src: buffer, at: number, w: number, h: number, out: buffer, rest: (() -> ())?)
+	local blocks = w * h // 64
+	local wide = w // 8
+	local row = w // 2
+	local which, q, n = {}, {}, 0
+	for k = 1, 64 do
+		local i = ZIG[k] - 1
+		if i // 8 < 4 and i % 8 < 4 then
+			n += 1
+			which[n], q[n] = k - 1, readu8(src, at + k - 1) / 2
+			ZIG4[n] = (i // 8) * 4 + i % 8 + 1
+		end
+	end
+	local last, waves = at + 64, at + 64 + blocks
+	local s = table.create(16, 0)
+	local dc = 0
+	for b = 0, blocks - 1 do
+		if b % 512 == 0 and rest then rest() end
+		dc = (dc + readi8(src, waves + b) + 128) % 256 - 128
+		local top = readu8(src, last + b)
+		local o = (b // wide) * 4 * row + (b % wide) * 4
+		if top == 0 then
+			local v = clamp(floor(dc * q[1] / 4 + 128.5), 0, 255) * 16843009
+			writeu32(out, o, v)
+			writeu32(out, o + row, v)
+			writeu32(out, o + row * 2, v)
+			writeu32(out, o + row * 3, v)
+			continue
+		end
+		s[1] = dc * q[1]
+		for j = 2, n do
+			local k = which[j]
+			s[ZIG4[j]] = if k <= top then readi8(src, waves + k * blocks + b) * q[j] else 0
+		end
+		for i = 1, 4 do
+			local x0, x1, x2, x3 = s[i], s[i + 4], s[i + 8], s[i + 12]
+			local e0, e1 = (x0 + x2) * 0.5, (x0 - x2) * 0.5
+			local o0, o1 = x1 * 0.653281482 + x3 * 0.270598050, x1 * 0.270598050 - x3 * 0.653281482
+			s[i], s[i + 4], s[i + 8], s[i + 12] = e0 + o0, e1 + o1, e1 - o1, e0 - o0
+		end
+		for i = 1, 13, 4 do
+			local x0, x1, x2, x3 = s[i], s[i + 1], s[i + 2], s[i + 3]
+			local e0, e1 = (x0 + x2) * 0.5 + 128.5, (x0 - x2) * 0.5 + 128.5
+			local o0, o1 = x1 * 0.653281482 + x3 * 0.270598050, x1 * 0.270598050 - x3 * 0.653281482
+			writeu32(out, o, clamp(floor(e0 + o0), 0, 255) + clamp(floor(e1 + o1), 0, 255) * 256 + clamp(floor(e1 - o1), 0, 255) * 65536 + clamp(floor(e0 - o0), 0, 255) * 16777216)
+			o += row
+		end
+	end
+end
 
 -- one plane of samples: src at `at`, w x h, into out (one byte each)
 local function plane(src: buffer, at: number, w: number, h: number, out: buffer, rest: (() -> ())?)
@@ -116,17 +169,19 @@ Codec.plane = plane
 
 local function sizeOf(w: number, h: number): number return 64 + w * h // 64 * 65 end
 
--- a whole picture as RGBA bytes. info: { kind, w, h }
-function Codec.picture(src: buffer, info: { kind: string, w: number, h: number }, rest: (() -> ())?): buffer
-	local w, h = info.w, info.h
+-- a whole picture as RGBA bytes with its width and height. info: { kind, w, h }; half: a quarter of the dots
+function Codec.picture(src: buffer, info: { kind: string, w: number, h: number }, rest: (() -> ())?, half: boolean?): (buffer, number, number)
+	local fw, fh = info.w, info.h -- as stored
+	local read = if half then small else plane
+	local w, h = if half then fw // 2 else fw, if half then fh // 2 else fh
 	local out = buffer.create(w * h * 4)
 	local a = buffer.create(w * h)
-	plane(src, 0, w, h, a, rest)
+	read(src, 0, fw, fh, a, rest)
 	if info.kind == "colour" then
 		local hw, hh = w // 2, h // 2
 		local cb, cr = buffer.create(hw * hh), buffer.create(hw * hh)
-		plane(src, sizeOf(w, h), hw, hh, cb, rest)
-		plane(src, sizeOf(w, h) + sizeOf(hw, hh), hw, hh, cr, rest)
+		read(src, sizeOf(fw, fh), fw // 2, fh // 2, cb, rest)
+		read(src, sizeOf(fw, fh) + sizeOf(fw // 2, fh // 2), fw // 2, fh // 2, cr, rest)
 		for y = 0, hh - 1 do
 			if y % 16 == 0 and rest then rest() end
 			local top = y * 2 * w
@@ -147,7 +202,7 @@ function Codec.picture(src: buffer, info: { kind: string, w: number, h: number }
 		end
 	elseif info.kind == "normal" then
 		local g = buffer.create(w * h)
-		plane(src, sizeOf(w, h), w, h, g, rest)
+		read(src, sizeOf(fw, fh), fw, fh, g, rest)
 		for i = 0, w * h - 1 do
 			if i % 32768 == 0 and rest then rest() end
 			local x, y = readu8(a, i), readu8(g, i)
@@ -161,22 +216,7 @@ function Codec.picture(src: buffer, info: { kind: string, w: number, h: number }
 			writeu32(out, i * 4, readu8(a, i) * 65793 + 4278190080)
 		end
 	end
-	return out
-end
-
--- a smaller copy for weak devices: every four dots become one
-function Codec.half(src: buffer, w: number, h: number): buffer
-	local hw, hh = w // 2, h // 2
-	local out = buffer.create(hw * hh * 4)
-	for y = 0, hh - 1 do
-		for x = 0, hw - 1 do
-			local i, o = (y * 2 * w + x * 2) * 4, (y * hw + x) * 4
-			for c = 0, 3 do
-				writeu8(out, o + c, (readu8(src, i + c) + readu8(src, i + 4 + c) + readu8(src, i + w * 4 + c) + readu8(src, i + w * 4 + 4 + c) + 2) // 4)
-			end
-		end
-	end
-	return out
+	return out, w, h
 end
 
 export type Mesh = {

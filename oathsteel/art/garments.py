@@ -722,14 +722,16 @@ def trousers(m, mat=CLOTH, r0=0.35, r1=0.46, r2=0.40, y1=0.55, gather=None, plea
 
 
 # ---------------------------------------------------------------- hanging cloth
-def skirt_skin(m, y0, y1, legs=0.75):
-    kn = m.K["ShinR"][1, 3]
+def skirt_skin(m, y0, y1, legs=1.0):
+    """cloth over a leg goes where the leg goes, between and beside the legs it is shared; legs < 1 for stiff pieces"""
+    kn, hip = m.K["ShinR"][1, 3], m.K["ThighR"][:3, 3]
 
     def f(P):
-        t = smooth((y0 - 0.15 - P[:, 1]) / max(0.4, (y0 - y1) * 0.8))
-        r = smooth(0.5 + P[:, 0] / 0.7)
+        t = np.maximum(smooth((hip[1] + 0.12 - P[:, 1]) / 0.62), smooth((y0 - 0.15 - P[:, 1]) / max(0.4, (y0 - y1) * 0.8)))
+        r = smooth(0.5 + P[:, 0] / (1.7 * hip[0]))
         k = t * legs
-        s = smooth((kn + 0.25 - P[:, 1]) / 0.9) * 0.55
+        # below the knee cloth in front hangs down from it, cloth behind is pushed back by the calf
+        s = smooth((kn + 0.25 - P[:, 1]) / 0.9) * (0.62 + 0.36 * smooth((P[:, 2] + 0.05) / 0.35))
         return {"Hips": 1 - k, "ThighR": k * r * (1 - s), "ShinR": k * r * s, "ThighL": k * (1 - r) * (1 - s), "ShinL": k * (1 - r) * s}
     return f
 
@@ -765,7 +767,7 @@ def torn(seed=0, deep=0.12, f=9.0, holes=0.0):
     return keep
 
 
-def skirt(m, body, y0=WAIST - 0.25, y1=0.5, full=1.7, panels=None, paint=CLOTH, tris=1400, keep=None, flare=0.45, seed=1, nu=130, nv=52, legs=0.75, gap=0.04, back=0.35, name="skirt", size=0.8, tilt=None):
+def skirt(m, body, y0=WAIST - 0.25, y1=0.5, full=1.7, panels=None, paint=CLOTH, tris=1400, keep=None, flare=0.45, seed=1, nu=130, nv=52, legs=1.0, gap=0.04, back=0.35, name="skirt", size=0.8, tilt=None):
     """closed, or panels given as (from, to) in degrees"""
     out = []
     if panels is None:

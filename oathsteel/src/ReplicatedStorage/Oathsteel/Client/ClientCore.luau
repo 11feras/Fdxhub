@@ -10,6 +10,7 @@ local Story = require(Shared.Story)
 local Drills = require(Shared.Drills)
 local Forge = require(script.Parent.MeshForge)
 local Builder = require(script.Parent.HeroBuilder)
+local Models = require(script.Parent.Models)
 local Animator = require(script.Parent.Animator)
 local World = require(script.Parent.World)
 local Audio = require(script.Parent.AudioKit)
@@ -42,7 +43,7 @@ function Core.start(env)
 		env = env, state = "menu", clock = 0, wall = 0, snaps = {}, rigs = {}, now = os.clock, sendAt = 0, beats = {}, inbox = {}, want = 0, rtt = 0.08, pingAt = 0,
 		n = 0, echo = {}, aimT = -9, profile = { story = 0, wins = 0, losses = 0 },
 	}, Core)
-	Forge.Segments = Config.Quality[env.touch and "Low" or "High"].Segments
+	Forge.Segments, Models.Half = Config.Quality[env.touch and "Low" or "High"].Segments, env.touch
 	self.shutAt = 0
 	self.curtain = Curtain.new()
 	Audio.start(env.audioParent)
@@ -135,9 +136,12 @@ function Core:quality(name)
 	local q = World.quality(name)
 	self.fx.amount = q.Particles
 	self.low = name == "Low"
-	if Forge.Segments ~= q.Segments then
-		Forge.Segments = q.Segments
+	-- on a small screen nobody can tell half-size pictures from full ones
+	local half = self.low or self.env.touch and name ~= "Ultra"
+	if Forge.Segments ~= q.Segments or Models.Half ~= half then
+		Forge.Segments, Models.Half = q.Segments, half
 		Builder.clearCache()
+		Models.clear()
 		if self.state == "menu" and self.model then
 			local id, skin = self.modelId, self.modelSkin
 			self.modelId = nil
@@ -164,12 +168,16 @@ function Core:display(id, skin)
 	local want = self.want
 	-- building may take a moment; the old hero stays on the dais until the new one is ready, and only
 	-- the latest choice is kept when someone taps quickly through the list
+	task.delay(0.35, function() if self.want == want and not self.shown then self.menu:loading(true) end end)
+	self.shown = false
 	task.spawn(function()
 		local rig = Animator.new(id, skin, nil)
 		if self.want ~= want or self.state ~= "menu" then
 			rig:destroy()
 			return
 		end
+		self.shown = true
+		self.menu:loading(false)
 		if self.model then
 			self.model:destroy()
 			self.fx:burst("dust", Config.Stage + V3(0, 1.2, 0), V3(0, 1, 0), 10)

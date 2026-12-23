@@ -4,13 +4,15 @@
 local Client = script.Parent
 local Builder = require(Client.HeroBuilder)
 local Weapons = require(Client.WeaponBuilder)
+local Models = require(Client.Models)
+local Ik = require(Client.Ik)
+local Motion = require(Client.Motion)
 local Shared = Client.Parent.Shared
 local Heroes = require(Shared.Heroes)
 local S = require(Shared.Config).State
 
 local V3, CF, A, rad = Vector3.new, CFrame.new, CFrame.Angles, math.rad
 local sin, cos, exp, clamp, pi = math.sin, math.cos, math.exp, math.clamp, math.pi
-local D = Builder.Dim
 local ID = CF()
 
 local Animator = {}
@@ -36,17 +38,35 @@ local function pose(base, o)
 	for k, v in o or {} do p[k] = v end
 	return p
 end
-local function mix(a, b, u)
+-- a swung weapon travels round the body, not through it
+local function round(a, b, u)
+	local ra, rb = math.sqrt(a.X * a.X + a.Z * a.Z), math.sqrt(b.X * b.X + b.Z * b.Z)
+	local y = a.Y + (b.Y - a.Y) * u
+	if ra < 0.35 or rb < 0.35 then return V3(a.X + (b.X - a.X) * u, y, a.Z + (b.Z - a.Z) * u) end
+	local from = math.atan2(a.X, -a.Z)
+	local turn = (math.atan2(b.X, -b.Z) - from + pi) % (2 * pi) - pi
+	local r, t = ra + (rb - ra) * u, from + turn * u
+	return V3(sin(t) * r, y, -cos(t) * r)
+end
+local function carry(a, b, u, arc)
+	local c = a:Lerp(b, u)
+	return arc and CF(round(a.Position, b.Position, u)) * c.Rotation or c
+end
+-- u: how far the weapon is from a to b; uh and uc: the same for hips and chest, which run ahead of it in a strike
+local function mix(a, b, u, uh, uc)
+	uh, uc = uh or u, uc or u
 	return {
-		y = a.y + (b.y - a.y) * u, z = a.z + (b.z - a.z) * u, tw = a.tw + (b.tw - a.tw) * u, off = a.off + (b.off - a.off) * u,
-		h = a.h:Lerp(b.h, u), c = a.c:Lerp(b.c, u), n = a.n:Lerp(b.n, u), fl = a.fl:Lerp(b.fl, u), fr = a.fr:Lerp(b.fr, u),
-		w = a.w:Lerp(b.w, u), l = a.l:Lerp(b.l, u), b = a.b:Lerp(b.b, u),
+		y = a.y + (b.y - a.y) * uh, z = a.z + (b.z - a.z) * uh, tw = a.tw + (b.tw - a.tw) * u, off = a.off + (b.off - a.off) * u,
+		h = a.h:Lerp(b.h, uh), c = a.c:Lerp(b.c, uc), n = a.n:Lerp(b.n, uc), fl = a.fl:Lerp(b.fl, uh), fr = a.fr:Lerp(b.fr, uh),
+		w = carry(a.w, b.w, u, b.arc), l = carry(a.l, b.l, u, b.arc), b = a.b:Lerp(b.b, u),
 	}
 end
 local EASE = {
 	lin = function(u) return u end,
 	out = function(u) return 1 - (1 - u) ^ 3 end,
 	["in"] = function(u) return u ^ 2.6 end,
+	-- a blow: the hips turn first, then the shoulders, and the weapon is thrown last
+	strike = function(u) return u ^ 2.6, 1 - (1 - u) ^ 2, u * u * (3 - 2 * u) end,
 	io = function(u) return u * u * (3 - 2 * u) end,
 }
 
@@ -121,8 +141,11 @@ function Animator:attackKeys(m, dir, t, r)
 		local c2 = table.clone(cock)
 		c2.c = c2.c * 1.12
 		c2.y = c2.y - 0.06
+		-- the step and the hips begin the blow while the shoulders are still wound up
+		c2.h, c2.z = cock.h:Lerp(hit.h, 0.35), cock.z + (hit.z - cock.z) * 0.35
+		if hit.fl.Y < 0.1 and hit.fr.Y < 0.1 then c2.fl, c2.fr = hit.fl, hit.fr end
 		add(t * 0.78, c2, "lin")
-		add(t, hit, "in")
+		add(t, hit, "strike")
 		add(t + 0.11, fol, "out")
 		add(t + r * 0.5, fol, "lin")
 		add(t + r, g, "io")
@@ -141,6 +164,7 @@ function Animator:attackKeys(m, dir, t, r)
 			hit = pose(g, { w = W(0.12, 3.95, -1.72 * k, 0.05 * s, 0.08, -1, -s, -0.15, 0), c = V3(-10, 22 * s * pw, 3 * s), h = V3(-6, 8 * s, 0), n = V3(2, -14 * s, 0), y = -0.48, fl = stepL, fr = stepR, z = -0.25 })
 			fol = pose(g, { w = s > 0 and W(-0.75, 3.3, -0.95 * k, -0.9, -0.32, -0.3, -0.2, -0.3, 1) or W(1.15, 3.35, -0.75 * k, 0.9, -0.3, -0.3, 0.2, -0.3, 1),
 				c = V3(-13, 46 * s * pw, 6 * s), h = V3(-6, 20 * s, 0), n = V3(4, -34 * s * pw, 0), y = -0.58, fl = stepL, fr = stepR, z = -0.2 })
+			hit.arc, fol.arc = true, true
 			if useLeft then
 				cock.w, cock.l = g.w, mirrorCF(W(1.0, 4.35, 0.15, 0.72, 0.55, 0.62, -0.5, 0, -1))
 				hit.w, hit.l = W(0.75, 3.4, -0.4, 0.1, 0.7, -0.6), mirrorCF(W(0.12, 3.95, -1.72, 0.05, 0.08, -1, -1, -0.15, 0))
@@ -378,114 +402,49 @@ end
 ---------------------------------------------------------------- rig
 function Animator.new(heroId, skin, parent)
 	local hero = Heroes.ById[heroId]
-	local model = Builder.build(heroId, skin)
 	local grip = Weapons.Grip[hero.weapon]
-	local self = setmetatable({
-		model = model, root = model.PrimaryPart, hero = hero, grip = grip, class = grip.class, scale = model:GetAttribute("Scale"),
-		pistol = hero.weapon == "cutlasspistol", w = {}, seq = -1, phase = 0, cape = { 0, 0, 0 }, capeV = { 0, 0, 0 }, vel = V3(), freeze = 0, bulk = (Builder.Looks[heroId].bulk or 1),
-	}, Animator)
-	for _, b in Builder.Bones do self.w[b] = self.root[b] end
-	if hero.weapon == "umbrella" then
-		self.canopy = {}
-		for _, p in model:GetChildren() do
-			local w = p:FindFirstChildOfClass("Weld")
-			if w and w.Part0 and w.Part0.Name == "WeapL" then self.canopy[#self.canopy + 1] = p end
+	local model, w, apply, extra = Models.build(heroId, skin)
+	local dim = Models.Dim
+	if not model then
+		-- no real model here: the simple body, whose fists sit at the end of the forearm
+		model, w, dim = Builder.build(heroId, skin), {}, Builder.Dim
+		for _, b in Builder.Bones do w[b] = model.PrimaryPart[b] end
+		extra = { canopy = {} }
+		if hero.weapon == "umbrella" then
+			for _, p in model:GetChildren() do
+				local j = p:FindFirstChildOfClass("Weld")
+				if j and j.Part0 and j.Part0.Name == "WeapL" then table.insert(extra.canopy, p) end
+			end
 		end
 	end
+	local self = setmetatable({
+		model = model, root = model.PrimaryPart, hero = hero, grip = grip, class = grip.class, m = Motion.new(grip.class), scale = model:GetAttribute("Scale"), D = dim, w = w, apply = apply, extra = extra,
+		pistol = hero.weapon == "cutlasspistol", seq = -1, phase = 0, cape = { 0, 0, 0 }, capeV = { 0, 0, 0 }, twists = {}, vel = V3(), freeze = 0, bulk = (Builder.Looks[heroId].bulk or 1),
+	}, Animator)
 	self.cur = self:guardPose(1)
 	model.Parent = parent
 	self:solve(self.cur)
 	return self
 end
 
-local function twoBone(from, to, a, b, pole)
-	local d = to - from
-	local len = clamp(d.Magnitude, 0.2, (a + b) * 0.995)
-	local dir = d.Magnitude > 0.001 and d.Unit or V3(0, -1, 0)
-	local ca = clamp((a * a + len * len - b * b) / (2 * a * len), -1, 1)
-	local perp = pole - dir * pole:Dot(dir)
-	perp = perp.Magnitude > 0.01 and perp.Unit or V3(0, 0, -1)
-	local mid = from + dir * (a * ca) + perp * (a * math.sqrt(1 - ca * ca))
-	return mid, from + dir * len
-end
-local function limb(from, to, front)
-	local up = (from - to).Unit
-	local back = -(front - up * front:Dot(up))
-	back = back.Magnitude > 0.01 and back.Unit or V3(0, 0, 1)
-	return CFrame.fromMatrix(from, up:Cross(back), up, back)
-end
-
 function Animator:solve(p)
-	local k, w = self.scale, self.w
-	local function put(name, c) w[name].C0 = CF(c.Position * k) * c.Rotation end
-	local function rot(v) return A(0, rad(v.Y), 0) * A(rad(v.X), 0, rad(v.Z)) end
-	local B = A(0, rad(p.tw), 0) * p.b
-	local hips = B * CF(0, D.Hip + p.y, p.z) * rot(p.h)
-	local chest = hips * CF(0, D.Waist, 0) * rot(p.c)
-	local head = chest * CF(0, D.Neck, 0) * rot(p.n)
-	put("Hips", hips)
-	put("Chest", chest)
-	put("Head", head)
-	local sx = D.Shoulder.X * self.bulk
-	local shR, shL = chest * V3(sx, D.Shoulder.Y, 0), chest * V3(-sx, D.Shoulder.Y, 0)
-	local reach = (D.UArm + D.LArm) * 0.985
-
-	-- right hand carries the weapon; pull the weapon in if the arm cannot reach
-	local wr = B * CF(0, p.y * 0.5, p.z * 0.8) * p.w
-	local d = wr.Position - shR
-	if d.Magnitude > reach then wr = wr.Rotation + shR + d.Unit * reach end
-	local wl
-	local two = self.grip.off ~= nil and p.off ~= 0
-	if two then
-		local hp = wr * V3(0, p.off, 0)
-		local dl = hp - shL
-		if dl.Magnitude > reach then hp = shL + dl.Unit * reach end
-		wl = wr.Rotation + hp
-	else
-		wl = B * CF(0, p.y * 0.5, p.z * 0.8) * p.l
-		local dl = wl.Position - shL
-		if dl.Magnitude > reach then wl = wl.Rotation + shL + dl.Unit * reach end
-	end
-	put("WeapR", wr)
-	put("HandR", wr)
-	put("WeapL", wl)
-	put("HandL", wl)
-	local cr = chest.Rotation
-	local elR, hR = twoBone(shR, wr.Position, D.UArm, D.LArm, cr * V3(0.75, -1, 0.7))
-	local elL, hL = twoBone(shL, wl.Position, D.UArm, D.LArm, cr * V3(-0.75, -1, 0.7))
-	put("UArmR", limb(shR, elR, cr * V3(0, 0, -1)))
-	put("UArmL", limb(shL, elL, cr * V3(0, 0, -1)))
-	put("LArmR", limb(elR, hR, cr * V3(0, 1, -0.6)))
-	put("LArmL", limb(elL, hL, cr * V3(0, 1, -0.6)))
-
-	for _, s in { "R", "L" } do
-		local x = s == "R" and 1 or -1
-		local f = s == "R" and p.fr or p.fl
-		local hip = hips * V3(D.HipX * self.bulk * x, -0.05, 0)
-		local ankle = B * V3(f.X, D.Ankle + f.Y, f.Z)
-		local knee, an = twoBone(hip, ankle, D.Thigh, D.Shin, hips.Rotation * V3(0.22 * x, 0.1, -1))
-		local fwd = hips.Rotation * V3(0.15 * x, 0, -1)
-		put("Thigh" .. s, limb(hip, knee, fwd))
-		put("Shin" .. s, limb(knee, an, fwd))
-		-- foot flat when planted, toes drop when lifted behind, flex when kicking
-		local toe = f.Y > 0.05 and clamp(-f.Y * 26 + (f.Z < -1 and f.Y * 48 or 0), -50, 55) or 0
-		local flat = (B * A(0, rad(-12 * x), 0)).Rotation
-		put("Foot" .. s, flat * A(rad(toe), 0, 0) + an)
-	end
-
-	local c0 = chest * CF(0, 1.3, 0.42 * self.bulk)
-	for i = 1, 3 do
-		c0 = c0 * A(rad(-self.cape[i]), 0, 0)
-		put("Cape" .. i, c0)
-		c0 = c0 * CF(0, -(self.capeLen or 1.0), 0)
-	end
+	Ik.solve(self, p)
+	if self.apply then self.apply() end
 end
 
 function Animator:hitstop(t)
 	self.freeze = math.max(self.freeze, t)
 end
+-- something struck the body, or the guard: to is the way of the blow in the world, power 1 a heavy one
+function Animator:shove(to, power, dir, guarded)
+	Motion.shove(self.m, self.root.CFrame:VectorToObjectSpace(to), power, dir == 2 and 1 or dir == 3 and -1 or 0, guarded)
+end
+-- the blow that ends this fighter; the body falls with it
+function Animator:slain(to, power)
+	self.blow, self.force = to, power
+end
 
--- s: st, t, len, wind, seq, move (hero move table), dir, guard, stance (id), running, winded
+-- s: st, t, len, wind, seq, move (hero move table), dir, guard, stance (id), running, winded, fell
 function Animator:update(dt, s, cf)
 	local last = self.root.CFrame
 	self.root.CFrame = cf
@@ -512,12 +471,28 @@ function Animator:update(dt, s, cf)
 		elseif s.st == S.Executed then
 			self.wasExecuted = true
 			keys = self:executedKeys(s.execStyle, s.len)
+			local beats = EXEC[s.execStyle] or EXEC.cleave
+			self.dropAt = beats[#beats][1] + 0.05
 		elseif s.st ~= S.Idle and s.st ~= S.Feint then
 			keys = self:reactionKeys(s.st, s)
 		end
 		if keys then table.insert(keys, 1, { 0, self.cur, "lin" }) end
 		self.keys = keys
-		if s.st == S.Idle then self.wasExecuted = false end
+		if s.st == S.Idle then self.wasExecuted, self.blow, self.force = false, nil, nil end
+	end
+
+	local m = self.m
+	local over = s.st == S.Dead or s.st == S.Executed and s.t >= self.dropAt
+	if over and not m.doll and dt > 0 then
+		local side = self.hitDir == 2 and -0.6 or self.hitDir == 3 and 0.6 or 0
+		Motion.drop(m, self, last, self.blow or cf:VectorToWorldSpace(V3(side, 0, 1)), self.force or 0.7)
+	elseif not over and m.doll then
+		m.doll, m.R, m.L = nil, {}, {}
+	end
+	if m.doll and m.doll.age > 0.3 then
+		Motion.limp(m, self, cf, dt, not s.fell and cf.Y or nil)
+		if self.apply then self.apply() end
+		return
 	end
 
 	local target
@@ -530,13 +505,7 @@ function Animator:update(dt, s, cf)
 			for i = 2, n do
 				if t < keys[i][1] then
 					local a, b = keys[i - 1], keys[i]
-					local u = EASE[b[3]](clamp((t - a[1]) / math.max(0.001, b[1] - a[1]), 0, 1))
-					target = mix(a[2], b[2], u)
-					-- a foot that travels is lifted off the ground on the way
-					local lift = sin(u * pi) * 0.24
-					local dl, dr = (b[2].fl - a[2].fl) * V3(1, 0, 1), (b[2].fr - a[2].fr) * V3(1, 0, 1)
-					target.fl = target.fl + V3(0, lift * math.min(1, dl.Magnitude), 0)
-					target.fr = target.fr + V3(0, lift * math.min(1, dr.Magnitude), 0)
+					target = mix(a[2], b[2], EASE[b[3]](clamp((t - a[1]) / math.max(0.001, b[1] - a[1]), 0, 1)))
 					break
 				end
 			end
@@ -563,42 +532,52 @@ function Animator:update(dt, s, cf)
 		if math.abs(self.cur.tw) < 0.1 then self.cur.tw = 0 end
 	end
 
-	-- stepping: feet cycle along the real ground velocity
-	local out = self.cur
-	if speed > 0.6 and (s.st == S.Idle or s.st == S.Feint) then
-		local stride = s.running and 1.5 or 0.62 + speed * 0.035
-		self.phase = self.phase + speed * dt / stride * 1.45
-		local dir = V3(v.X, 0, v.Z).Unit
-		local a, b = sin(self.phase), sin(self.phase + pi)
-		local la, lb = math.max(0, cos(self.phase)), math.max(0, cos(self.phase + pi))
-		local h = s.running and 0.75 or 0.24
-		out = pose(self.cur, {
-			fl = self.cur.fl * (s.running and 1 or 0.72) + dir * a * stride + V3(0, la * h, 0),
-			fr = self.cur.fr * (s.running and 1 or 0.72) + dir * b * stride + V3(0, lb * h, 0),
-			y = self.cur.y - math.abs(a) * (s.running and 0.16 or 0.07),
-			c = self.cur.c + V3(0, a * (s.running and 9 or 3), 0),
-		})
-		if (self.stepSign or 1) * cos(self.phase) < 0 then
-			self.stepSign = -(self.stepSign or 1)
-			if self.onStep then self.onStep(s.running) end
+	-- the pose is what the fighter wants; the ground, the weight of the weapon and the blows decide the rest
+	local out = table.clone(self.cur)
+	local free = s.st == S.Idle or s.st == S.Feint
+	if m.doll then
+		self:solve(out)
+		Motion.limp(m, self, cf, dt, not s.fell and cf.Y or nil)
+		if self.apply then self.apply() end
+		return
+	end
+	if dt > 0 then
+		local zr, zl = out.fr.Z, out.fl.Z
+		if Motion.feet(m, out, cf, self.scale, v, dt, s.running, not free) and speed > 1 and self.onStep then self.onStep(s.running) end
+		if out.b == ID then
+			-- shoulders swing against the legs, and the hips rise over the leg that carries
+			local gait = clamp((out.fr.Z - zr) - (out.fl.Z - zl), -2.4, 2.4)
+			out.c, out.h = out.c + V3(0, gait * (s.running and 8 or 5), 0), out.h - V3(0, gait * 4, 0)
+			out.y = out.y + math.max(out.fr.Y, out.fl.Y) * (s.running and 0.2 or 0.1)
 		end
+		Motion.weigh(m, out, v, dt, s.st == S.Attack)
 	end
+	-- eyes on the enemy
+	local gaze = self.eye and out.b == ID and (free and not s.running and 0.9 or s.st == S.Attack and 0.6 or s.st == S.Dodge and 0.8) or 0
+	m.look = m.look + (gaze * (s.show and 0.6 or 1) - m.look) * (1 - exp(-8 * dt))
+	out.look, self.look = m.look, self.eye and cf:PointToObjectSpace(self.eye) / self.scale
 
-	-- cloak: three damped links driven by movement
-	local push = clamp(7 - v.Z * 3.4 + math.abs(v.X) * 0.8, -8, 62) + sin(os.clock() * 1.7) * 2.5
+	-- cloak: three damped links that trail behind the movement. A back bent forward carries the first link,
+	-- the others hang down from it; a back bent backwards lets the whole cloak swing free
+	local now, lean = os.clock(), out.c.X + out.h.X
+	local gale = clamp(-v.Z * 1.7 + math.abs(v.X) * 0.6, -4, 26)
 	for i = 1, 3 do
-		local goal = i == 1 and push * 0.8 - out.c.X * 0.5 or push * 0.28 + self.capeV[i - 1] * 0.05
+		local goal = i == 1 and clamp(3 + gale + math.max(lean, lean * 0.4), -2, 52) or gale * 0.28 + math.min(0, lean) * 0.3 + self.capeV[i - 1] * 0.05
+		goal = goal + sin(now * (1.7 + math.abs(gale) * 0.22) - i * 1.4) * (1.2 + math.abs(gale) * 0.16)
 		self.capeV[i] = self.capeV[i] + ((goal - self.cape[i]) * 60 - self.capeV[i] * 9) * math.min(dt, 0.033)
-		self.cape[i] = clamp(self.cape[i] + self.capeV[i] * math.min(dt, 0.033), -14, 80)
+		self.cape[i] = clamp(self.cape[i] + self.capeV[i] * math.min(dt, 0.033), i == 1 and -6 or -22, i == 1 and 60 or 26)
 	end
-	if self.canopy then
-		local open = s.stance == "Open" or (s.st == S.Attack and s.move and (s.move.id == "Bloom" or s.move.id == "Whirl"))
+	if self.extra.canopy then
+		local open = s.stance == "Open" or (s.st == S.Attack and s.move and (s.move.id == "Bloom" or s.move.id == "Whirl")) or false
 		if open ~= self.isOpen then
 			self.isOpen = open
-			for _, p in self.canopy do p.LocalTransparencyModifier = open and 0 or 1 end
+			for k, set in self.extra do
+				for _, p in type(set) == "table" and set or { set } do p.LocalTransparencyModifier = (k == "canopy") == open and 0 or 1 end
+			end
 		end
 	end
 	self:solve(out)
+	if dt > 0 then Motion.note(m, self, cf, dt) end
 end
 
 -- display poses for the menu and the victory screen

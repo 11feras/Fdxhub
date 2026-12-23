@@ -1,4 +1,6 @@
-"""Real pictures of finished heroes (Cycles): render.py out.png yaw,yaw Hero[:skin] ...  [--close] [--pose file.json]"""
+"""Real pictures of finished heroes (Cycles): render.py out.png yaw,yaw Hero[:skin][@n] ...  [--close] [--head] [--pose file.json]
+
+file.json comes from tests/pose.luau; @n takes its n-th pose, without it the heroes take them in order."""
 import json
 import math
 import os
@@ -80,12 +82,12 @@ def material(name, skin):
     return m
 
 
-def add(name, skin, x, turn):
+def add(name, skin, x, turn, pose):
     z = np.load(f"{OUT}/{name}.npz")
     V, T, UV = z["V"].astype(float), z["T"], z["UV"]
-    if POSE:
+    if pose:
         K = z["K"]
-        M = np.stack([np.array(POSE[b]).reshape(4, 4) for b in BONES]) @ np.linalg.inv(K)
+        M = np.stack([np.array(pose[b]).reshape(4, 4) for b in BONES]) @ np.linalg.inv(K)
         H = np.concatenate([V, np.ones((len(V), 1))], 1)
         V = np.einsum("vb,bij,vj->vi", z["W"], M, H)[:, :3]
     a = math.radians(turn)
@@ -116,10 +118,11 @@ if n > 4:
 s = scene(W1 * n, H1, spp)
 wide = 2.3 if headshot else 4.6 if not close else 2.6
 i = 0
-for h in heroes:
+for j, h in enumerate(heroes):
+    h, _, nth = h.partition("@")
     name, _, skin = h.partition(":")
     for y in yaws:
-        add(name, int(skin or 1), (i - (n - 1) / 2) * wide, y)
+        add(name, int(skin or 1), (i - (n - 1) / 2) * wide, y, POSE and POSE[int(nth or j)])
         i += 1
 pl = bpy.data.meshes.new("floor")
 pl.from_pydata([(-60, -60, 0), (60, -60, 0), (60, 60, 0), (-60, 60, 0)], [], [(0, 1, 2, 3)])

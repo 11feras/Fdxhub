@@ -15,7 +15,7 @@ Builder.Bones = {
 	"Hips", "Chest", "Head", "UArmR", "UArmL", "LArmR", "LArmL", "HandR", "HandL", "ThighR", "ThighL", "ShinR", "ShinL",
 	"FootR", "FootL", "WeapR", "WeapL", "Cape1", "Cape2", "Cape3",
 }
-Builder.Dim = { Hip = 3.12, Waist = 0.4, Neck = 1.5, Shoulder = V3(0.84, 1.24, 0), UArm = 1.15, LArm = 1.05, HipX = 0.36, Thigh = 1.5, Shin = 1.42, Ankle = 0.26 }
+Builder.Dim = { Hip = 3.12, Waist = 0.4, Neck = 1.5, Shoulder = V3(0.84, 1.24, 0), UArm = 1.15, LArm = 1.05, HipX = 0.36, Thigh = 1.5, Shin = 1.42, Ankle = 0.26, Grip = 0, Palm = 0 }
 
 ---------------------------------------------------------------- looks
 local function P(cloth, cloth2, metal, trim, leather) return { cloth = cloth, cloth2 = cloth2, metal = metal, trim = trim, leather = leather } end
