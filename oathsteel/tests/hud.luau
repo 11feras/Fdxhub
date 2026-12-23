@@ -2,7 +2,7 @@
 local rig, pilot, dump = require("./rig"), require("./pilot"), require("./dump")
 local process = require("@lune/process")
 local name, seed = process.args[1], tonumber(process.args[2] or "3")
-local V = { fold = { w = 696, h = 660, touch = true }, foldpad = { w = 696, h = 660, touch = true, pad = true }, pc = { w = 1280, h = 720 }, pad = { w = 1280, h = 720, pad = true }, phone = { w = 844, h = 390, touch = true } }
+local V = { fold = { w = 696, h = 660, touch = true }, foldpad = { w = 696, h = 660, touch = true, pad = true }, pc = { w = 1280, h = 720 }, pad = { w = 1280, h = 720, pad = true }, plain = { w = 1280, h = 720, pad = true, plain = true }, phone = { w = 844, h = 390, touch = true } }
 local o = V[name]
 o.lag, o.jitter, o.seed = 0.045, 0.012, seed
 math.randomseed(seed)

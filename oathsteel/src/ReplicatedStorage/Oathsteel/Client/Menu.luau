@@ -46,7 +46,8 @@ function Menu.new(hooks, touch)
 	self.page = new("ScrollingFrame", { Name = "Page", BackgroundColor3 = C.panel, BackgroundTransparency = 0.14, ScrollBarThickness = 5, ScrollBarImageColor3 = C.gold, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y, Selectable = false, Parent = root }, { Ui.corner(4), Ui.stroke(C.line, 1, 0.3) })
 	self.go = Ui.button({ text = "FIGHT", key = "go", primary = true, Parent = root, onClick = function() self:start() end })
 	self.go.Main.TextSize = 24
-	-- hero plate beside the live model
+	-- hero plate beside the live model, on a soft shadow so the words never fight with the armour
+	self.foot = new("Frame", { Name = "Foot", AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), BackgroundColor3 = C.black, Parent = root }, { new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.45, 0.32), NumberSequenceKeypoint.new(1, 0.12) }) }) })
 	self.plate = new("Frame", { AnchorPoint = Vector2.new(1, 1), BackgroundTransparency = 1, Parent = root })
 	self.plateName = Ui.text({ Size = UDim2.new(1, 0, 0, 40), Text = "", FontFace = Ui.Title, TextSize = 34, TextXAlignment = RIGHT, TextStrokeTransparency = 0.5, TextWrapped = false, Parent = self.plate })
 	self.plateWho = Ui.text({ Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 40), Text = "", FontFace = Ui.Bold, TextSize = 14, TextXAlignment = RIGHT, TextStrokeTransparency = 0.6, TextWrapped = false, Parent = self.plate })
@@ -101,6 +102,7 @@ function Menu:fit()
 	self.go.Position, self.go.Size = UDim2.fromOffset(px, h - 72), UDim2.fromOffset(pw, 56)
 	local free = w - px - pw
 	self.plate.Position, self.plate.Size = UDim2.new(1, -20, 1, -44), UDim2.fromOffset(math.min(420, free - 36), 104)
+	self.foot.Size = UDim2.fromOffset(free, 190)
 	self.inner = pw - 32
 	self.centre = (px + pw + w) / 2 / w
 	if self.section then self:refresh() end
@@ -477,7 +479,7 @@ end
 
 ---------------------------------------------------------------- story scenes
 function Menu:chrome(on)
-	for _, i in { self.shade, self.head, self.tabs, self.page, self.go, self.plate, self.record } do i.Visible = on end
+	for _, i in { self.shade, self.head, self.tabs, self.page, self.go, self.foot, self.plate, self.record } do i.Visible = on end
 	self.help.Visible = on and self.device == "pad"
 	if on then self:refresh() end
 end
