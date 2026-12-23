@@ -347,7 +347,7 @@ return function(o)
 		for _, n in fs.readDir(ROOT .. dir) do
 			local p = dir .. "/" .. n
 			if fs.isDir(ROOT .. p) then scan(p)
-			elseif n:match("%.luau$") then sources[p:gsub("%.luau$", "")] = fs.readFile(ROOT .. p):gsub("AbsoluteSize", "RigSize"):gsub("AbsolutePosition", "RigPosition"):gsub("CurrentCamera", "RigCamera"):gsub("WorldCFrame", "RigWorld"):gsub("l%.ImageContent = content", "l.Name = l.Name") end
+			elseif n:match("%.luau$") then sources[p:gsub("%.luau$", "")] = fs.readFile(ROOT .. p):gsub("AbsoluteSize", "RigSize"):gsub("AbsolutePosition", "RigPosition"):gsub("CurrentCamera", "RigCamera"):gsub("WorldCFrame", "RigWorld"):gsub("l%.ImageContent = (%a+)", 'l:SetAttribute("Fixed", %1.opaque ~= nil)') end
 		end
 	end
 	for _, d in { "ReplicatedStorage", "ServerScriptService", "StarterPlayer", "ReplicatedFirst" } do scan(d) end

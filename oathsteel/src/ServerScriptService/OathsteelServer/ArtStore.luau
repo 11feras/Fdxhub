@@ -1,6 +1,6 @@
 --!strict
 -- OATHSTEEL: hands the model files out in pieces, to clients whose place has no uploaded meshes: one file
--- for each hero and one for the arena. A file is stored as text in ServerStorage.OathsteelArt.<Name>.1, 2, 3 ...
+-- for each hero, one for the arena and one for the other maps. A file is stored as text in ServerStorage.OathsteelArt.<Name>.1, 2, 3 ...
 local ServerStorage = game:GetService("ServerStorage")
 local EncodingService = game:GetService("EncodingService")
 local HttpService = game:GetService("HttpService")
@@ -32,7 +32,7 @@ end
 -- what a client gets: the list of contents, then stretches of the file. nil: there is no such thing;
 -- false: too many requests, ask again in a moment
 function ArtStore.answer(player: Player, hero: unknown, at: unknown, size: unknown): any
-	if type(hero) ~= "string" or not (Heroes.ById[hero] or hero == "Arena") then return nil end
+	if type(hero) ~= "string" or not (Heroes.ById[hero] or hero == "Arena" or hero == "Grounds") then return nil end
 	if not Guard.allow(player, "art", 64, 32) then return false end
 	local f = files[hero]
 	if f == nil then

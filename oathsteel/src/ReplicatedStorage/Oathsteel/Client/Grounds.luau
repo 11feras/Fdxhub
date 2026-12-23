@@ -52,11 +52,10 @@ local function light(p, color, range, power)
 	return l
 end
 -- a real piece when there is one; true when it stands
-local function real(c, name, at, size, color)
-	local p = Scenery.piece(name, at, size, color)
-	if not p then return false end
-	for _, q in p do q.Parent = c end
-	return true
+local function real(c, name, at, size)
+	local p = Scenery.piece(name, at, size)
+	if p then p.Parent = c end
+	return p ~= nil
 end
 -- copies of a piece `long` studs wide, side by side along a wall
 local function row(c, name, at, half, long, high)
@@ -71,7 +70,7 @@ end
 ---------------------------------------------------------------- the pieces, by the names used in Shared.Maps
 local P = {}
 function P.Palisade(c, s, at)
-	if row(c, "Palisade", at, s.hx, 8) then return end
+	if row(c, "Palisade", at, s.hx, 8, s.h / 12.6) then return end
 	local n = math.max(2, math.round(s.hx * 2 / 1.5))
 	for i = 1, n do
 		local x = -s.hx + (i - 0.5) * s.hx * 2 / n
@@ -116,7 +115,18 @@ function P.Tower(c, s, at)
 	hip(c.root, at, s.r + 1.6, s.r + 1.6, 24, s.h + 2.4, M.Snow, SNOW)
 end
 function P.Runestone(c, s, at)
-	if real(c.root, "Runestone", at * A(0, c.rng:NextNumber(-0.4, 0.4), 0)) then return end
+	at = at * A(0, c.rng:NextNumber(-0.4, 0.4), 0)
+	if real(c.root, "Runestone", at) then
+		-- the runes glow in the cut face
+		for i = 0, 5 do
+			local g = at * CF(0, 2 + i * 1.12, 0.69 - i * 0.032)
+			local function cut(x, y, long, turn) part(c.root, { Name = "Rune", CastShadow = false, Size = V3(0.12, long, 0.16), CFrame = g * CF(x, y, 0) * A(0, 0, rad(turn)), Material = M.Neon, Color = rgb(118, 188, 232) }) end
+			cut(-0.18, 0, 0.8, 0)
+			cut(0.02, 0.2, 0.46, i % 2 == 0 and -48 or 48)
+			if i % 3 ~= 1 then cut(0.02, -0.12, 0.46, i % 3 == 0 and -48 or 48) end
+		end
+		return
+	end
 	part(c.root, { Size = V3(2.6, s.h - 1.4, 1.3), CFrame = at * CF(0, s.h / 2 - 1, 0) * A(rad(3), 0.4, rad(-3)), Material = M.Slate, Color = STONE2 })
 	part(c.root, { Shape = Enum.PartType.Wedge, Size = V3(1.3, 1.6, 2.6), CFrame = at * CF(0, s.h - 0.9, 0) * A(0, 0.4 + rad(90), 0), Material = M.Slate, Color = STONE2 })
 	for i = 1, 4 do part(c.root, { Size = V3(0.9, 0.12, 0.1), CFrame = at * A(0, 0.4, 0) * CF(0, 1.5 + i * 1.6, 0.68) * A(0, 0, rad(i * 53)), Material = M.Neon, Color = rgb(120, 190, 235) }) end
@@ -173,14 +183,24 @@ function P.Railing(c, s, at)
 	for _, y in { 1, 2.7 } do part(c.root, { Size = V3(s.hx * 2, 0.45, 0.5), CFrame = at * CF(0, y, 0), Material = M.Marble, Color = PLASTER }) end
 end
 function P.GardenWall(c, s, at)
-	if row(c, "GardenWall", at, s.hx, 8, s.h / 11) then return end
+	if row(c, "GardenWall", at, s.hx, 8, s.h / 11) then
+		-- a post closes each end
+		for _, k in { -1, 1 } do part(c.root, { Name = "Post", Size = V3(0.9, 9.3, 1.9), CFrame = at * CF(k * (s.hx - 0.3), 4.6, 0), Material = M.Wood, Color = rgb(92, 30, 27) }) end
+		return
+	end
 	part(c.root, { Size = V3(s.hx * 2, 1.6, 2.4), CFrame = at * CF(0, 0.8, 0), Material = M.Granite, Color = STONE2 })
 	part(c.root, { Size = V3(s.hx * 2, s.h - 3, 1.5), CFrame = at * CF(0, s.h / 2, 0), Material = M.Plaster, Color = PLASTER })
 	slope(c.root, at * A(0, rad(90), 0), 1.9, s.hx * 2 + 0.6, s.h - 1.8, s.h, 0.4, M.ClayRoofTiles, TILE)
 	disc(c.root, at * CF(0, s.h, 0) * A(0, 0, rad(90)), 0.35, s.hx * 2 + 1, M.Slate, STONE2)
 end
 function P.Temple(c, s, at)
-	if real(c.root, "Temple", at) then return end
+	if real(c.root, "Temple", at) then
+		-- light behind the paper of the doors
+		for _, k in { -1, 1 } do
+			for i = -1, 1 do part(c.root, { Name = "Paper", CastShadow = false, Size = V3(4.8, 5.1, 0.1), CFrame = at * CF(i * 6.3, 6.6, k * (s.hz - 3.74)), Material = M.Neon, Color = rgb(222, 148, 76) }) end
+		end
+		return
+	end
 	local hx, hz = s.hx, s.hz
 	part(c.root, { Size = V3(hx * 2, 2, hz * 2), CFrame = at * CF(0, 0.9, 0), Material = M.Granite, Color = STONE })
 	part(c.root, { Size = V3(hx * 2 - 6, 9, hz * 2 - 6), CFrame = at * CF(0, 6, 0), Material = M.Plaster, Color = PLASTER })
@@ -274,9 +294,10 @@ local function peaks(T, rng, near, far, high, rock, cap, base)
 	end
 end
 -- a plate with drops cut through it
-local function plate(T, hx, hz, top, under, deep, solids)
+local function plate(T, hx, hz, top, under, deep, solids, low)
+	low = low or 0 -- how far the ground lies below the feet, where a floor is laid over it
 	T:FillBlock(CF(0, -deep / 2 - 2, 0), V3(hx * 2, deep - 4, hz * 2), under)
-	T:FillBlock(CF(0, -2, 0), V3(hx * 2, 4, hz * 2), top)
+	T:FillBlock(CF(0, -2 - low / 2, 0), V3(hx * 2, 4 - low, hz * 2), top)
 	for _, s in solids do
 		if s.pit then T:FillBlock(CF(s.x, -deep / 2 + 3, s.z) * A(0, s.a or 0, 0), V3(s.hx * 2, deep + 8, s.hz * 2), M.Air) end
 	end
@@ -334,7 +355,7 @@ function LAND.Frosthold(T, g, field, rng)
 	end
 	peaks(T, rng, 235, 320, 210, M.Rock, M.Snow, -72)
 end
-function LAND.Moongarden(T, g, field, rng)
+function LAND.Moongarden(T, g, field, rng, paved)
 	T:SetMaterialColor(M.Grass, rgb(74, 96, 68))
 	T:SetMaterialColor(M.LeafyGrass, rgb(68, 92, 62))
 	T:SetMaterialColor(M.Rock, rgb(84, 88, 98))
@@ -359,7 +380,7 @@ function LAND.Moongarden(T, g, field, rng)
 		for _, k in { 1, -1 } do
 			path(0, 98 * k, 0, 0, 10) path(-90 * k, 90 * k, 90 * k, 90 * k, 11) path(-53 * k, 90 * k, -53 * k, 70 * k, 9) path(-87 * k, 72 * k, -86 * k, 32 * k, 8) path(-66 * k, 30 * k, -66 * k, -40 * k, 9) path(-60 * k, 7 * k, -14 * k, 6 * k, 9) path(53 * k, 90 * k, 53 * k, 40 * k, 9)
 		end
-		T:FillCylinder(CF(0, -2, 0), 4, 19, M.Limestone)
+		if paved then T:FillCylinder(CF(0, 0, 0), 2, 19, M.Air) else T:FillCylinder(CF(0, -2, 0), 4, 19, M.Limestone) end
 		for _, s in g.solids do
 			if s.p == "Rock" and s.r >= 5 then
 				T:FillBall(V3(s.x, s.r * 0.2, s.z), s.r + 1, M.Rock)
@@ -370,9 +391,14 @@ function LAND.Moongarden(T, g, field, rng)
 	else
 		-- a terrace in the middle of the lake
 		T:FillBlock(CF(0, -22, 0), V3(760, 20, 760), M.Water)
-		plate(T, g.hx + 2, g.hz + 2, M.Limestone, M.Rock, 40, g.solids)
+		local more = paved and 0.6 or 2
+		plate(T, g.hx + more, g.hz + more, M.Limestone, M.Rock, 40, g.solids, paved and 0.8)
 		for _, s in g.solids do
 			if s.pit then T:FillBlock(CF(s.x, -22, s.z), V3(s.hx * 2, 20, s.hz * 2), M.Water) end
+		end
+		for _, k in { 1, -1 } do -- an island behind each end
+			T:FillBlock(CF(0, -13, 88 * k), V3(76, 18, 44), M.Rock)
+			T:FillBlock(CF(0, -5, 88 * k), V3(72, 6, 40), M.Grass)
 		end
 		for i = 1, 14 do
 			local a = i / 14 * math.pi * 2 + rng:NextNumber(-0.2, 0.2)
@@ -425,7 +451,7 @@ local function pines(c, g, n, y)
 		local x, z = math.cos(a), math.sin(a)
 		local k = math.min((g.hx + far) / math.max(math.abs(x), 0.01), (g.hz + far) / math.max(math.abs(z), 0.01))
 		local at, s = CF(x * k, y(x * k, z * k), z * k) * A(0, a * 7, 0), c.rng:NextNumber(0.8, 1.5)
-		if not real(c.root, "Pine", at, V3(s, s, s)) then
+		if not real(c.root, c.cold and "PineSnow" or "Pine", at, V3(s, s, s)) then
 			disc(c.root, at * CF(0, 3 * s, 0), 0.5 * s, 8 * s, M.Wood, LOG2)
 			for q = 0, 1 do hip(c.root, at, (4.4 - q * 1.3) * s, (4.4 - q * 1.3) * s, (4 + q * 6) * s, (14 + q * 6) * s, M.LeafyGrass, rgb(38, 56, 50)) end
 		end
@@ -499,7 +525,7 @@ end
 
 -- puts up a map; quick enough for the moment behind the curtain. field: the same ground as Shared.Field
 function Grounds.open(id, mode, field)
-	local key = id .. (mode == "Dominion" and "+" or "")
+	local key = id .. (mode == "Dominion" and "+" or "") .. (Scenery.stocked() and " real" or "")
 	if Grounds.now == key then return end
 	Grounds.close()
 	if id == "Causeway" or not Maps.ById[id] then return end
@@ -517,6 +543,7 @@ function Grounds.open(id, mode, field)
 	end
 	for _, r in g.rises or {} do rise(c, r) end
 	RIM[g.rim](c, g)
+	local paved = not cold and real(model, g.zones and "Court" or "Terrace", CF(0, -0.11, 0))
 	local set = { c = c, model = model, field = field, cold = cold }
 	local fires = {}
 	if g.zones then
@@ -541,13 +568,21 @@ function Grounds.open(id, mode, field)
 			World.banner(model, CF(x, 10.6, z) * A(0, k > 0 and math.pi or 0, 0), 3.4, 6.4, color, nation)
 		end
 	end
+	if not cold and not g.zones then
+		-- temples on the islands around the terrace of the duel
+		for _, k in { 1, -1 } do
+			P.Temple(c, { hx = 22, hz = 12, h = 27 }, CF(0, -2, 90 * k))
+			for _, x in { -29, 29 } do P.Tree(c, {}, CF(x, -2, (76 + x / 10) * k)) end
+			for _, x in { -9, 9 } do P.Lantern(c, {}, CF(x, -2, 72 * k)) end
+		end
+	end
 	if cold then pines(c, g, g.zones and 46 or 30, function() return g.zones and 16 or 14 end)
 	elseif g.zones then pines(c, g, 26, function() return -4 end) end
 	set.weather = weather(c, cold)
 	model.Parent = world
 	local T = workspace.Terrain
 	T:Clear()
-	LAND[id](T, g, g.zones ~= nil, Random.new(12))
+	LAND[id](T, g, g.zones ~= nil, Random.new(12), paved)
 	Grounds.now, Grounds.set = key, set
 	Grounds.detail(Grounds.low)
 end
@@ -599,7 +634,7 @@ function Grounds.step(dt, eye, clock)
 		for _, f in z.flags do
 			for i, p in f.cloth do
 				local u = i - 0.5
-				p.CFrame = f.at * CF(0, top - u * 1.66, 0.2 + math.sin(clock * 2.4 - u * 0.9 + z.x) * 0.09 * u) * A(math.cos(clock * 2.4 - u * 0.9 + z.x) * 0.07 * u, 0, 0)
+				p.CFrame = f.at * CF(0, top - u * 1.66, 0.5 + math.sin(clock * 2.4 - u * 0.9 + z.x) * 0.09 * u) * A(math.cos(clock * 2.4 - u * 0.9 + z.x) * 0.07 * u, 0, 0)
 				p.Color = z.side
 			end
 		end

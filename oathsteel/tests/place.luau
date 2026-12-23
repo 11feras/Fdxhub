@@ -37,5 +37,5 @@ for hero, about in pack.art do
 	assert(buffer.tostring(b64.decode(buffer.fromstring(table.concat(text)))) == fs.readFile("../dist/art/" .. hero .. ".bin"), hero .. " is damaged")
 	heroes += 1
 end
-assert(heroes == 21 and pack.art.Arena, "a model file is missing")
+assert(heroes == 22 and pack.art.Arena and pack.art.Grounds, "a model file is missing")
 print("place ok,", seen, "scripts", heroes, "model files")

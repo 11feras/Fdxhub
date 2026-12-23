@@ -1,7 +1,8 @@
 -- OATHSTEEL: the ring and the hall of the menu as real models: cut stone, arches, five statues, iron and
 -- cloth. The file ServerStorage.OathsteelArt.Arena is fetched and unpacked in the background; when all of it
--- is ready show() puts it in the place of the simple stones built by World. Engines that cannot make fixed
--- meshes keep the simple stones: there would be too many editable ones.
+-- is ready show() puts it in the place of the simple stones built by World. The houses, trees and floors of
+-- the other maps come the same way from the file Grounds, and piece() hands out copies of them. Engines that
+-- cannot make fixed meshes keep the simple stones: there would be too many editable ones.
 local Config = require(script.Parent.Parent.Shared.Config)
 local Heroes = require(script.Parent.Parent.Shared.Heroes)
 local Models = require(script.Parent.Models)
@@ -13,16 +14,19 @@ local M = Enum.Material
 local Scenery = {}
 Scenery.state = "none" -- loading, ready, shown, failed
 Scenery.done = 0 -- share of the work
+Scenery.yard = "none" -- the same for the pieces of the other maps: loading, ready, failed
 
-local FLAT = { Floor = true, Seal = true, Sigil = true, Circle = true, Keep = true, KeepLight = true, Cliff = true } -- throw no shadow
+local FLAT = { Floor = true, Seal = true, Sigil = true, Circle = true, Keep = true, KeepLight = true, Cliff = true, Court = true, Terrace = true, Pine = true, PineSnow = true } -- throw no shadow
 local FINE = { Rock1 = true, Rock2 = true, Rock3 = true } -- left out on weak devices
 local BANNER = {}
 for _, f in Heroes.Factions do BANNER[f.id] = Color3.fromRGB(f.color[1], f.color[2], f.color[3]):Lerp(Color3.new(), 0.38) end
 local kit, list, looks = {}, nil, {}
+local yard = {} -- the pieces of the other maps
 local folder, old = nil, {}
+local going = 0 -- meshes on their way to the engine
 
 local function finish(p, mat, c)
-	if mat == "stone" or mat == "pave" then
+	if looks[mat] then
 		p.Material = M.Slate
 		looks[mat]:Clone().Parent = p
 	elseif mat == "bronze" then
@@ -37,18 +41,18 @@ local function finish(p, mat, c)
 	end
 end
 
--- fetches and unpacks everything; yields. Returns true when the models can be shown
-local function load()
-	local head = Tools.ask("Arena")
-	if not head then return false end
+-- fetches a file and unpacks its meshes into kit; yields. Returns the head of the file, or nil when there is none
+local function load(file, kit)
+	local head = Tools.ask(file)
+	if not head then return nil end
 	local names, size = {}, 0
 	for k, info in head.parts do
 		names[#names + 1] = k
 		size = math.max(size, info.at + info.size)
 	end
 	table.sort(names)
-	local got = Tools.pull("Arena", { { 0, size } })
-	if not got then return false end
+	local got = Tools.pull(file, { { 0, size } })
+	if not got then return nil end
 	-- a tint is a hue and how much light reaches the corner
 	local colours = {}
 	for i, h in head.hues do
@@ -58,9 +62,10 @@ local function load()
 		end
 	end
 	-- the engine turns up to three meshes at a time into fixed ones, while the next is being unpacked
-	local maps, going, bad = {}, 0, nil
+	local maps, mine, bad = {}, 0, nil
 	local function fix(k, em, mid)
 		going += 1
+		mine += 1
 		task.spawn(function()
 			local ok, err = pcall(function()
 				local made = Tools.still(em)
@@ -72,6 +77,7 @@ local function load()
 			end)
 			if not ok then bad = bad or err end
 			going -= 1
+			mine -= 1
 		end)
 	end
 	for i, k in names do
@@ -95,13 +101,19 @@ local function load()
 				maps[k] = content
 			end
 		end)
-		Scenery.done = i / #names
+		if kit ~= yard then Scenery.done = i / #names end
 	end
-	while going > 0 do task.wait() end
+	while mine > 0 do task.wait() end
 	if bad then error(bad, 0) end
-	for _, k in { "stone", "pave" } do looks[k] = Tools.surface({ normal = maps[k .. "_normal"], rough = maps[k .. "_rough"] }, maps[k .. "_color"]) end
-	list = head
-	return true
+	for k, color in maps do
+		k = k:match("^(.+)_color$")
+		if k then looks[k] = Tools.surface({ normal = maps[k .. "_normal"], rough = maps[k .. "_rough"] }, color) end
+	end
+	return head
+end
+local function drop(kit)
+	for _, k in kit do k[1]:Destroy() end
+	table.clear(kit)
 end
 
 -- starts the work; safe to call often
@@ -109,13 +121,22 @@ function Scenery.warm()
 	if Scenery.state ~= "none" or Models.Off or Models.Kind == "Simple" then return end
 	Scenery.state = "loading"
 	task.spawn(function()
-		local ok, good = pcall(load)
-		Scenery.state = ok and good and "ready" or "failed"
-		if not ok then warn("[Oathsteel] the arena keeps its simple stones: " .. tostring(good)) end
-		if Scenery.state == "failed" then
-			for _, k in kit do k[1]:Destroy() end
-			table.clear(kit)
-		end
+		local ok, head = pcall(load, "Arena", kit)
+		list = ok and head or nil
+		Scenery.state = list and "ready" or "failed"
+		if not ok then warn("[Oathsteel] the arena keeps its simple stones: " .. tostring(head)) end
+		if list then Scenery.stock() else drop(kit) end
+	end)
+end
+-- the same for the other maps: called by itself after the arena, or at once when such a map is about to open
+function Scenery.stock()
+	if Scenery.yard ~= "none" or Models.Off or Models.Kind == "Simple" then return end
+	Scenery.yard = "loading"
+	task.spawn(function()
+		local ok, head = pcall(load, "Grounds", yard)
+		Scenery.yard = ok and head and "ready" or "failed"
+		if not ok then warn("[Oathsteel] the other maps keep their simple pieces: " .. tostring(head)) end
+		if Scenery.yard == "failed" then drop(yard) end
 	end)
 end
 
@@ -179,22 +200,18 @@ function Scenery.hide()
 	Scenery.state = "ready"
 end
 
--- copies of one real piece for the other maps, or nil while there is none. size: a factor for each direction
-local places = {} -- [piece] = { mesh names }, filled when the file of the maps is there
-function Scenery.piece(name, at, size, colour)
-	local set = places[name]
-	if not set or Models.Kind == "Simple" then return nil end
+-- true when piece() has something to give
+function Scenery.stocked() return Scenery.yard == "ready" and Models.Kind ~= "Simple" end
+-- a copy of one real piece for the other maps, or nil while there is none. size: a factor for each direction
+function Scenery.piece(name, at, size)
+	local own = Scenery.stocked() and yard[name]
+	if not own then return nil end
 	size = size or V3(1, 1, 1)
-	local out = {}
-	for i, k in set do
-		local own = kit[k]
-		local p = own[1]:Clone()
-		p.Size = own[3] * size
-		p.CFrame = at * CF(own[2] * size)
-		finish(p, own[4], colour)
-		out[i] = p
-	end
-	return out
+	local p = own[1]:Clone()
+	p.Size = own[3] * size
+	p.CFrame = at * CF(own[2] * size)
+	finish(p, "craft")
+	return p
 end
 
 -- weak devices do without the loose stones and the shadows of small things

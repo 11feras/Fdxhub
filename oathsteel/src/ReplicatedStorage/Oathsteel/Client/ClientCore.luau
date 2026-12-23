@@ -15,6 +15,7 @@ local Forge = require(script.Parent.MeshForge)
 local Builder = require(script.Parent.HeroBuilder)
 local Models = require(script.Parent.Models)
 local Scenery = require(script.Parent.Scenery)
+local Sprites = require(script.Parent.Sprites)
 local Animator = require(script.Parent.Animator)
 local World = require(script.Parent.World)
 local Grounds = require(script.Parent.Grounds)
@@ -57,6 +58,7 @@ function Core.start(env)
 	self.curtain = Curtain.new()
 	Audio.start(env.audioParent)
 	Haptics.start(env.parent)
+	task.spawn(Sprites.warm)
 	Ui.onHover = function() Audio.ui("hover") end
 	self.folder = Instance.new("Folder")
 	self.folder.Name = "OathActors"
@@ -344,6 +346,7 @@ function on.match(self, m)
 	end
 	self.curtain:versus(sides)
 	self.curtain:say("PREPARING THE FIGHTERS")
+	if map.id ~= "Causeway" then Scenery.stock() end
 	-- every fighter is built before the arena is shown
 	self.want = self.want + 1
 	local rigs, left = {}, #m.roster
@@ -354,7 +357,11 @@ function on.match(self, m)
 		end)
 	end
 	-- alone nobody else has to wait, so the arena may finish too
-	while left > 0 or os.clock() - got < 1.7 or self:alone() and map.id == "Causeway" and Scenery.coming() and os.clock() - got < 14 do task.wait() end
+	local function late()
+		if map.id == "Causeway" then return Scenery.coming() end
+		return Scenery.yard == "loading"
+	end
+	while left > 0 or os.clock() - got < 1.7 or self:alone() and late() and os.clock() - got < 14 do task.wait() end
 	self:clear()
 	self.field, self.dominion, self.map, self.seen, self.frame = Field.new(ground), dominion, map, {}, 0
 	Grounds.open(map.id, m.mode, self.field)

@@ -7,6 +7,7 @@ local EncodingService = game:GetService("EncodingService")
 local Pictures = require(script.Parent.Parent.Shared.Pictures)
 local Sprites = {}
 local made = {}
+local shown = {} -- [picture] = the labels that show it
 
 local function unpack(p)
 	local raw = EncodingService:DecompressBuffer(EncodingService:Base64Decode(buffer.fromstring(p.data)), Enum.CompressionAlgorithm.Zstd)
@@ -26,17 +27,42 @@ local function unpack(p)
 	return out
 end
 
+-- A device holds only a few editable pictures and meshes, so each of ours becomes fixed content soon after it was
+-- painted, and the labels that already show it change over. Where that is not possible the editable one stays.
+local function settle(name, image, content)
+	local ok, new = pcall(function()
+		local result, c = AssetService:CreateDataModelContentAsync(content)
+		return result == Enum.CreateContentResult.Success and c
+	end)
+	if not ok or not new or made[name] ~= content then return end
+	made[name] = new
+	for l in shown[name] or {} do l.ImageContent = new end
+	image:Destroy()
+end
+
 local function content(name)
 	if made[name] ~= nil then return made[name] end
+	local image
 	local ok, c = pcall(function()
 		local p = Pictures[name]
 		local size = Vector2.new(p.w, p.h)
-		local image = AssetService:CreateEditableImage({ Size = size })
+		image = AssetService:CreateEditableImage({ Size = size })
 		image:WritePixelsBuffer(Vector2.zero, size, unpack(p))
 		return Content.fromObject(image)
 	end)
 	made[name] = ok and c or false
+	if ok then task.spawn(settle, name, image, c) end
 	return made[name]
+end
+
+-- paints them all ahead of time, one after the other
+function Sprites.warm()
+	for name in Pictures do
+		local c = content(name)
+		if not c then return end
+		local stop = os.clock() + 2
+		repeat task.wait() until made[name] ~= c or os.clock() > stop
+	end
 end
 
 -- an ImageLabel with one of our pictures, or nil when pictures cannot be made here
@@ -52,6 +78,8 @@ function Sprites.image(name, props)
 		return nil
 	end
 	l:SetAttribute("Pic", name)
+	shown[name] = shown[name] or setmetatable({}, { __mode = "k" })
+	shown[name][l] = true
 	local parent = props.Parent
 	for k, v in props do if k ~= "Parent" then l[k] = v end end
 	l.Parent = parent

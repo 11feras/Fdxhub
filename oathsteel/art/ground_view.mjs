@@ -3,6 +3,7 @@
 //   node ground_view.mjs scene.json out.png view[,view...] [size=960x540]     view: x:y:z:tx:ty:tz[:fov]
 import { createRequire } from "module"
 import fs from "fs"
+import { execFileSync } from "child_process"
 const { chromium } = createRequire(import.meta.url)("playwright")
 const OUT = process.env.ART_OUT || "/tmp/claude-0/s/025640417456/scratchpad/bl/out"
 const THREE = process.env.ART_THREE || "/tmp/claude-0/s/025640417456/scratchpad/three/node_modules/three/build"
@@ -35,6 +36,8 @@ for (const [k, c, s, m] of d.fills) {
 	}
 }
 const BASE = { Rock: [.4, .4, .43], Snow: [.9, .93, .97], Grass: [.35, .45, .28], Ground: [.4, .36, .3], Ice: [.6, .75, .85], Pavement: [.5, .5, .52], Limestone: [.6, .58, .52] }
+const kit = d.parts.some(p => p[0].startsWith("Mesh:"))
+if (kit) execFileSync(process.env.ART_PY || "/tmp/claude-0/s/025640417456/scratchpad/bl/venv/bin/python", [new URL("kit_bin.py", import.meta.url).pathname, OUT])
 const P = [], N = [], K = [], I = [], at = new Int32Array(NX * NY * NZ).fill(-1), idx = (x, y, z) => x + NX * (z + NZ * y)
 const lin = v => Math.pow(v, 2.2)
 for (let y = 0; y < NY - 1; y++) for (let z = 0; z < NZ - 1; z++) for (let x = 0; x < NX - 1; x++) {
@@ -90,12 +93,18 @@ window.draw = async job => {
 	// a corner wedge is highest above (+x, -z)
 	const Q = tri([[-a, -a, -a], [a, -a, a], [-a, -a, a]], [[-a, -a, -a], [a, -a, -a], [a, -a, a]], [[-a, -a, -a], [a, a, -a], [a, -a, -a]], [[a, -a, -a], [a, a, -a], [a, -a, a]], [[-a, -a, a], [a, -a, a], [a, a, -a]], [[-a, -a, -a], [-a, -a, a], [a, a, -a]])
 	const cyl = new T.CylinderGeometry(.5, .5, 1, 24); cyl.rotateZ(Math.PI / 2)
-	const shape = { Block: new T.BoxGeometry(1, 1, 1), Ball: new T.SphereGeometry(.5, 20, 14), Cylinder: cyl, Wedge: W, Corner: Q }, mats = {}, m4 = new T.Matrix4(), meshes = await job.kit ? await (await fetch("http://film/kit.json")).json() : null
+	const shape = { Block: new T.BoxGeometry(1, 1, 1), Ball: new T.SphereGeometry(.5, 20, 14), Cylinder: cyl, Wedge: W, Corner: Q }, mats = {}, m4 = new T.Matrix4()
+	if (job.kit) {
+		const buf = await (await fetch("http://film/kit.bin")).arrayBuffer(), idx = await (await fetch("http://film/kit.idx")).json()
+		for (const [n, k] of Object.entries(idx)) { const g = new T.BufferGeometry(); for (const [a, b, z] of [["position", "V", 3], ["normal", "N", 3], ["uv", "UV", 2], ["color", "C", 3]]) g.setAttribute(a, new T.BufferAttribute(new Float32Array(buf, k[b][0], k[b][1]), z)); g.setIndex(new T.BufferAttribute(new Uint32Array(buf, k.T[0], k.T[1]), 1)); g.computeBoundingBox(); const c = g.boundingBox.getCenter(new T.Vector3()), q = g.boundingBox.getSize(new T.Vector3()); g.translate(-c.x, -c.y, -c.z).scale(1 / q.x, 1 / q.y, 1 / q.z); shape["Mesh:" + n] = g }
+		const tex = async (k, c) => { const t = await new T.TextureLoader().loadAsync("http://film/craft_" + k + ".png"); t.anisotropy = 8; t.flipY = false; if (c) t.colorSpace = T.SRGBColorSpace; return t }
+		mats.craft = new T.MeshStandardMaterial({ map: await tex("color", 1), normalMap: await tex("normal"), roughnessMap: await tex("rough"), vertexColors: true, normalScale: new T.Vector2(1, -1) })
+	}
 	const lin = c => new T.Color(...c).convertSRGBToLinear()
 	const sets = {}
 	for (const p of D.parts) (sets[p[0] + p[4] + (p[5] > 0)] ||= []).push(p)
 	for (const list of Object.values(sets)) {
-		const p = list[0], neon = p[4] == "Neon" || p[4] == "CrackedLava", o = new T.InstancedMesh(shape[p[0]], neon ? new T.MeshBasicMaterial() : new T.MeshStandardMaterial({ roughness: p[4] == "Metal" ? .45 : p[4] == "Glass" ? .1 : .9, metalness: p[4] == "Metal" ? .7 : 0, side: T.DoubleSide, transparent: p[5] > 0, opacity: 1 - p[5] }), list.length)
+		const p = list[0], neon = p[4] == "Neon" || p[4] == "CrackedLava", o = new T.InstancedMesh(shape[p[0]], p[0].startsWith("Mesh:") ? mats.craft : neon ? new T.MeshBasicMaterial() : new T.MeshStandardMaterial({ roughness: p[4] == "Metal" ? .45 : p[4] == "Glass" ? .1 : .9, metalness: p[4] == "Metal" ? .7 : 0, side: T.DoubleSide, transparent: p[5] > 0, opacity: 1 - p[5] }), list.length)
 		list.forEach((p, i) => { const c = p[1]; m4.set(c[3], c[4], c[5], c[0], c[6], c[7], c[8], c[1], c[9], c[10], c[11], c[2], 0, 0, 0, 1).scale(new T.Vector3(...p[2])); o.setMatrixAt(i, m4); o.setColorAt(i, lin(p[3]))
 			if (p[6]) { const l = new T.PointLight(new T.Color(p[6][2], p[6][3], p[6][4]), 90 * p[6][1], p[6][0] * 1.4, 1.6); l.position.set(c[0], c[1] + 1, c[2]); s.add(l) } })
 		o.castShadow = !neon; o.receiveShadow = true; o.frustumCulled = false; s.add(o)
@@ -114,6 +123,6 @@ await p.route("http://film/**", r => { const u = new URL(r.request().url()).path
 	return u ? r.fulfill({ path: u.startsWith("three/") ? `${THREE}/${u.slice(6)}` : `${OUT}/${u}`, headers: cors, ...(u.endsWith(".js") ? { contentType: "text/javascript" } : {}) }) : r.fulfill({ body: page_, contentType: "text/html" }) })
 await p.goto("http://film/"); await p.waitForFunction("window.ready")
 const list = views.split(",").map(v => v.split(":").map(Number))
-const pics = await p.evaluate(j => draw(j), { views: list, w, h, water })
+const pics = await p.evaluate(j => draw(j), { views: list, w, h, water, kit })
 pics.forEach((u, i) => fs.writeFileSync(pics.length > 1 ? out.replace(/\.png$/, `_${i + 1}.png`) : out, Buffer.from(u.split(",")[1], "base64")))
 await b.close()

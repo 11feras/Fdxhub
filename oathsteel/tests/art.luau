@@ -83,6 +83,25 @@ do
 	l.run(1)
 	l.core.menu:change("models", "Auto")
 	assert(l.run(20, function() return Scenery.state == "shown" and not l.core.curtain.shut and l.core.shown end), "the arena does not come back")
+	-- the pieces of the other maps come next; every map stands with them and leaves nothing behind
+	assert(l.run(60, function() return Scenery.yard ~= "loading" end) and Scenery.stocked(), "the other maps are " .. Scenery.yard)
+	assert(l.workshop.open == 0, l.workshop.open .. " editable objects stay open")
+	print("other maps after", l.clock, "most editable objects", l.workshop.most)
+	local Grounds, Maps, Field = l.cache[C .. "Grounds"], l.cache["ReplicatedStorage/Oathsteel/Shared/Maps"], l.cache["ReplicatedStorage/Oathsteel/Shared/Field"]
+	for _, q in { { "Frosthold", "Dominion", "Longhouse Hall Tower Palisade Runestone Crates Sled Barricade Logs BridgeWood Dais Standard PineSnow" }, { "Frosthold", "Duel", "Palisade Runestone Crates Logs PineSnow" }, { "Moongarden", "Dominion", "Temple Pavilion GardenWall Lantern Tree Court Dais Standard Pine" }, { "Moongarden", "Duel", "Terrace Railing Lantern Temple" } } do
+		Grounds.open(q[1], q[2], Field.new(Maps.ground(q[1], q[2])))
+		assert(not world:FindFirstChild("Scenery"):FindFirstChild("ring") and world:FindFirstChild("Ground"), "the ring stands in " .. q[1])
+		local got = {}
+		for _, d in world.Ground:GetDescendants() do
+			if d:IsA("MeshPart") then
+				got[d.Name] = (got[d.Name] or 0) + 1
+				assert(d.Anchored and not d.CanCollide and not d.CanQuery and d:FindFirstChildOfClass("SurfaceAppearance"), d.Name .. " is not finished")
+			end
+		end
+		for name in q[3]:gmatch("%a+") do assert(got[name], name .. " is missing in " .. q[1] .. " " .. q[2]) end
+	end
+	Grounds.close()
+	assert(world.Scenery:FindFirstChild("ring") and not world:FindFirstChild("Ground"), "the ring does not come back")
 	assert(#world:GetChildren() == 1, "leftovers in the world")
 end
 local m
@@ -122,6 +141,9 @@ assert(l.run(40, function() return l.core.phase == "fight" end), "the fight did 
 for _, e in l.core.rigs do check(e.rig) end
 l.run(2)
 for _, e in l.core.rigs do check(e.rig) end
+local pics = 0
+for _, d in l.host:GetDescendants() do if d:GetAttribute("Pic") then pics += 1 assert(d:GetAttribute("Fixed"), "the picture " .. d:GetAttribute("Pic") .. " is still editable") end end
+assert(pics > 3 and l.workshop.open == 0, pics .. " pictures, " .. l.workshop.open .. " editable objects open in the duel")
 print("duel after", l.clock, "most editable objects", l.workshop.most, "asked", l.sent.Art)
 -- forced to share the frame at every step, two at once
 Models.clear()
