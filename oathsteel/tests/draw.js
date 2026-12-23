@@ -38,7 +38,7 @@ function node(n, px, py) {
     const bgf = f.replace(/\.json$/, '.bg.png');
     const bg = fs.existsSync(bgf) ? `url(data:image/png;base64,${fs.readFileSync(bgf).toString('base64')}) center/cover` : 'linear-gradient(#5d4a58,#8d6357 45%,#5b4440 55%,#3c3030)';
     let world = '';
-    if (d.world && d.world.limbs) {
+    if (d.world && d.world.limbs && !fs.existsSync(bgf)) {
       const L = d.world.limbs.map(a => `<line x1="${a[0]}" y1="${a[1]}" x2="${a[2]}" y2="${a[3]}" stroke="#1b1512" stroke-width="${a[4] + 3}" stroke-linecap="round"/><line x1="${a[0]}" y1="${a[1]}" x2="${a[2]}" y2="${a[3]}" stroke="rgb(${a[5].map(v => Math.round(v * .8))})" stroke-width="${a[4]}" stroke-linecap="round"/>`).join('');
       const ring = Array.isArray(d.world.ring) ? d.world.ring.map(q => q.map(v => v.toFixed(0)).join(',')).join(' ') : '';
       world = `<svg style="position:absolute;inset:0" width="${d.w}" height="${d.h}"><rect x="0" y="${d.world.horizon}" width="${d.w}" height="${d.h}" fill="#57463f"/><polyline points="${ring}" fill="none" stroke="#8d7a63" stroke-width="3"/>${L}</svg>`;

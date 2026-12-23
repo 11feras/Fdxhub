@@ -52,13 +52,26 @@ return function(l, file, note)
 	end
 	-- the fighters as thick limbs, projected through the real camera
 	local limbs = {}
+	local film -- the same picture for art/arena_view.mjs: the camera and every bone in the world, 12 numbers each
+	if l.core and l.core.cam then
+		local function rows(c, k) local p, r = c.Position, c.Rotation local X, Y, Z = r.RightVector * k, r.UpVector * k, -r.LookVector * k return { X.X, Y.X, Z.X, p.X, X.Y, Y.Y, Z.Y, p.Y, X.Z, Y.Z, Z.Z, p.Z } end
+		film = { cam = rows(l.cam.CFrame, 1), fov = l.cam.FieldOfView, men = {} }
+		local list = {}
+		if l.core.state == "match" then for i, r in l.core.rigs do table.insert(list, { r.rig, l.core.roster[i].skin }) end elseif l.core.model then table.insert(list, { l.core.model, 1 }) end
+		for _, q in list do
+			local r = q[1]
+			local m = { hero = r.hero.id, skin = q[2] or 1, bones = {} }
+			for b in r.w do m.bones[b] = rows(r:bone(b), r.scale) end
+			table.insert(film.men, m)
+		end
+	end
 	if l.core and l.core.state == "match" then
-		local D = l.req("ReplicatedStorage/Oathsteel/Client/HeroBuilder").Dim
 		local V3 = require("@lune/roblox").Vector3.new
 		local cam = l.cam
 		local function pt(w) local p = cam.CFrame:PointToObjectSpace(w) local t = math.tan(math.rad(cam.FieldOfView / 2)) local z = math.max(0.2, -p.Z) return p.X / (z * t) * l.H / 2 + l.W / 2, -p.Y / (z * t) * l.H / 2 + l.H / 2, l.H / 2 / (z * t), z end
 		for i, r in l.core.rigs do
 			local rig, k = r.rig, r.rig.scale
+			local D = rig.D
 			local col = i == l.core.you and { 206, 190, 160 } or { 150, 176, 206 }
 			local function seg(b, a, c, w, color)
 				local ok, cf = pcall(function() return rig:bone(b) end)
@@ -82,6 +95,6 @@ return function(l, file, note)
 		local _, hy = pt(cam.CFrame.Position + V3(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z) * 4000)
 		limbs = { limbs = limbs, ring = ring, horizon = hy }
 	end
-	fs.writeFile(file, serde.encode("json", { w = l.W, h = l.H, note = note, tree = out, world = limbs }))
+	fs.writeFile(file, serde.encode("json", { w = l.W, h = l.H, note = note, tree = out, world = limbs, film = film }))
 	return bad, texts
 end
