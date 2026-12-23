@@ -10,7 +10,7 @@ local Maps = require(Shared.Maps) :: any
 local Guard = {}
 Guard.now = os.clock -- tests run on their own clock
 
-local ACTIONS = { light = true, heavy = true, gb = true, dodge = true, feint = true, special = true, wrath = true }
+local ACTIONS = { light = true, heavy = true, gb = true, dodge = true, feint = true, special = true, wrath = true, zone = true, bash = true, full = true, open = true }
 type Bucket = { tokens: number, at: number }
 local buckets: { [Player]: { [string]: Bucket } } = {}
 

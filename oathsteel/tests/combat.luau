@@ -186,6 +186,115 @@ T["deflect needs the dodge into the attack"] = function()
 	assert(saw(s, "deflect"), "no deflect") 
 	s:press("b", "light") run(s, 0.6) assert(#a.dots > 0 or a.hp < a.maxHp, "no riposte")
 end
+-- a strikes from its side `dir`; b dodges with the stick (x to its own right, y forward) `early` before impact
+local function dodging(hero, dir, x, y, early, name)
+	local s, a, b = duel("Quillon", hero or "Wukong")
+	s:setGuard("a", dir)
+	if name then s:start(a, name) else s:press("a", "heavy") end
+	local done
+	for _ = 1, 130 do
+		local left = s:impactIn(a)
+		if left and left < (early or 0.13) and not done then
+			done = true
+			s:setMove("b", math.cos(b.yaw) * x - math.sin(b.yaw) * y, -math.sin(b.yaw) * x - math.cos(b.yaw) * y)
+			s:press("b", "dodge")
+		end
+		s:step(DT)
+		if saw(s, "deflect") or saw(s, "hit") or saw(s, "miss") then break end
+	end
+	return s, a, b
+end
+T["a deflect is a dodge into the blow, from above too"] = function()
+	for dir, stick in { { 0, 1 }, { 1, 0 }, { -1, 0 } } do
+		local s = dodging("Wukong", dir, stick[1], stick[2])
+		assert(saw(s, "deflect"), "side " .. dir)
+		s = dodging("Wukong", dir, -stick[1], dir == 1 and 0 or stick[2])
+		assert(not saw(s, "deflect"), "the wrong way deflects side " .. dir)
+	end
+end
+T["what cannot be blocked cannot be deflected, only parried or side-stepped"] = function()
+	local s, a, b = dodging("Wukong", 2, 1, 0, 0.2, "Mordhau")
+	assert(not saw(s, "deflect") and saw(s, "miss"), "side step")
+	s, a, b = dodging("Wukong", 1, 0, 1, 0.2, "Mordhau")
+	assert(not saw(s, "deflect") and saw(s, "hit"), "forward does not help")
+	-- the full guard does not stop it either
+	s, a, b = duel("Quillon", "Quillon")
+	s:press("b", "full") run(s, 0.3) assert(b.stance and b.stance.full)
+	s:start(a, "Mordhau") run(s, 1.2) assert(saw(s, "hit") and not saw(s, "block"))
+end
+T["most heroes deflect and each answer lands"] = function()
+	local n = 0
+	for _, h in Heroes.List do
+		if h.deflect then
+			n += 1
+			local s, a, b = dodging(h.id, 2, 1, 0)
+			assert(saw(s, "deflect"), h.id)
+			s.events = {}
+			s:press("b", "light") run(s, 0.7)
+			assert(h.deflect == "grab" and saw(s, "held") and a.caught or a.hp < a.maxHp, h.id .. " misses the answer")
+		end
+	end
+	assert(n >= 14, "only " .. n)
+end
+T["seized enemies cannot throw the hand off"] = function()
+	local s, a, b = dodging("Harpooner", 2, 1, 0)
+	s:press("b", "light") run(s, 0.1) assert(a.st == S.Held)
+	s:press("a", "gb") run(s, 0.1) assert(a.st == S.Held, "broke free")
+	s:press("b", "heavy") run(s, 1.4) assert(a.hp < a.maxHp)
+end
+T["light and heavy together make a zone attack"] = function()
+	for _, h in Heroes.List do
+		for _, order in { { "light", "zone" }, { "zone" } } do
+			local s, a = duel(h.id, "Quillon")
+			for _, act in order do s:press("a", act) run(s, 0.05) end
+			assert(a.move and a.move.id == h.zone, h.id .. " " .. order[1])
+			assert(math.abs(a.sta - (a.maxSta - h.moves[h.zone].cost)) < 1, h.id .. " pays " .. a.maxSta - a.sta)
+		end
+	end
+	-- it hits everybody around
+	local s = Sim.new({ radius = 40 })
+	s:add("a", "Quillon", 1, 0, 0, 0) s:add("b", "Quillon", 2, 0, -6, math.pi) s:add("c", "Quillon", 2, 0, 6, 0)
+	s:lock("a", "b") s:setGuard("a", 2) s:press("a", "zone") run(s, 1)
+	assert(s.f.b.hp < s.f.b.maxHp and s.f.c.hp < s.f.c.maxHp, "all around")
+end
+T["the full guard is held and let go"] = function()
+	for _, h in Heroes.List do
+		local s, a, b = duel("Quillon", h.id)
+		s:press("b", "full") run(s, 0.2)
+		assert(b.stance and b.stance.id == h.full, h.id)
+		if b.stance.full then
+			for d = 1, 3 do
+				s:press("b", "open") run(s, 0.4) s:press("b", "full") run(s, 0.2)
+				s.events, b.sta = {}, b.maxSta
+				s:setGuard("a", d) s:setGuard("b", Config.Mirror[d]) s:press("a", "light") run(s, 1.2)
+				assert(saw(s, "block") and not saw(s, "hit"), h.id .. " side " .. d)
+			end
+		end
+		s:press("b", "open") run(s, 0.1) assert(not b.stance and not b.brace, h.id .. " lets go")
+		s:press("b", "full") run(s, 0.2) s:press("a", "gb") run(s, 0.45) assert(b.st == S.Held, h.id .. " guardbreak")
+	end
+end
+T["forward dodge and guardbreak is a bash, side dodge has a light and a heavy"] = function()
+	for _, h in Heroes.List do
+		local function out(x, y, act)
+			local s, a = duel(h.id, "Quillon", 9)
+			s:setMove("a", x, -y) s:press("a", "dodge") run(s, 0.1) s:press("a", act) run(s, 0.2)
+			return a, s
+		end
+		local a = out(0, 1, "gb") assert(a.move and a.move.id == h.bash, h.id .. " bash")
+		a = out(1, 0, "gb") assert(a.st == S.Grab or h.dodge.gb, h.id .. " side grab")
+		a = out(1, 0, "light") assert(a.move and a.move.k == "light", h.id)
+		a = out(-1, 0, "heavy") assert(a.move and a.move.k == "heavy", h.id)
+		local s, b = duel(h.id, "Quillon", 9) s:press("a", "bash") run(s, 0.1) assert(b.move and b.move.id == h.bash, h.id)
+	end
+end
+T["every chain can end in a blow that cannot be blocked"] = function()
+	for _, h in Heroes.List do
+		local m = h.moves[h.moves[h.open.light].nxt.light]
+		local last = h.moves[m.nxt.heavy]
+		assert(last.ub or last.need and last.need <= 2, h.id .. ": light, light, heavy ends in " .. last.id)
+	end
+end
 T["unblockable goes through a correct guard"] = function()
 	local s, a, b = duel()
 	s:setGuard("a", 1) s:setGuard("b", 1) run(s, 0.2) s:start(a, "Mordhau") run(s, 1.2)

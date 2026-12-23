@@ -8,13 +8,14 @@ local S, C = Config.State, Config.Combat
 local MIRROR = Config.Mirror
 
 -- the values between two marks are blended, so every step from 1 to 10 is a real step.
--- special and gb: how often those are chosen for an attack; read: matching the player's guard side
+-- special, gb and zone: how often those are chosen for an attack; read: matching the player's guard side;
+-- deflect: dodging into a blow; wall: hiding behind the full guard
 local MARKS = {
-	{ at = 1, react = 0.80, block = 0.08, parry = 0, dodge = 0.02, break_ = 0.02, feint = 0, chain = 0.08, rate = 3.8, punish = 0.05, execute = 0.2, special = 0, gb = 0, read = 0.05 },
-	{ at = 3, react = 0.56, block = 0.28, parry = 0.01, dodge = 0.12, break_ = 0.12, feint = 0.01, chain = 0.26, rate = 2.6, punish = 0.2, execute = 0.45, special = 0.08, gb = 0.06, read = 0.1 },
-	{ at = 5, react = 0.42, block = 0.50, parry = 0.05, dodge = 0.25, break_ = 0.25, feint = 0.04, chain = 0.45, rate = 1.8, punish = 0.35, execute = 0.6, special = 0.15, gb = 0.11, read = 0.2 },
-	{ at = 7, react = 0.31, block = 0.74, parry = 0.22, dodge = 0.48, break_ = 0.52, feint = 0.15, chain = 0.68, rate = 1.1, punish = 0.68, execute = 0.85, special = 0.18, gb = 0.14, read = 0.3 },
-	{ at = 10, react = 0.20, block = 0.92, parry = 0.52, dodge = 0.80, break_ = 0.84, feint = 0.32, chain = 0.88, rate = 0.66, punish = 0.97, execute = 1, special = 0.18, gb = 0.14, read = 0.4 },
+	{ at = 1, react = 0.80, block = 0.08, parry = 0, dodge = 0.02, break_ = 0.02, feint = 0, chain = 0.08, rate = 3.8, punish = 0.05, execute = 0.2, special = 0, gb = 0, read = 0.05, deflect = 0, zone = 0, wall = 0 },
+	{ at = 3, react = 0.56, block = 0.28, parry = 0.01, dodge = 0.12, break_ = 0.12, feint = 0.01, chain = 0.26, rate = 2.6, punish = 0.2, execute = 0.45, special = 0.08, gb = 0.06, read = 0.1, deflect = 0, zone = 0.03, wall = 0.05 },
+	{ at = 5, react = 0.42, block = 0.50, parry = 0.05, dodge = 0.25, break_ = 0.25, feint = 0.04, chain = 0.45, rate = 1.8, punish = 0.35, execute = 0.6, special = 0.15, gb = 0.11, read = 0.2, deflect = 0.03, zone = 0.06, wall = 0.08 },
+	{ at = 7, react = 0.31, block = 0.74, parry = 0.22, dodge = 0.48, break_ = 0.52, feint = 0.15, chain = 0.68, rate = 1.1, punish = 0.68, execute = 0.85, special = 0.18, gb = 0.14, read = 0.3, deflect = 0.12, zone = 0.08, wall = 0.07 },
+	{ at = 10, react = 0.20, block = 0.92, parry = 0.52, dodge = 0.80, break_ = 0.84, feint = 0.32, chain = 0.88, rate = 0.66, punish = 0.97, execute = 1, special = 0.18, gb = 0.14, read = 0.4, deflect = 0.26, zone = 0.08, wall = 0.05 },
 }
 local function tuned(n)
 	local a, b = MARKS[1], MARKS[2]
@@ -98,6 +99,19 @@ function Bot:answer(sim, me, o)
 		if not me.stance.evade and self:chance(math.max(lv.dodge, lv.block * 0.8)) then self:dodgeAt(sim, me, o, m, react) end
 		return
 	end
+	-- two of them at once, or a moment of doubt: every side is covered until the blows are over
+	if directional and not ub and me.sta > 45 and me.st == S.Idle and not me.stance then
+		local crowd = 0
+		for _, e in sim:enemies(me) do
+			if e ~= o and e.st == S.Attack and not e.done and e.target == me.id and sim:dist(me, e) < 14 then crowd = crowd + 1 end
+		end
+		if self:chance(crowd > 0 and lv.block or lv.wall) then
+			self:later(react, function() sim:press(self.id, "full") end)
+			self:later(math.max(react, left) + self.rng:NextNumber(0.2, 0.5), function() sim:press(self.id, "open") end)
+			return
+		end
+		if me.hero.deflect and self:chance(lv.deflect) then return self:dodgeAt(sim, me, o, m, react, true) end
+	end
 	if directional then
 		self:later(react, function()
 			if self:chance(lv.block) or ub then sim:setGuard(self.id, sim:need(me, o)) end
@@ -115,19 +129,20 @@ function Bot:answer(sim, me, o)
 	end
 end
 
-function Bot:dodgeAt(sim, me, o, m, react)
-	local wait = math.max(react or 0, (o.wind - o.t) - self.rng:NextNumber(0.14, 0.24))
+-- into: on purpose toward the blow, which is what makes a deflect
+function Bot:dodgeAt(sim, me, o, m, react, into)
+	local wait = math.max(react or 0, (o.wind - o.t) - self.rng:NextNumber(into and 0.08 or 0.14, into and 0.21 or 0.24))
 	self:later(wait, function()
 		if o.st == S.Attack and o.move == m and not o.done then
 			local side = self:chance(0.5) and 1 or -1
-			-- stepping into a side attack is what makes a deflect
 			local need = sim:need(me, o)
-			if self.level >= 6 and need ~= 1 and self:chance(self.lv.dodge) then side = need == 3 and 1 or -1 end
-			sim:setMove(self.id, math.cos(me.yaw) * side, -math.sin(me.yaw) * side, false)
+			if into and need ~= 1 then side = need == 3 and 1 or -1 end
+			if into and need == 1 then sim:setMove(self.id, -math.sin(me.yaw), -math.cos(me.yaw), false)
+			else sim:setMove(self.id, math.cos(me.yaw) * side, -math.sin(me.yaw) * side, false) end
 			self.hold = 0.12
 			sim:press(self.id, "dodge")
-			if self:chance(self.lv.punish) then
-				self:later(0.3, function()
+			if self:chance(into and 1 or self.lv.punish) then
+				self:later(into and 0.26 or 0.3, function()
 					local opts = me.hero.dodge or {}
 					local act = pick(self.rng, opts)
 					if act and not usable(me, opts[act]) then act = nil end
@@ -136,6 +151,14 @@ function Bot:dodgeAt(sim, me, o, m, react)
 			end
 		end
 	end)
+end
+
+function Bot:near(sim, me)
+	local n = 0
+	for _, e in sim:enemies(me) do
+		if sim:dist(me, e) < 12 then n = n + 1 end
+	end
+	return n
 end
 
 function Bot:attack(sim, me, o, d)
@@ -152,9 +175,10 @@ function Bot:attack(sim, me, o, d)
 	elseif o.st == S.Parried or o.st == S.Stagger or o.st == S.Down then
 		act = self:chance(lv.punish) and (self:chance(0.5) and "gb" or "heavy") or "light"
 	elseif roll < lv.special then act = "special"
-	elseif roll < lv.special + lv.gb then act = "gb"
+	elseif roll < lv.special + lv.gb then act = self.level >= 3 and self:chance(0.35) and "bash" or "gb"
+	elseif me.sta > 62 and roll < lv.special + lv.gb + lv.zone * (self:near(sim, me) > 1 and 4 or 1) then act = "zone"
 	else act = self:chance(0.6) and "light" or "heavy" end
-	if me.stance then
+	if me.stance and not me.stance.plain then
 		local open = {}
 		for k, v in me.stance.open do
 			if type(v) == "string" then open[k] = v end
@@ -163,7 +187,7 @@ function Bot:attack(sim, me, o, d)
 	elseif act == "special" and (me.sta < 40 or not usable(me, h.open.special)) then
 		act = "light"
 	end
-	local reach = me.hero.moves[type(h.open[act]) == "string" and h.open[act] or "L1"]
+	local reach = h.moves[act == "zone" and h.zone or act == "bash" and h.bash or type(h.open[act]) == "string" and h.open[act] or "L1"]
 	if d > reach.range + reach.lunge + 1 then return end
 	sim:press(self.id, act)
 	if act == "heavy" and self:chance(lv.feint) then

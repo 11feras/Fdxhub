@@ -195,6 +195,8 @@ Remotes.Intent.OnServerEvent:Connect(function(player, kind, value, n, x, z)
 	if not seat then return end
 	-- tells the player's own screen which of its button presses are already part of a snapshot
 	if type(n) == "number" and n >= 0 and n <= 255 then m.sim.f[seat.id].ack = math.floor(n) end
+	-- letting go of the full guard always counts, or it would still be up in the next round
+	if kind == "act" and value == "open" then return m.sim:press(seat.id, "open") end
 	if m.phase ~= "fight" or m.paused then return end
 	if kind == "guard" then
 		local d = Guard.dir(value)

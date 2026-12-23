@@ -24,6 +24,7 @@ function Predict.new(heroId, team, opts)
 	end
 	function sim.tryExecute() return false end
 	function sim.raise() end
+	function sim.seize() return false end
 	return setmetatable({ sim = sim, f = f, acc = 0, clock = 0, trail = {}, own = false, bound = false, ownAt = 0 }, Predict)
 end
 
@@ -79,7 +80,7 @@ function Predict:adopt(row, age)
 	f.dead = row.st == S.Dead or row.st == S.Executed
 	f.other = (row.st == S.Held or row.st == S.Holding) and (row.target > 0 and row.target or "?") or nil
 	if row.st == S.Revive then f.other = (self.sim:fallen(f) or { id = "?" }).id end
-	if row.st == S.Dodge then f.dx, f.dz, f.dside = 0, 0, 0 end
+	if row.st == S.Dodge then f.dx, f.dz, f.dside, f.dahead = 0, 0, 0, 0 end
 	f.buf, f.wx, f.wz, f.vT = nil, 0, 0, 0
 	self.own, self.bound = false, true
 end
@@ -89,7 +90,7 @@ function Predict:server(row, age, rtt)
 	local f, clock = self.f, self.clock
 	local ahead = age + rtt -- we are this far in front of what the row shows
 	self.canExec = row.exec
-	f.fell, f.hasteT = row.fell, row.haste and 1 or 0
+	f.fell, f.hasteT, f.caught = row.fell, row.haste and 1 or 0, row.caught or nil
 	local waiting = self.sentN ~= nil and (row.ack - self.sentN) % 256 >= 128 and clock - self.sentAt < rtt + 0.6
 	f.hp, f.shield = row.hp, row.shield
 	if not waiting then

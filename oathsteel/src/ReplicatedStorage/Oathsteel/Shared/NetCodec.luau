@@ -12,7 +12,7 @@ export type Row = {
 	guard: number, st: number, t: number, len: number, seq: number, move: number, dir: number, stance: number,
 	stacks: number, target: number, wind: number, ub: boolean, armored: boolean, winded: boolean, raging: boolean, running: boolean, bleeding: boolean, burning: boolean, exec: boolean,
 	ack: number, -- the last intent of this fighter the server had handled
-	fell: boolean, shield: number, haste: boolean, weak: boolean, bold: boolean, safe: boolean, mending: boolean, executed: boolean,
+	fell: boolean, shield: number, haste: boolean, weak: boolean, bold: boolean, safe: boolean, mending: boolean, executed: boolean, caught: boolean,
 }
 export type Man = { id: number, team: number, x: number, z: number, yaw: number, st: number }
 export type Field = {
@@ -65,7 +65,7 @@ function NetCodec.pack(sim: any, fighters: { any }, slots: { [any]: number }, ti
 		buffer.writeu8(b, o + 21, flag(sim:unblockable(f), 1) + flag(sim:armored(f), 2) + flag(f.winded, 4) + flag(f.wrathT > 0, 8)
 			+ flag(f.running, 16) + flag(bleeding, 32) + flag(burning, 64) + flag(f.exec, 128))
 		buffer.writeu8(b, o + 22, u8(f.shield))
-		buffer.writeu8(b, o + 23, flag(f.fell, 1) + flag(f.hasteT > 0, 2) + flag(f.weakT > 0, 4) + flag(f.boldT > 0, 8) + flag(f.safeT > 0, 16) + flag(f.mendT > 0, 32) + flag(f.executed, 64))
+		buffer.writeu8(b, o + 23, flag(f.fell, 1) + flag(f.hasteT > 0, 2) + flag(f.weakT > 0, 4) + flag(f.boldT > 0, 8) + flag(f.safeT > 0, 16) + flag(f.mendT > 0, 32) + flag(f.executed, 64) + flag(f.caught, 128))
 		buffer.writeu8(b, o + 24, f.ack or 0)
 	end
 	if dom then
@@ -169,6 +169,7 @@ function NetCodec.unpack(b: buffer): (number, { Row }, Field?)
 			safe = bit32.band(more, 16) > 0,
 			mending = bit32.band(more, 32) > 0,
 			executed = bit32.band(more, 64) > 0,
+			caught = bit32.band(more, 128) > 0,
 			ack = buffer.readu8(b, o + 24),
 		}
 		rows[i] = row
