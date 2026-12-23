@@ -29,7 +29,8 @@ end
 
 local function flat(v) return V3(v.X, 0, v.Z) end
 
--- c: me (Vector3), foe (Vector3?), look = Vector2 delta, ex = {a, b}, hero, heroYaw, wide (more than two fighters)
+-- c: me (Vector3), foe (Vector3?), look = Vector2 delta, ex = {a, b}, hero, heroYaw, wide (several enemies near),
+-- field (Shared.Field: walls and the height of the ground), meYaw
 function Rig:step(dt, c)
 	self.t = self.t + dt
 	local goal, fov, k = nil, 62, 11
@@ -56,6 +57,15 @@ function Rig:step(dt, c)
 		local eye = c.me + V3(0, 3.4 + 2.2 * (1 - u), 0) - (d * math.cos(a) + right * -math.sin(a)) * dist * (0.55 + 0.1 * u) + right * 2.4 * u
 		goal = CFrame.lookAt(eye, mid + V3(0, 3.2, 0))
 		fov, k = 50, 6
+	elseif self.mode == "march" and c.me then
+		-- from high above the yard, over the whole field, down behind our own shoulders
+		local look = CFrame.Angles(0, c.meYaw or 0, 0).LookVector
+		local u = math.clamp(self.t / (self.introTime or 4), 0, 1)
+		u = u * u * (3 - 2 * u)
+		local eye = (c.me - look * 34 + V3(0, 40, 0)):Lerp(c.me - look * 10 + V3(0, 5.4, 0), u)
+		goal = CFrame.lookAt(eye, (look * -20 + V3(0, 2, 0)):Lerp(c.me + look * 16 + V3(0, 3.4, 0), u))
+		self.yaw, self.pitch = c.meYaw or 0, -0.16
+		fov, k = 58, 8
 	elseif self.mode == "victory" and c.hero then
 		-- low, slow turn around whoever is still standing
 		local a = c.heroYaw + self.side * (math.rad(38) + self.t * 0.16)
@@ -111,7 +121,27 @@ function Rig:step(dt, c)
 	end
 	if goal then
 		-- stay inside the wall and above the floor
-		if self.mode ~= "menu" then
+		local F = c.field
+		if F and not F.radius and self.mode ~= "menu" and self.mode ~= "march" then
+			-- a wall between the eye and what it looks at pulls the eye in front of the wall
+			local ex, p = c.ex, goal.Position
+			local at = self.mode == "victory" and c.hero or self.mode == "execute" and ex and (ex.a + ex.b) / 2 or c.me
+			local free = F:ray(at.X, at.Z, p.X, p.Z, 5, 0.6)
+			local q = at + V3(0, 4.4, 0)
+			if free < 1 then
+				p = q:Lerp(p, math.max(0.2, free - 0.03))
+				p = V3(p.X, math.max(p.Y, q.Y + (1 - free) * 1.6), p.Z)
+				k = math.max(k, 14)
+			end
+			local lx, lz = F.hx + 1.5, F.hz + 1.5
+			local out = math.abs(p.X) > lx or math.abs(p.Z) > lz
+			p = V3(math.clamp(p.X, -lx, lx), p.Y, math.clamp(p.Z, -lz, lz))
+			p = V3(p.X, math.max(p.Y, F:height(p.X, p.Z) + 1.3), p.Z)
+			goal = goal.Rotation + p
+			if (free < 1 or out) and (c.foe or self.mode ~= "duel") then
+				goal = CFrame.lookAt(p, (self.mode == "duel" and c.me:Lerp(c.foe, 0.7) or at) + V3(0, 3, 0))
+			end
+		elseif self.mode ~= "menu" and self.mode ~= "march" then
 			local p = goal.Position
 			local r = flat(p).Magnitude
 			local lim = Config.Arena.Radius + 1

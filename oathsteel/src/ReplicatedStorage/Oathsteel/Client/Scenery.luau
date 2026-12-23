@@ -122,7 +122,8 @@ end
 -- true while it may still come
 function Scenery.coming() return Scenery.state == "loading" end
 -- true when it only has to be put up
-function Scenery.waiting() return Scenery.state == "ready" and Models.Kind ~= "Simple" end
+function Scenery.waiting() return Scenery.state == "ready" and Models.Kind ~= "Simple" and not Scenery.held end
+Scenery.held = false -- another map is open, so the ring stays away
 
 local function hide(model)
 	old[#old + 1] = { model, model.Parent }
@@ -176,6 +177,24 @@ function Scenery.hide()
 	folder:Destroy()
 	folder = nil
 	Scenery.state = "ready"
+end
+
+-- copies of one real piece for the other maps, or nil while there is none. size: a factor for each direction
+local places = {} -- [piece] = { mesh names }, filled when the file of the maps is there
+function Scenery.piece(name, at, size, colour)
+	local set = places[name]
+	if not set or Models.Kind == "Simple" then return nil end
+	size = size or V3(1, 1, 1)
+	local out = {}
+	for i, k in set do
+		local own = kit[k]
+		local p = own[1]:Clone()
+		p.Size = own[3] * size
+		p.CFrame = at * CF(own[2] * size)
+		finish(p, own[4], colour)
+		out[i] = p
+	end
+	return out
 end
 
 -- weak devices do without the loose stones and the shadows of small things

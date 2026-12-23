@@ -26,7 +26,8 @@ function Hud.new(touch)
 	self.sign = Sign.new(root)
 
 	-- score and clock
-	local top = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(180, 60), BackgroundTransparency = 1, Parent = root })
+	local top = new("Frame", { Name = "Clock", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(180, 60), BackgroundTransparency = 1, Parent = root })
+	self.top = top
 	self.clock = Ui.text({ Position = UDim2.fromOffset(0, -3), Size = UDim2.new(1, 0, 0, 40), Text = "2:30", FontFace = Ui.Title, TextSize = 34, TextStrokeTransparency = 0.6, TextWrapped = false, Parent = top })
 	self.pips = { {}, {} }
 	for team = 1, 2 do
@@ -71,6 +72,9 @@ function Hud:layout()
 	local w, h = self.layer.w, self.layer.h
 	local thumbs = self.device == "touch"
 	self.menuButton.Visible = thumbs
+	-- in Dominion the points take the middle, and the clock hangs under the zones
+	self.top.Position = UDim2.new(0.5, 0, 0, self.dominion and (thumbs and self.layer.top + 45 or 53) or 12)
+	self.clock.TextSize = self.dominion and 17 or 34
 	self.menuButton.Position = UDim2.new(1, -14, 0, self.layer.top + 6)
 	self.cueBox.Position = thumbs and UDim2.fromOffset(255 + math.max(0, w - 700) * 0.545, h * (w < 780 and 0.66 or 0.77)) or UDim2.new(0.5, 0, 0, h * 0.74)
 	local dw = math.min(500, w - 40)
@@ -88,6 +92,7 @@ function Hud:layout()
 	self.sign:resize(self.touch and 152 or 176)
 	self.wide = self.touch and 118 or 156
 	if self.plates then self.plates:resize(self.wide) end
+	if self.onLayout then self.onLayout() end
 end
 
 -- the player changed device or a setting: redraw everything that names a button
@@ -134,13 +139,14 @@ function Hud:begin(roster, you, mode)
 	self.pops, self.broke, self.roster, self.you = {}, {}, roster, you
 	self.plates = Plates.new(self.root, roster, you, self.wide)
 	self.myTeam = roster[you].team
+	self.dominion = mode == "Dominion"
 	self:layout()
 	local training, story = mode == "Training", mode == "Story"
-	self.single = training or story
+	self.single = training or story or self.dominion
 	for team = 1, 2 do for _, p in self.pips[team] do p.Visible = not self.single end end
 	self.drillBox.Visible, self.lastDrill = false, nil
 	self:score({ 0, 0 }, 1)
-	if self.single then self.roundText.Text = training and "TRAINING" or "STORY" end
+	if self.single then self.roundText.Text = training and "TRAINING" or story and "STORY" or "" end
 	self.root.Visible = true
 	self.cueBox.Visible, self.cueKey = false, nil
 	self.painV, self.shown = 0, nil
@@ -248,8 +254,12 @@ local function advice(self, d, me, foe, a)
 	if me.st == S.Held and me.t <= B.BreakWindow + B.Ease + 0.05 then return "break", "BREAK FREE!", C.red, { "gb" } end
 	if d.finish then return "finish", "EXECUTE", C.gold, { "heavy", "light" } end
 	if me.st == S.Holding then return "holding", "HIT OR THROW", C.gold, { "heavy", "gb" } end
-	if me.st == S.Dead then return d.mates and "dead" or nil, "YOUR ALLY FIGHTS ON", C.text end
+	if me.st == S.Dead or me.st == S.Executed then return d.mates and not self.dominion and "dead" or nil, "YOUR ALLY FIGHTS ON", C.text end
+	if a.outside and (a.body or d.side.ub) then return "sidestep", "DODGE!", C.orange, { "dodge" } end
+	if a.outside then return "side" .. a.threat .. (a.now and "!" or ""), a.now and "PARRY NOW!" or "ATTACK FROM THE SIDE", a.now and C.white or C.red, { a.now and "heavy" or "guard" } end
+	if d.help and not (foe and d.close) then return "help" .. d.help, "HELP " .. d.help .. " UP", C.green, { "gb" } end
 	if not foe then
+		if d.lonely then return nil end
 		if d.unlocked then return "lock", self.device == "pad" and d.hold and "HOLD TO FACE THE ENEMY" or "LOCK ON TO THE ENEMY", C.gold, { "lock" } end
 		return nil
 	end
@@ -270,7 +280,9 @@ local function advice(self, d, me, foe, a)
 end
 
 -- d: rows, foe (slot), project(worldPos) -> Vector2? in layout units, posOf(slot) -> Vector3, left (seconds),
--- cine, over, low, lead, finish (an execution is offered), unlocked, hold, mates
+-- cine, over, low, lead, finish (an execution is offered), unlocked, hold, mates, near(slot) (false: too far for a
+-- bar over the head), side (the blow of somebody we do not face: { dir, rest, u }), help (name of a fallen friend in
+-- reach), close (the enemy we face stands near), lonely (nobody is there to be faced)
 function Hud:update(dt, d)
 	self.t = self.t + dt
 	local me = d.rows[self.you]
@@ -282,8 +294,9 @@ function Hud:update(dt, d)
 		local late = d.left ~= nil and left <= 10 and left > 0 and not d.over
 		self.clock.TextColor3 = late and C.red or C.text
 		if late then
-			self.clock.TextSize = 44
-			Ui.tween(self.clock, 0.4, { TextSize = 34 })
+			local size = self.dominion and 17 or 34
+			self.clock.TextSize = size * 1.3
+			Ui.tween(self.clock, 0.4, { TextSize = size })
 			if self.onTick then self.onTick(left) end
 		end
 	end
@@ -294,11 +307,12 @@ function Hud:update(dt, d)
 	local quiet = d.cine or d.over
 	self.menuButton.Visible = not quiet and self.device == "touch"
 	self.strip.Visible = not quiet
+	self.top.Visible = not (quiet and self.dominion)
 	local foe = d.foe and d.rows[d.foe]
 	local function down(r) return r.st == S.Dead or r.st == S.Executed end
 	self.plates:update(dt, {
-		rows = d.rows, foe = d.foe, quiet = quiet, w = self.layer.w, h = self.layer.h, top = self.layer.top, ready = self.device ~= "touch" and Glyph.name("wrath") or nil, gone = down,
-		at = function(i) return d.project(d.posOf(i) + HEAD) end,
+		rows = d.rows, foe = d.foe, quiet = quiet, w = self.layer.w, h = self.layer.h, top = self.roof and self.roof - 48 or self.layer.top, wall = self.wall, ready = self.device ~= "touch" and Glyph.name("wrath") or nil, gone = down,
+		at = function(i) return (not d.near or i == self.you or d.near(i)) and d.project(d.posOf(i) + HEAD) or nil end,
 	})
 	for i = #self.pops, 1, -1 do
 		local p = self.pops[i]
@@ -331,10 +345,17 @@ function Hud:update(dt, d)
 		a.now = not a.body and rest <= Config.Combat.ParryEarly + Config.Combat.Ease and rest >= Config.Combat.ParryLate
 		u = math.clamp((foe.t + lead) / foe.wind, 0, 1)
 	end
+	-- a blow of somebody else that lands sooner counts first
+	local side = d.side
+	if side and not d.cine and (not (a.wound and a.forMe) or side.rest < foe.wind - foe.t) and not a.myFull then
+		a.outside, a.wound, a.forMe, a.body, a.threat = true, true, true, side.body, side.dir
+		a.now = not a.body and side.rest - lead <= Config.Combat.ParryEarly + Config.Combat.Ease and side.rest - lead >= Config.Combat.ParryLate
+		u = side.u
+	end
 	-- the side about to be hit, whether the parry is open, and whether only a dodge helps
 	self.threat = a.wound and a.forMe and not a.body and a.threat or nil
 	self.now = self.threat ~= nil and a.now
-	self.body = a.wound and a.forMe and (a.body or foe.ub) or false
+	self.body = a.wound and a.forMe and (a.body or (a.outside and side.ub or not a.outside and foe.ub)) or false
 
 	if quiet or not d.live then self:cue(nil) else self:cue(advice(self, d, me, foe, a)) end
 
@@ -348,18 +369,20 @@ function Hud:update(dt, d)
 
 	local alive = foe and not down(foe) and not down(me) and not quiet and not torn[d.foe]
 	local at = alive and d.project(d.posOf(d.foe) + CHEST) or nil
+	-- struck by somebody while nobody is faced: the sign stands over our own fighter
+	if not at and a.outside and not down(me) and not quiet then at = d.project(d.posOf(self.you) + CHEST) end
 	if at then
 		local edge = self.sign.size * 0.62
 		at = Vector2.new(math.clamp(at.X, edge, self.layer.w - edge), math.clamp(at.Y, self.layer.top + edge, self.layer.h - edge))
 	end
-	local s = { at = at, u = u, now = a.now, ub = foe and foe.ub, body = self.body, mine = a.myFull and 4 or me.guard }
+	local s = { at = at, u = u, now = a.now, ub = a.outside and side.ub or not a.outside and foe and foe.ub, body = self.body, mine = a.myFull and 4 or me.guard }
 	if foe then
 		local full = foe.stance > 0 and hero.stances[hero.stanceIds[foe.stance]].full
 		s.guards = full and 4 or foe.st ~= S.Stagger and foe.st ~= S.Parried and foe.st ~= S.Attack and foe.st ~= S.Down and Config.Mirror[math.max(1, foe.guard)] or 0
-		s.threat = self.threat
-		s.all = move and move.aoe and foe.ub
+		s.all = not a.outside and move and move.aoe and foe.ub
 		s.grab = foe.st == S.Grab and foe.t < Config.Combat.GrabTime + 0.05
 	end
+	s.threat = self.threat
 	self.sign:update(dt, s)
 end
 

@@ -2,9 +2,10 @@
 -- It follows whatever the player used last and speaks to the game in actions, never in buttons.
 --
 -- Pad:      L2 lock on, right stick guard side, R1 light, R2 heavy and parry, Square guardbreak, Cross dodge,
---           Circle feint, Triangle revenge, L1 skill, L3 sprint, R3 next enemy, Share pause
+--           Circle feint, Triangle revenge, L1 skill, L3 sprint, R3 next enemy, Share pause; in Dominion the
+--           directional buttons call the four feats
 -- Keyboard: mouse guard side, left and right click, E guardbreak, Space dodge, Q feint, F skill, R revenge,
---           Tab lock, T next enemy, Shift sprint, M pause
+--           Tab lock, T next enemy, Shift sprint, M pause, 1 to 4 feats
 local UserInputService = game:GetService("UserInputService")
 local Ui = require(script.Parent.UiKit)
 local Glyph = require(script.Parent.Glyph)
@@ -20,6 +21,7 @@ local SIDES = { [K.Up] = 1, [K.Left] = 2, [K.Right] = 3 }
 local PAD = { [K.ButtonR1] = "light", [K.ButtonR2] = "heavy", [K.ButtonX] = "gb", [K.ButtonA] = "dodge", [K.ButtonB] = "feint", [K.ButtonY] = "wrath", [K.ButtonL1] = "special" }
 local MENU = { [K.ButtonA] = "pick", [K.Return] = "pick", [K.KeypadEnter] = "pick", [K.ButtonB] = "back", [K.Backspace] = "back", [K.ButtonL1] = "prev", [K.ButtonR1] = "next", [K.Z] = "prev", [K.C] = "next" }
 local WAY = { [K.DPadUp] = "up", [K.DPadDown] = "down", [K.DPadLeft] = "left", [K.DPadRight] = "right", [K.Up] = "up", [K.Down] = "down", [K.Left] = "left", [K.Right] = "right" }
+local FEAT = { [K.DPadLeft] = 1, [K.DPadUp] = 2, [K.DPadRight] = 3, [K.DPadDown] = 4, [K.One] = 1, [K.Two] = 2, [K.Three] = 3, [K.Four] = 4 }
 local PAUSE = { [K.ButtonSelect] = true, [K.M] = true, [K.P] = true }
 
 -- a push of the stick, a finger or the mouse (x right, y down) as a guard side. Up is a wide cone, and
@@ -32,7 +34,7 @@ local function sector(v, now)
 end
 Input.sector = sector
 
--- hooks: act(action), guard(side), lock(on), target(), pause(), ui(what, value), device(name),
+-- hooks: act(action), guard(side), lock(on), target(), feat(n), pause(), ui(what, value), device(name),
 -- pad(connected): a controller was connected or lost
 function Input.new(hooks, touch)
 	local self = setmetatable({
@@ -78,7 +80,7 @@ function Input:fighting() return self.on and not self.held end
 function Input:dress()
 	local fight = self:fighting()
 	if fight and self.device == "touch" and not self.pad then self:buildTouch() end
-	if self.pad then self.pad.root.Visible = fight and self.device == "touch" and not self.quiet end
+	if self.pad then self.pad.root.Visible = fight and self.device == "touch" and not self.quiet and not self.resting end
 	Focus.enable(not fight and self.nav == true)
 	local mouse = self.device == "keys" and not fight
 	if mouse ~= self.mouseOn then
@@ -121,7 +123,8 @@ end
 
 ---------------------------------------------------------------- lock on
 function Input:wish(on)
-	if self.want == on then return end
+	-- pressed again while nobody is near: look for somebody further away
+	if self.want == on and not (on and self.free) then return end
 	self.want = on
 	self.hooks.lock(on)
 end
@@ -131,7 +134,7 @@ function Input:trigger(down)
 	if self.lockMode == "Always" then
 		if down then self.hooks.target() end
 	elseif self.lockMode == "Toggle" then
-		if down then self:wish(not self.want) end
+		if down then self:wish(self.free or not self.want) end
 	else
 		self:wish(down)
 	end
@@ -159,8 +162,12 @@ function Input:key(code, down)
 	elseif code == K.ButtonR3 or code == K.T then self.hooks.target()
 	elseif code == K.ButtonL3 then self.padSprint = not self.padSprint
 	elseif code == K.Tab or code == K.LeftControl then
-		if self.lockMode == "Always" then self.hooks.target() else self:wish(not self.want) end
+		if self.lockMode == "Always" then self.hooks.target() else self:wish(self.free or not self.want) end
+	elseif FEAT[code] then self:feat(FEAT[code])
 	end
+end
+function Input:feat(n)
+	if self:fighting() and not self.quiet and self.hooks.feat then self.hooks.feat(n) end
 end
 function Input:click(button)
 	if self:fighting() then self:act(button) end
@@ -393,7 +400,7 @@ function Input:buildTouch()
 			b.BackgroundColor3, b.Size = color:Lerp(C.ink, 0.4), UDim2.fromOffset(r * 1.76, r * 1.76)
 			Ui.tween(b, 0.18, { Size = size, BackgroundColor3 = b:GetAttribute("Glow") and C.gold:Lerp(C.ink, 0.35) or C.panel }, Enum.EasingStyle.Back)
 			if id == "lock" then
-				if self.lockMode == "Always" then self.hooks.target() elseif self:fighting() then self:wish(not self.want) end
+				if self.lockMode == "Always" then self.hooks.target() elseif self:fighting() then self:wish(self.free or not self.want) end
 			else
 				self:act(id)
 			end
@@ -410,6 +417,28 @@ function Input:buildTouch()
 	button("wrath", "REVENGE", -34, -216, 29, C.gold).Visible = false
 	button("lock", "LOCK", -34, -284, 25, C.green)
 	self:paint()
+	if self.spots then self:hotspots(self.spots) end
+end
+-- places that answer to a finger with a feat; the fight screen draws what is there. rects: { {x, y, size}, ... }
+-- lying on the ground: the buttons leave the screen until we stand again
+function Input:rest(on)
+	if self.resting == on then return end
+	self.resting = on
+	self:dress()
+end
+function Input:hotspots(rects)
+	self.spots = rects
+	if not self.pad then return end
+	for _, b in self.spotted or {} do b:Destroy() end
+	self.spotted = {}
+	for n, r in rects or {} do
+		local b = new("TextButton", { Name = "feat" .. n, Text = "", Position = UDim2.fromOffset(r[1], r[2]), Size = UDim2.fromOffset(r[3], r[3]), BackgroundTransparency = 1, ZIndex = 3, Parent = self.pad.root })
+		b.Selectable = false
+		b.InputBegan:Connect(function(i)
+			if i.UserInputType == T.Touch or i.UserInputType == T.MouseButton1 then self:feat(n) end
+		end)
+		self.spotted[n] = b
+	end
 end
 
 -- lights up a touch button while its action is worth pressing

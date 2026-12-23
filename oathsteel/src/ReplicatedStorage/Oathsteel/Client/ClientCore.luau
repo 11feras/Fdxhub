@@ -6,6 +6,9 @@ local Shared = script.Parent.Parent.Shared
 local Config = require(Shared.Config)
 local Heroes = require(Shared.Heroes)
 local Codec = require(Shared.NetCodec)
+local Field = require(Shared.Field)
+local Maps = require(Shared.Maps)
+local Feats = require(Shared.Feats)
 local Story = require(Shared.Story)
 local Drills = require(Shared.Drills)
 local Forge = require(script.Parent.MeshForge)
@@ -14,6 +17,10 @@ local Models = require(script.Parent.Models)
 local Scenery = require(script.Parent.Scenery)
 local Animator = require(script.Parent.Animator)
 local World = require(script.Parent.World)
+local Grounds = require(script.Parent.Grounds)
+local Soldiers = require(script.Parent.Soldiers)
+local FeatFx = require(script.Parent.FeatFx)
+local Front = require(script.Parent.Front)
 local Audio = require(script.Parent.AudioKit)
 local Effects = require(script.Parent.Effects)
 local CameraRig = require(script.Parent.CameraRig)
@@ -31,7 +38,7 @@ local Toast = require(script.Parent.Toast)
 local V3, CF, S = Vector3.new, CFrame.new, Config.State
 local FloorY = Config.Arena.FloorY + 0.12
 local DELAY = 0.075 -- others are shown this far in the past so motion stays smooth
-local LEDGES = { { -0.42, 0.42 }, { 2.72, -2.72 } } -- must match MatchService
+local NEAR = 18 -- in a big battle nobody further away than this is faced without being asked for
 local BANNER = {}
 for _, f in Heroes.Factions do BANNER[f.id] = Color3.fromRGB(table.unpack(f.color)) end
 
@@ -67,6 +74,7 @@ function Core.start(env)
 		end,
 		lock = function(on) self:aimAt(on and self:choose() or nil) end,
 		target = function() self:nextFoe() end,
+		feat = function(n) self:feat(n) end,
 		pause = function(force) self:pause(force) end,
 		ui = function(what, v) self:navigate(what, v) end,
 		device = function(d) self:device(d) end,
@@ -112,6 +120,7 @@ end
 function Core:device(d)
 	if not self.menu then return end -- the input module reports its first device before the rest exists
 	self.hud:use(d)
+	if self.front then self.front:use(d) end
 	self.menu:use(d)
 	if self.panel.on then self.panel:draw() end
 end
@@ -183,6 +192,7 @@ function Core:quality(name)
 	self.fx.amount = q.Particles
 	self.low = name == "Low"
 	Scenery.detail(self.low)
+	Grounds.detail(self.low)
 	-- on a small screen nobody can tell half-size pictures from full ones
 	local half = self.low or self.env.touch and name ~= "Ultra"
 	if Forge.Segments ~= q.Segments or Models.Half ~= half then
@@ -239,6 +249,7 @@ function Core:toMenu()
 	self.input:enable(false)
 	self.input:pause(false)
 	self.hud:close()
+	Grounds.close()
 	World.mood("menu")
 	World.drain(0)
 	if self.low then World.quality("Low") end
@@ -259,8 +270,19 @@ function Core:clear()
 	table.clear(self.snaps)
 	table.clear(self.beats)
 	table.clear(self.echo)
+	if self.dominion then
+		self.input:rest(false)
+		self.hud.onLayout, self.hud.roof, self.hud.wall = nil, nil, nil
+		for _, k in { "front", "troops", "feats" } do
+			if self[k] then self[k]:destroy() end
+			self[k] = nil
+		end
+	end
 	self.off, self.cine, self.foe, self.victor, self.pred, self.phase = nil, nil, nil, nil, nil, nil
+	self.dominion, self.dom, self.field, self.fellAt, self.helped, self.watch = nil, nil, nil, nil, nil, nil
 end
+-- how high feet stand there
+function Core:floor(x, z) return FloorY + (self.field and self.field:height(x, z) or 0) end
 
 ---------------------------------------------------------------- pause
 -- Against bots the server stops the fight; against people the menu opens on top of a running one.
@@ -306,7 +328,9 @@ function on.match(self, m)
 	local got = os.clock()
 	self.entering = true
 	self:dark(0.22, true)
-	local sides = { mine = {}, foes = {} }
+	local map, dominion = Maps.ById[m.map] or Maps.List[1], m.mode == "Dominion"
+	local ground = Maps.ground(map.id, m.mode)
+	local sides = { mine = {}, foes = {}, map = map.En, dominion = dominion }
 	for i, r in m.roster do
 		local h = Heroes.ById[r.hero]
 		local list = r.team == m.roster[m.you].team and sides.mine or sides.foes
@@ -330,16 +354,18 @@ function on.match(self, m)
 		end)
 	end
 	-- alone nobody else has to wait, so the arena may finish too
-	while left > 0 or os.clock() - got < 1.7 or self:alone() and Scenery.coming() and os.clock() - got < 14 do task.wait() end
-	Scenery.show()
+	while left > 0 or os.clock() - got < 1.7 or self:alone() and map.id == "Causeway" and Scenery.coming() and os.clock() - got < 14 do task.wait() end
 	self:clear()
+	self.field, self.dominion, self.map, self.seen, self.frame = Field.new(ground), dominion, map, {}, 0
+	Grounds.open(map.id, m.mode, self.field)
+	Scenery.show()
 	if self.model then self.model:destroy() self.model = nil end
 	self.modelId = nil
 	self.menu:show(false)
 	self.state = "match"
 	self.team = m.roster[m.you].team
 	self.score = m.score
-	World.mood("arena")
+	World.mood(map.mood)
 	if self.low then World.quality("Low") end
 	for i, r in m.roster do
 		local rig = rigs[i]
@@ -360,11 +386,39 @@ function on.match(self, m)
 		self.rigs[i] = entry
 		Audio.warm(r.hero)
 	end
-	self.pred = Predict.new(m.roster[m.you].hero, m.roster[m.you].team, { radius = Config.Arena.Radius, ledges = LEDGES })
+	-- the same ground and the same rules the server plays by
+	self.pred = Predict.new(m.roster[m.you].hero, self.team, { field = self.field, sight = dominion and Config.Dominion.Sight or nil, revives = Config.Modes[m.mode].Size > 1 })
 	self.hud:begin(m.roster, m.you, m.mode)
+	if dominion then self:muster(ground) end
 	-- the server holds the fight until every screen says this
 	self.callAt = self.wall
 	if not self:alone() then self.curtain:say("WAITING FOR THE OTHER PLAYERS") end
+end
+-- what only a Dominion match needs: points and signs, the soldiers, the feats on the ground
+function Core:muster(ground)
+	local function height(x, z) return self.field:height(x, z) end
+	local hud = self.hud
+	self.front = Front.new(hud.root, hud.layer, {
+		roster = self.roster, you = self.you, zones = ground.zones, height = height, device = self.input.device, touch = self.env.touch,
+		spots = function(rects) self.input:hotspots(rects) end,
+	})
+	self.front.onReady = function(n)
+		if self.phase ~= "fight" then return end
+		Audio.ui("ready")
+		self.front:call("FEAT READY: " .. Feats.Kinds[self.front.kinds[n]].En, Ui.C.gold)
+	end
+	hud.onLayout = function()
+		if not self.front then return end
+		self.front:layout()
+		hud.roof, hud.wall = self.front.roof, self.front.wall
+	end
+	hud.onLayout()
+	self.troops = Soldiers.new(self.folder, height, self.team)
+	self.feats = FeatFx.new(self.fx, height, function(at, power)
+		local me = self.rigs[self.you]
+		local far = me and (me.pos - at).Magnitude or 99
+		if far < 40 then self.cam:shake(power * (1 - far / 40)) end
+	end)
 end
 function on.enter(self, m)
 	if self.state ~= "match" then return end
@@ -379,7 +433,7 @@ function on.enter(self, m)
 end
 
 function Core:intro(round, time)
-	self.phase, self.left = "intro", Config.RoundTime
+	self.phase, self.left = "intro", self.dominion and Config.Dominion.TimeLimit or Config.RoundTime
 	self.aim, self.aimT, self.foe = nil, -9, nil
 	self.cine, self.victor = nil, nil
 	self.hud:letterbox(false)
@@ -390,18 +444,22 @@ function Core:intro(round, time)
 	self.input.free = false
 	self.input.guard = 0
 	self.input:setGuard(1)
-	self.cam:cut(round == 1 and "intro" or "duel")
+	self.cam:cut(self.dominion and "march" or round == 1 and "intro" or "duel")
 	local step = self.mode == "Story" and self.request and Story.Steps[self.request.story]
 	if step then
 		self.hud:banner(Story.Chapters[step.chapter].En:upper(), "CHAPTER " .. step.chapter, Ui.C.gold, time - 1.4)
 	elseif self.mode == "Training" then
 		self.hud:banner("TRAINING", "Follow the card at the top", Ui.C.gold, time - 1.4)
+	elseif self.dominion then
+		self.hud:banner(self.map.En, "Hold the zones A, B and C. First to " .. Config.Dominion.Goal .. " points", Ui.C.gold, time - 1.4)
 	else
 		self.hud:banner("ROUND " .. round, round == 1 and "First to two rounds" or nil, nil, time - 1.4)
 	end
 	Audio.drum(true)
 	for _, r in self.rigs do r.fall, r.last, r.struck, r.gone, r.rig.wasExecuted = 0, {}, nil, nil, false end
-	if round == 1 and self.mode ~= "Training" then
+	if self.dominion then
+		self:after(time - 1.7, function() self:speak(self.you, "intro") end)
+	elseif round == 1 and self.mode ~= "Training" then
 		-- both sides speak before the first round
 		local foe
 		for i, r in self.rigs do if r.team ~= self.team then foe = foe or i end end
@@ -420,7 +478,7 @@ end
 function on.fight(self, m)
 	self.phase, self.left = "fight", m.time
 	self.cam.mode = "duel"
-	self.hud:banner("FIGHT!", nil, Ui.C.gold, 0.8)
+	self.hud:banner("FIGHT!", self.dominion and "Run to a zone and stand in it" or nil, Ui.C.gold, self.dominion and 1.8 or 0.8)
 	Audio.drum(true)
 	Audio.music("fight")
 	-- newcomers keep the list of buttons on the screen; everyone else sees it for a moment
@@ -443,7 +501,7 @@ local function ending(self, m, final)
 	local text = draw and "DRAW" or final and (won and "VICTORY" or "DEFEAT") or (won and "ROUND WON" or "ROUND LOST")
 	if self.mode == "Training" then text = "WELL DONE" end
 	self.hud:banner(text, nil, (won or self.mode == "Training") and Ui.C.gold or draw and Ui.C.text or Ui.C.red, final and 3.8 or 3.2, true)
-	self.result = final and { won = won, draw = draw, score = { m.score[self.team], m.score[3 - self.team] }, mode = self.mode } or nil
+	self.result = final and { won = won, draw = draw, score = { m.score[self.team], m.score[3 - self.team] }, mode = self.mode, tally = m.tally, roster = m.tally and self.roster, you = self.you, team = self.team } or nil
 	Audio.music(nil)
 	Audio.ui((won or self.mode == "Training") and "win" or "lose")
 	self:after(1, function() self:honour(m.winner) end)
@@ -511,9 +569,16 @@ function Core:handle(name, data)
 	elseif name == "fx" and self.state == "match" then
 		for _, e in data do
 			-- our own swing, dodge or feint was already shown the moment the button went down
-			if not (e.id == self.you and self:heard(e.e)) then self:show(e) end
+			if not (e.id == self.you and self:heard(e.e)) and self:close(e) then self:show(e) end
 		end
 	end
+end
+-- in a big battle the blows of others far away are neither seen nor heard; who falls and who rises always counts
+local MATTERS = { death = true, revive = true, execute = true, executed = true, help = true, wrath = true }
+function Core:close(e)
+	if not self.dominion or MATTERS[e.e] or e.id == self.you or e.by == self.you or e.on == self.you then return true end
+	local r, me = self.rigs[e.id], self.rigs[self.watch or self.you]
+	return r ~= nil and me ~= nil and (r.pos - me.pos).Magnitude < 70
 end
 function Core:show(e)
 	local h = self.fxOn[e.e]
@@ -548,7 +613,7 @@ function Core:after(t, fn)
 end
 function Core:speak(slot, kind)
 	local r = self.rigs[slot]
-	if not r then return end
+	if not r or self.dominion and slot ~= self.you and (r.pos - self.rigs[self.you].pos).Magnitude > 34 then return end
 	local line = Audio.say(r.hero.id, kind, r.pos + V3(0, 5, 0))
 	self.hud:subtitle(r.hero.En, line, kind == "cry" and 1.3 or 3)
 end
@@ -573,6 +638,23 @@ function Core:press(a)
 		self.env.send.intent("act", a, self.n)
 	end
 	self.pred:press(a, self.n)
+end
+-- a short word to the player: at the sign over the enemy, or under the points while nobody is faced
+function Core:word(text, color)
+	if self.front and not self.foe then self.front:call(text, color) else self.hud:note(text, color) end
+end
+-- calls on feat n (1 to 4)
+function Core:feat(n)
+	local front = self.front
+	if not front or self.phase ~= "fight" or self.paused or not self.ready or self.cine or not front.slots[n] then return end
+	if self.pred.f.dead then return end
+	if front:ready(n) and self.pred:cast() then
+		self.env.send.intent("feat", n)
+		Haptics.play("tap")
+	else
+		self:word(front:ready(n) and "NOT NOW" or front:refuse(n), Ui.C.dim)
+		Audio.ui("tick")
+	end
 end
 -- shows what the private copy of the rules says we just did, and remembers it so the server's own
 -- message about the same thing stays silent
@@ -822,8 +904,10 @@ function fxOn.wrath(self, e, r)
 	self.fx:burst("dust", r.pos, V3(0, 1, 0), 18)
 	self.fx:flash(chest(r), Color3.fromRGB(255, 190, 90), 10, 0.5)
 	Audio.one("wrath", chest(r))
-	self.cam:shake(0.5)
-	Haptics.play("big")
+	if not self.dominion or (r.pos - self.rigs[self.you].pos).Magnitude < 24 then
+		self.cam:shake(0.5)
+		Haptics.play("big")
+	end
 	self:speak(e.id, "wrath")
 end
 function fxOn.wall(self, e, r)
@@ -852,11 +936,15 @@ function fxOn.execute(self, e, r, _, v)
 	if not v then return end
 	v.exec = r.hero.exec
 	v.rig:slain(chest(v) - chest(r), 0.55)
-	self.cine = { a = e.id, b = e.on, till = self.clock + Config.Combat.ExecuteTime }
-	self.cam.side = math.random() < 0.5 and 1 or -1
-	self.cam.mode, self.cam.t = "execute", 0
-	self.hud:letterbox(true)
-	Audio.music(nil)
+	-- in a big battle only the two it is about stop to watch
+	local ours = not self.dominion or mine(self, e)
+	if ours then
+		self.cine = { a = e.id, b = e.on, till = self.clock + Config.Combat.ExecuteTime }
+		self.cam.side = math.random() < 0.5 and 1 or -1
+		self.cam.mode, self.cam.t = "execute", 0
+		self.hud:letterbox(true)
+		if not self.dominion then Audio.music(nil) end
+	end
 	local beats = Animator.ExecBeats[r.hero.exec] or Animator.ExecBeats.cleave
 	for i, b in beats do
 		self:after(b[1], function()
@@ -876,9 +964,11 @@ function fxOn.execute(self, e, r, _, v)
 				self.fx:burst("blood", at, dir, last and 24 or 12)
 				self.fx:swish(r.rig, 0.2)
 			end
-			self.cam:shake(last and 0.6 or 0.3)
-			self.cam:punch(last and 0.8 or 0.35)
-			if last then Haptics.play("big") end
+			if ours then
+				self.cam:shake(last and 0.6 or 0.3)
+				self.cam:punch(last and 0.8 or 0.35)
+				if last then Haptics.play("big") end
+			end
 			r.rig:hitstop(last and 0.12 or 0.06)
 			v.rig:hitstop(last and 0.12 or 0.06)
 			Audio.grunt(v.hero.id, last and "die" or "hurt", at)
@@ -886,7 +976,33 @@ function fxOn.execute(self, e, r, _, v)
 	end
 	self:after(beats[#beats][1] + 0.35, function() self:speak(e.id, "kill") end)
 end
-function fxOn.executed(self) self:endCine() end
+function fxOn.executed(self, e) if not self.dominion or mine(self, e) then self:endCine() end end
+-- somebody kneels down next to a fallen friend
+function fxOn.help(self, e, r, _, v)
+	Audio.one("help", r.pos)
+	if v and e.on == self.you then
+		self.helped = e.id
+		self.hud:note("HOLD ON: HELP IS HERE", Ui.C.green)
+	end
+end
+-- back in the fight: helped up by a friend, or sent from the yard
+local function rise(self, slot, r)
+	r.gone, r.struck, r.exec, r.fall, r.rig.wasExecuted = nil, nil, nil, 0, false
+	if slot == self.you then self.fellAt, self.helped, self.watch = nil, nil, nil end
+end
+function fxOn.revive(self, e, r, by)
+	rise(self, e.id, r)
+	Audio.one("raise", chest(r))
+	self.fx:burst("gold", chest(r), V3(0, 1, 0), 20)
+	self.fx:ring(r.pos, Ui.C.green, 6, 0.6)
+	if self.front then self.front:raised(e.id, e.by) end
+	if e.id == self.you then
+		self:word("BACK ON YOUR FEET", Ui.C.green)
+		Haptics.play("big")
+	elseif by and e.by == self.you then
+		self:word("FRIEND SAVED", Ui.C.green)
+	end
+end
 function fxOn.dry(self, e, r)
 	Audio.one("dry", chest(r))
 	if e.id == self.you then self.hud:note(r.hero.stack and "NOT ENOUGH " .. r.hero.stack.En or "NOT NOW", Ui.C.dim) end
@@ -896,15 +1012,168 @@ function fxOn.reload(self, e, r) Audio.one("reload", chest(r)) end
 function Core:endCine()
 	if not self.cine then return end
 	self.cine = nil
-	self.cam.mode = "duel"
+	if self.phase ~= "end" then self.cam.mode = "duel" end
 	self.hud:letterbox(false)
 end
 
+---------------------------------------------------------------- the big battle
+local domOn = {}
+function domOn.level(self, e)
+	if e.id ~= self.you then return end
+	Audio.horn("level")
+	Haptics.play("cue")
+end
+function domOn.taken(self, e)
+	local ours = e.team == self.team
+	self.front:call(ours and e.zone .. " IS OURS" or "THE ENEMY TOOK " .. e.zone, ours and Front.OURS or Front.THEIRS)
+	Audio.horn(ours and "taken" or "lost")
+end
+function domOn.lost(self, e)
+	local ours = e.team == self.team
+	self.front:call(ours and "WE LOST " .. e.zone or "THEY LOST " .. e.zone, ours and Front.THEIRS or Front.OURS)
+	Audio.horn(ours and "lost" or "taken")
+end
+function domOn.breaking(self, e)
+	local ours = e.team == self.team
+	self.hud:banner(ours and "WE ARE BREAKING" or "THE ENEMY BREAKS", ours and "No one comes back. Take a zone to rally!" or "They cannot come back. Finish them!", ours and Ui.C.red or Ui.C.gold, 3)
+	Audio.horn(ours and "broken" or "breaking")
+	Haptics.play("big")
+end
+function domOn.rally(self, e)
+	local ours = e.team == self.team
+	self.hud:banner(ours and "WE RALLIED" or "THE ENEMY RALLIED", ours and "Everybody can come back again" or nil, ours and Ui.C.gold or Ui.C.red, 2.4)
+	Audio.horn("rally")
+end
+function domOn.kill(self, e)
+	self.front:fell(e)
+	if e.id == self.you then self.fellAt, self.watch = self.clock, nil end
+end
+function domOn.back(self, e, r)
+	rise(self, e.id, r)
+	r.last = {}
+	if e.id == self.you then
+		self.cam:cut("duel")
+		self.cam.yaw = self.team == 1 and 0 or math.pi
+		self:word("BACK IN THE FIGHT", Ui.C.green)
+		Haptics.play("cue")
+	end
+end
+function domOn.cull(self, e, r)
+	if self:close(e) then Audio.one("cull", r.pos + V3(0, 3, 0)) end
+	if e.id == self.you then self.hud:pop("+" .. e.n * Config.Dominion.Soldier, Front.OURS, chest(r) + CFrame.Angles(0, r.yaw, 0).LookVector * 4, false) end
+end
+function domOn.cast(self, e, r)
+	if self:close(e) then Audio.one("cast", chest(r)) end
+end
+function domOn.feat(self, e, r)
+	local to = e.on and self.rigs[e.on]
+	self.feats:cast(e, r.pos, to and to.pos, r.team == self.team)
+	if e.id == self.you then
+		self.front:used(e.n, e.cd)
+		self:word(Feats.Kinds[e.feat].En, Ui.C.gold)
+	elseif r.team ~= self.team and e.x and self.field then
+		local me = self.rigs[self.you].pos
+		local k = Feats.Kinds[e.feat]
+		if k.delay and k.delay > 0 and (me - V3(e.x, me.Y, e.z)).Magnitude < k.r + 3 then self:word("GET OUT OF THE RING", Ui.C.orange) end
+	end
+end
+-- a feat hurt somebody: a knife, fire, arrows, stones
+function domOn.struck(self, e, r)
+	local at = chest(r)
+	if e.dmg <= 0 then return end
+	self.fx:burst("blood", at, V3(0, 1, 0), 8)
+	if self:close(e) then Audio.hurt(e.dmg > 20, at) end
+	if e.id == self.you then
+		self.hud:hurt(math.clamp(e.dmg / 30, 0.25, 1))
+		self.hud:pop("-" .. e.dmg, Ui.C.red, at + V3(0, 2.4, 0), e.dmg > 20)
+		self.cam:shake(0.3)
+		Haptics.play("hit")
+	elseif e.by == self.you then
+		self.hud:pop(tostring(e.dmg), Ui.C.gold, at + V3(0, 2.4, 0), e.dmg > 20)
+	end
+end
+function on.dom(self, list)
+	if self.state ~= "match" or not self.front then return end
+	for _, e in list do
+		local h = domOn[e.e]
+		local r = e.id and self.rigs[e.id]
+		if h and (r or not e.id) then h(self, e, r) end
+	end
+end
+-- what the last snapshot says about zones and soldiers
+function Core:report(q)
+	self.dom = q
+	Grounds.zones(q.zones, self.team)
+	if not q.men then return end
+	for i, at in self.troops:feed(q.men) do
+		if i <= 4 then self.fx:burst("dust", at - V3(0, 2, 0), V3(0, 1, 0), 5) end
+	end
+end
+-- every frame of a Dominion match. rows as they are shown now
+function Core:stepFront(dt, me, rows)
+	self.troops:step(dt)
+	self.feats:step(dt)
+	local r = self.rigs[self.you]
+	self.dinAt = (self.dinAt or 0) - dt
+	if self.dinAt <= 0 then
+		local at = self.troops:busy()
+		if at then
+			self.dinAt = 0.22
+			if (at - r.pos).Magnitude < 60 then Audio.one("soldier", at) end
+		end
+	end
+	-- lying on the ground, we look on over the shoulder of a friend
+	local lies = me.hp <= 0
+	self.input:rest(lies)
+	if not lies then self.watch, self.helped = nil, nil
+	elseif self.phase == "fight" and not self.cine and self.clock > (self.fellAt or self.clock) + 2.4 then
+		local o = self.watch and rows[self.watch]
+		if not o or o.hp <= 0 then self.watch = self:friend(self.watch) end
+	end
+	if self.helped and (not rows[self.helped] or rows[self.helped].st ~= S.Revive) and self.clock > (self.fellAt or 0) + 1 then self.helped = nil end
+end
+-- the next friend who still stands, after slot `from`
+function Core:friend(from)
+	local n = #self.roster
+	for k = 1, n do
+		local i = ((from or self.you) - 1 + k) % n + 1
+		local r = self.rigs[i]
+		if i ~= self.you and r and r.team == self.team and (r.last.hp or 0) > 0 then return i end
+	end
+	return nil
+end
+-- the blow that comes soonest from somebody we do not face, and the side it has to be met on
+function Core:flank(rows)
+	if #self.roster <= 2 then return nil end
+	local P, best = self.pred, nil
+	for i, row in rows do
+		local r = self.rigs[i]
+		if i ~= self.you and i ~= self.foe and r.team ~= self.team and row.st == S.Attack and row.target == self.you and row.wind > 0 and row.t <= row.wind + 0.03 and (not best or row.wind - row.t < best.rest) then
+			local o = P.sim.f[i]
+			local move = r.hero.moves[r.hero.moveIds[row.move]]
+			if o and move then best = { slot = i, dir = P.sim:need(P.f, { id = i, x = o.x, z = o.z, dir = math.max(1, row.dir) }), rest = row.wind - row.t, u = math.clamp((row.t + DELAY + self.rtt) / row.wind, 0, 1), ub = row.ub, body = move.k == "bash" or move.k == "shot" } end
+		end
+	end
+	return best
+end
+
 ---------------------------------------------------------------- targets
-function Core:foes()
+-- whether nothing but air lies between us and that fighter; looked up a few times a second, one after another
+function Core:sees(i)
+	local seen = self.seen
+	if seen[i] == nil or (self.frame + i) % 8 == 0 and seen[-i] ~= self.frame then
+		local a, b = self.rigs[self.you].pos, self.rigs[i].pos
+		seen[i], seen[-i] = self.field:clear(a.X, a.Z, b.X, b.Z), self.frame
+	end
+	return seen[i]
+end
+-- far: only those who stand nearer than this
+function Core:foes(far)
 	local list = {}
+	local me = self.rigs[self.you]
+	far = far or self.dominion and Config.Dominion.Sight or nil
 	for i, r in self.rigs do
-		if r.team ~= self.team and (r.last.hp or 0) > 0 then list[#list + 1] = i end
+		if r.team ~= self.team and (r.last.hp or 0) > 0 and (not far or (r.pos - me.pos).Magnitude < far and self:sees(i)) then list[#list + 1] = i end
 	end
 	table.sort(list)
 	return list
@@ -916,12 +1185,12 @@ function Core:aimAt(slot)
 	self.env.send.intent("lock", slot or 0)
 end
 -- the enemy in front of the camera, or the nearest one
-function Core:choose()
+function Core:choose(far)
 	local me = self.rigs[self.you]
 	if not me then return nil end
 	local look = CFrame.Angles(0, self.cam.yaw, 0).LookVector
 	local best, score = nil, math.huge
-	for _, i in self:foes() do
+	for _, i in self:foes(far) do
 		local d = self.rigs[i].pos - me.pos
 		local far = math.max(d.Magnitude, 0.1)
 		local s = far * (1.6 - (d / far):Dot(look))
@@ -930,6 +1199,10 @@ function Core:choose()
 	return best
 end
 function Core:nextFoe()
+	if self.dominion and self.rigs[self.you] and (self.rigs[self.you].last.hp or 0) <= 0 then
+		if self.watch then self.watch = self:friend(self.watch) end
+		return
+	end
 	local list = self:foes()
 	if #list == 0 then return end
 	self.input.want = true
@@ -942,7 +1215,7 @@ function Core:follow(row)
 		self.aim = row.target > 0 and row.target or nil
 		-- the enemy fell and others still stand: turn to the next one
 		if input.want and not self.aim and self.phase == "fight" and not self.cine and row.hp > 0 and not row.exec then
-			local nxt = self:choose()
+			local nxt = self:choose(self.dominion and NEAR or nil)
 			if nxt then self:aimAt(nxt) end
 		end
 	end
@@ -953,11 +1226,12 @@ end
 ---------------------------------------------------------------- snapshots
 function Core:snapshot(b)
 	if self.state ~= "match" or not self.ready then return end
-	local time, rows = Codec.unpack(b)
+	local time, rows, field = Codec.unpack(b)
 	local n = #self.snaps
 	if #rows ~= #self.roster or (n > 0 and time <= self.snaps[n].time) then return end -- late or repeated packet
 	self.snaps[n + 1] = { time = time, rows = rows }
 	if n > 24 then table.remove(self.snaps, 1) end
+	if field and self.front then self:report(field) end
 	local off = self.now() - time
 	-- follow the fastest packet quickly and drift back slowly, so jitter does not move the clock
 	self.off = not self.off and off or off < self.off and off or self.off + (off - self.off) * 0.02
@@ -1006,9 +1280,20 @@ function Core:draw(dt, i, r, s, row)
 	local foe = self.rigs[i == self.you and self.foe or row.target or 0]
 	r.rig.eye = foe and (foe.last.hp or 0) > 0 and foe.pos + V3(0, 5 * foe.rig.scale, 0) or nil
 	s.fell = row.fell
+	if self.dominion and i ~= self.you then
+		-- those far off or behind us move in fewer, longer steps
+		local eye = self.env.camera.CFrame
+		local to = r.pos - eye.Position
+		local far = to.Magnitude
+		r.debt = (r.debt or 0) + dt
+		local every = to:Dot(eye.LookVector) < -8 and 4 or far > 110 and 3 or far > 55 and 2 or 1
+		if every > 1 and (self.frame + i) % every ~= 0 then return end
+		dt, r.debt = math.min(r.debt, 0.1), 0
+	end
 	r.rig:update(dt, s, CF(r.pos) * CFrame.Angles(0, r.yaw, 0))
 	self.fx:auraStep(r.aura, row)
-	self.fx:shadowStep(r.shade, r.rig.m.doll and V3(1, 0, 1) * r.rig:bone("Hips").Position + V3(0, r.pos.Y, 0) or r.pos, self.low)
+	local at = r.rig.m.doll and V3(1, 0, 1) * r.rig:bone("Hips").Position + V3(0, r.pos.Y, 0) or r.pos
+	self.fx:shadowStep(r.shade, at, self.low, self:floor(at.X, at.Z) - FloorY)
 	-- a rim of light marks hyper armour so it can be read at a glance
 	if row.armored and not self.low then
 		if not r.rim then
@@ -1031,6 +1316,7 @@ function Core:stepMatch(dt)
 	self.input:step(dt)
 	if self.paused or not self.off then return end
 	local you, P, input = self.you, self.pred, self.input
+	self.frame = (self.frame or 0) + 1
 	local base = self.now() - self.off
 	local rows = {}
 	for i, r in self.rigs do
@@ -1038,13 +1324,15 @@ function Core:stepMatch(dt)
 		if row then
 			rows[i], r.last = row, row
 			if i ~= you then
-				local goal = V3(x, FloorY, z)
+				local goal = V3(x, self:floor(x, z), z)
 				r.pos = (r.pos - goal).Magnitude > 7 and goal or r.pos:Lerp(goal, 1 - math.exp(-28 * dt))
 				r.yaw = turn(r.yaw, yaw, 1 - math.exp(-24 * dt))
 				P:see(i, r.hero, r.team, r.pos.X, r.pos.Z, row, ahead + DELAY + self.rtt, you)
 				if row.fell then
 					r.fall = r.fall + dt
 					r.pos = V3(r.pos.X, FloorY - 30 * r.fall * r.fall, r.pos.Z)
+				else
+					r.fall = 0
 				end
 				self:draw(dt, i, r, {
 					st = row.st, t = row.t + ahead, len = row.len, wind = row.wind, seq = row.seq, dir = math.max(1, row.dir), guard = math.max(1, row.guard),
@@ -1066,12 +1354,14 @@ function Core:stepMatch(dt)
 		P:lock(self.foe)
 		for _, e in P:step(dt) do self:own(e) end
 	end
-	local goal = V3(f.x, FloorY, f.z)
+	local goal = V3(f.x, self:floor(f.x, f.z), f.z)
 	r.pos = (r.pos - goal).Magnitude > 7 and goal or r.pos:Lerp(goal, 1 - math.exp(-34 * dt))
 	r.yaw = turn(r.yaw, f.yaw, 1 - math.exp(-30 * dt))
 	if row.fell then
 		r.fall = r.fall + dt
 		r.pos = V3(f.x, FloorY - 30 * r.fall * r.fall, f.z)
+	else
+		r.fall = 0
 	end
 	self:draw(dt, you, r, {
 		st = f.st, t = P:shown(self.rtt), len = f.len, wind = f.wind, seq = f.seq, dir = f.dir or 1, guard = math.max(1, input.guard), move = f.move,
@@ -1084,6 +1374,8 @@ function Core:stepMatch(dt)
 	if self.phase == "fight" and not self.cine then self.left = math.max(0, self.left - dt) end
 	if self.cine and self.clock > self.cine.till + 0.3 then self:endCine() end
 
+	if self.dominion then self:stepFront(dt, me, rows) end
+
 	-- close to death: colour drains and the heart is heard and felt
 	local low = 0
 	if self.phase == "fight" and not self.cine and me.hp > 0 then low = math.clamp((0.34 - me.hp / (self.roster[you].hp or 100)) / 0.34, 0, 1) end
@@ -1093,7 +1385,7 @@ function Core:stepMatch(dt)
 		Audio.heart(low)
 		Haptics.play("heart")
 	end
-	input:hush(self.cine ~= nil or self.phase == "end" or self.cam.mode == "intro")
+	input:hush(self.cine ~= nil or self.phase == "end" or self.cam.mode == "intro" or self.cam.mode == "march")
 
 	-- movement goes out at a steady rate, relative to the camera
 	self.sendAt = self.sendAt - dt
@@ -1103,12 +1395,23 @@ function Core:stepMatch(dt)
 	end
 
 	local foeR = self.foe and self.rigs[self.foe]
-	if self.phase == "intro" and not foeR then
+	if self.phase == "intro" and not foeR and not self.dominion then
 		for _, o in self.rigs do if o.team ~= self.team then foeR = foeR or o end end
 	end
 	local ex = self.cine and self.rigs[self.cine.a] and { a = self.rigs[self.cine.a].pos, b = self.rigs[self.cine.b].pos } or nil
-	local flat = V3(1, 0, 1)
-	self.cam:step(dt, { me = r.pos * flat + V3(0, FloorY, 0), foe = foeR and foeR.pos * flat + V3(0, FloorY, 0), look = input:takeLook(), ex = ex, hero = self.victor and self.rigs[self.victor].pos, heroYaw = self.victor and self.rigs[self.victor].yaw, wide = #self.roster > 2, touch = self.input.device == "touch" })
+	local function ground(p) return V3(p.X, self:floor(p.X, p.Z), p.Z) end
+	-- the camera steps back when more than one enemy is close
+	local wide = #self.roster > 2
+	if self.dominion then
+		local n = 0
+		for _, o in self.rigs do if o.team ~= self.team and (o.last.hp or 0) > 0 and (o.pos - r.pos).Magnitude < 15 then n = n + 1 end end
+		wide = n > 1
+	end
+	local seen = self.watch and self.rigs[self.watch] or r
+	self.cam:step(dt, {
+		me = ground(seen.pos), meYaw = seen.yaw, foe = foeR and seen == r and ground(foeR.pos) or nil, look = input:takeLook(), ex = ex, field = self.field,
+		hero = self.victor and self.rigs[self.victor].pos, heroYaw = self.victor and self.rigs[self.victor].yaw, wide = wide, touch = self.input.device == "touch",
+	})
 	self:tell(dt, me, rows, low)
 end
 
@@ -1121,16 +1424,30 @@ function Core:tell(dt, me, rows, low)
 	local mates = false
 	for i, o in self.rigs do if i ~= self.you and o.team == self.team and (o.last.hp or 0) > 0 then mates = true end end
 	local live = self.phase == "fight" and not self.cine
+	local project = self.env.project or function(w)
+		local p, seen = cam:WorldToViewportPoint(w)
+		if not seen then return nil end
+		return Vector2.new(p.X - inset.X, p.Y - inset.Y) / scale
+	end
+	local here = self.rigs[self.you].pos
+	-- a friend on the ground within reach
+	local hurt = live and f.st == S.Idle and self.pred.sim.revives and self.pred.sim:fallen(f) or nil
+	local quiet = self.cine ~= nil or self.phase == "intro" and (self.cam.mode == "intro" or self.cam.mode == "march")
 	hud:update(dt, {
 		lead = DELAY + self.rtt, rows = rows, low = low, over = self.phase == "end", live = live, foe = self.foe, left = self.mode ~= "Training" and self.left or nil,
-		cine = self.cine ~= nil or self.phase == "intro" and self.cam.mode == "intro", finish = live and me.exec, unlocked = input.free, hold = input.lockMode == "Hold", mates = mates,
-		posOf = function(i) return self.rigs[i].pos end,
-		project = self.env.project or function(w)
-			local p, seen = cam:WorldToViewportPoint(w)
-			if not seen then return nil end
-			return Vector2.new(p.X - inset.X, p.Y - inset.Y) / scale
-		end,
+		cine = quiet, finish = live and me.exec, unlocked = input.free, hold = input.lockMode == "Hold", mates = mates,
+		posOf = function(i) return self.rigs[i].pos end, project = project,
+		side = live and me.hp > 0 and self:flank(rows) or nil,
+		help = hurt and self.rigs[hurt.id] and (self.front and self.front:nameOf(hurt.id) or self.rigs[hurt.id].hero.En) or nil,
+		close = self.foe ~= nil and (self.rigs[self.foe].pos - here).Magnitude <= Config.Combat.GrabRange,
+		lonely = self.dominion and #self:foes() == 0,
+		near = self.dominion and function(i)
+			return (self.rigs[i].pos - here).Magnitude < 46 and self:sees(i)
+		end or nil,
 	})
+	if self.front then
+		self.front:update(dt, { field = self.dom, rows = rows, me = me, pos = here, quiet = quiet or self.phase == "end", fight = self.foe ~= nil and (self.rigs[self.foe].pos - here).Magnitude < 13, project = project, eye = cam.CFrame, helped = self.helped ~= nil })
+	end
 	-- the pad under the thumb shows the same danger, and the moment to parry can be felt
 	local danger = live and hud.threat or nil
 	local now = danger ~= nil and hud.now
@@ -1144,8 +1461,8 @@ function Core:tell(dt, me, rows, low)
 	input:glow("heavy", live and (ripe or finish or open or me.st == S.Holding) or false)
 	input:glow("light", live and (finish or open) or false)
 	input:glow("dodge", live and hud.body or false)
-	input:glow("gb", live and me.st == S.Held or false)
-	input:glow("lock", live and input.free or false)
+	input:glow("gb", live and (me.st == S.Held or hurt ~= nil and not self.foe) or false)
+	input:glow("lock", live and input.free and (not self.dominion or #self:foes() > 0) or false)
 	input:show("wrath", me.wrath >= 100)
 	input:glow("wrath", me.wrath >= 100)
 	input:show("feint", f.st == S.Attack and not f.done and f.move ~= nil and f.move.feint == true and f.wind - f.t > Config.Combat.FeintLock)
@@ -1212,6 +1529,7 @@ function Core:step(dt)
 		self.cam:step(dt, { centre = self.menu.page.Visible and self.menu.centre or 0.5 })
 	elseif self.ready then
 		self:stepMatch(dt)
+		Grounds.step(dt, self.env.camera and self.env.camera.CFrame.Position, self.clock)
 	end
 	self.fx:trailStep(dt)
 	Audio.update(dt)

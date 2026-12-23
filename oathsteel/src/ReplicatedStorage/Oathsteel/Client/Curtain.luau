@@ -19,6 +19,16 @@ Curtain.Tips = {
 	"Too hard or too easy? Open the menu with {menu} and change the bot strength at any time.",
 	"Attack from a side the enemy is not guarding: the shining blade shows their guard.",
 }
+Curtain.Front = {
+	"Stand in the ring of A or C until the colour is full. Then it earns points, twice as fast while you stay.",
+	"The middle zone B belongs to the soldiers. Every one you cut down is worth two points and a little renown.",
+	"Hold two zones and the points come by themselves. Do not all run to the same place.",
+	"At 1000 points the other side BREAKS: whoever falls stays down. Finish them before they take a zone back.",
+	"A friend lies on the ground? Stand next to them and press {gb} to help them up.",
+	"An execution keeps the enemy away for longer, and nobody can help them up.",
+	"Zones, soldiers and fallen enemies give renown. Renown opens your four feats, one after another.",
+	"Two against one: point your guard to the side the red blade shows, whoever strikes.",
+}
 
 function Curtain.new()
 	local layer = Ui.layer("OathCurtain", 40)
@@ -51,6 +61,7 @@ end
 function Curtain:versus(sides)
 	self.card:ClearAllChildren()
 	local tight = self.layer.w < 980
+	if sides.map then Ui.text({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0.44, -100), Size = UDim2.new(0.8, 0, 0, 40), Text = sides.map, FontFace = Ui.Title, TextSize = 30, TextColor3 = C.gold, TextWrapped = false, Parent = self.card }) end
 	for i, list in { sides.mine, sides.foes } do
 		local right = i == 2
 		local ax = right and 1 or 0
@@ -63,6 +74,15 @@ function Curtain:versus(sides)
 		local inset = sign > 0 and sign + (tight and 38 or 56) or 40
 		local xa = right and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
 		for n, h in list do
+			if #list > 2 then
+				-- a whole team: one line for each, the hero large and the player small behind it
+				local line = new("Frame", { Position = UDim2.fromOffset(right and 0 or 24, (n - 1) * 41 + 6), Size = UDim2.new(1, -24, 0, 41), BackgroundTransparency = 1, Parent = band })
+				Ui.emblem(line, h.sign, 26, h.color:Lerp(C.white, 0.35), { AnchorPoint = Vector2.new(ax, 0.5), Position = UDim2.new(ax, 0, 0.5, 0) })
+				local wide = self.layer.w * 0.47 - 24 - 36 - 40
+				Ui.text({ Position = UDim2.fromOffset(right and 0 or 36, 0), Size = UDim2.new(1, -36, 0, 25), Text = h.hero, FontFace = Ui.Title, TextSize = math.min(22, wide / (#h.hero * 0.72)), TextXAlignment = xa, TextWrapped = false, Parent = line })
+				Ui.text({ Position = UDim2.fromOffset(right and 0 or 36, 23), Size = UDim2.new(1, -36, 0, 14), Text = h.name, FontFace = Ui.Bold, TextSize = 11, TextColor3 = h.color:Lerp(C.white, 0.5), TextXAlignment = xa, TextWrapped = false, Parent = line })
+				continue
+			end
 			local y = #list == 1 and 48 or (n - 1) * 78 + 18
 			local text = new("Frame", { Position = UDim2.fromOffset(right and 0 or inset, y), Size = UDim2.new(1, -inset, 0, 84), BackgroundTransparency = 1, Parent = band })
 			local room = self.layer.w * 0.5 - inset - 58 -- up to the edge of the diamond
@@ -78,8 +98,9 @@ function Curtain:versus(sides)
 	self.word = Ui.text({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.44, 134), Size = UDim2.new(0.9, 0, 0, 20), Text = "", FontFace = Ui.Bold, TextSize = 12, TextColor3 = C.dim, Parent = self.card })
 	local track = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.44, 160), Size = UDim2.fromOffset(220, 3), BackgroundColor3 = C.line, ClipsDescendants = true, Parent = self.card })
 	self.glint = new("Frame", { Position = UDim2.fromScale(-0.3, 0), Size = UDim2.fromScale(0.3, 1), BackgroundColor3 = C.gold, Parent = track })
-	self.tip = self.tip % #Curtain.Tips + 1
-	Ui.text({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -40), Size = UDim2.new(0.86, 0, 0, 56), Text = Glyph.text(Curtain.Tips[self.tip]), RichText = true, TextSize = 18, TextColor3 = C.text, Parent = self.card })
+	local tips = sides.dominion and Curtain.Front or Curtain.Tips
+	self.tip = self.tip % #tips + 1
+	Ui.text({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -40), Size = UDim2.new(0.86, 0, 0, 56), Text = Glyph.text(tips[self.tip]), RichText = true, TextSize = 18, TextColor3 = C.text, Parent = self.card })
 end
 
 -- a word on what the screen is waiting for

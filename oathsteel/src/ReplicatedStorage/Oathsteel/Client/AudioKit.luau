@@ -145,7 +145,36 @@ function AudioKit.one(kind, pos)
 	elseif kind == "reload" then play("switch", { pos = pos, vol = 0.5, rate = 1.1 })
 	elseif kind == "fall" then play("land", { pos = pos, vol = 0.9, rate = 0.5, low = 6 })
 	elseif kind == "stance" then play("draw", { pos = pos, vol = 0.25, rate = 1.25, cut = 0.3 })
-	elseif kind == "feint" then play("cloth", { pos = pos, vol = 0.22, rate = 1.7, cut = 0.2 }) end
+	elseif kind == "feint" then play("cloth", { pos = pos, vol = 0.22, rate = 1.7, cut = 0.2 })
+	-- Dominion: feats, soldiers and helping hands
+	elseif kind == "help" then play("cloth", { pos = pos, vol = 0.4, rate = 0.9, cut = 0.5 }) play("draw", { pos = pos, vol = 0.12, rate = 1.3, cut = 0.2 })
+	elseif kind == "raise" then play("cloth", { pos = pos, vol = 0.5, rate = 1.1 }) play("bass", { pos = pos, vol = 0.5, rate = 1.5 })
+	elseif kind == "cast" then play("lunge", { pos = pos, vol = 0.3, rate = 0.75, high = -6 })
+	elseif kind == "Mend" then for i, r in { 1, 1.26, 1.5 } do task.delay(i * 0.09, function() play("bass", { pos = pos, vol = 0.4, rate = r * 1.3, vary = 0 }) end) end
+	elseif kind == "Skin" then play("draw", { pos = pos, vol = 0.6, rate = 0.8, high = 3 }) play("collide", { pos = pos, vol = 0.6, rate = 0.7, low = 5 })
+	elseif kind == "Swift" then play("slash", { pos = pos, vol = 0.4, rate = 0.55, high = -4 }) play("cloth", { pos = pos, vol = 0.4, rate = 1.5 })
+	elseif kind == "Knife" then play("slash", { pos = pos, vol = 0.5, rate = 1.7 })
+	elseif kind == "Flask" then play("lunge", { pos = pos, vol = 0.35, rate = 0.9 })
+	elseif kind == "burst" then play("boom", { pos = pos, vol = 0.5, rate = 1.3, cut = 1.4, high = -6 }) play("plunk", { pos = pos, vol = 0.5, rate = 1.6 })
+	elseif kind == "Banner" then play("land", { pos = pos, vol = 0.8, rate = 0.8, low = 4 }) play("bass", { pos = pos, vol = 0.7, rate = 0.75 })
+	elseif kind == "Roar" then play("grunt", { pos = pos, vol = 1, rate = 0.42, low = 6 }) play("blast", { pos = pos, vol = 0.45, rate = 0.6, low = 6, high = -8 })
+	elseif kind == "volley" then for i = 1, 4 do task.delay(i * 0.05, function() play("slash", { pos = pos, vol = 0.4, rate = rng:NextNumber(1.6, 2.3) }) end) end play("hit", { pos = pos, vol = 0.45, rate = 1.5 })
+	elseif kind == "crash" then play("blast", { pos = pos, vol = 1, rate = 0.7, low = 7 }) play("collide", { pos = pos, vol = 1, rate = 0.4, low = 7 })
+	elseif kind == "soldier" then play("draw", { pos = pos, vol = 0.14, rate = rng:NextNumber(1.8, 2.6), cut = 0.14 }) play("hit", { pos = pos, vol = 0.1, rate = 1.4 })
+	elseif kind == "cull" then play("wet", { pos = pos, vol = 0.3, rate = 1.1, high = -8 }) play("ouch", { pos = pos, vol = 0.22, rate = rng:NextNumber(0.8, 1.1) }) end
+end
+-- horns over the whole field, two or three notes that say what happened without a look at the screen
+local CALLS = {
+	taken = { { 0, 0 }, { 0.2, 7 } }, lost = { { 0, 3 }, { 0.24, -4 } }, level = { { 0, 7 }, { 0.13, 12 } },
+	breaking = { { 0, 0 }, { 0.26, 5 }, { 0.52, 12 } }, broken = { { 0, 0 }, { 0.34, -2 }, { 0.68, -5 } }, rally = { { 0, 5 }, { 0.2, 9 }, { 0.4, 12 } },
+}
+function AudioKit.horn(kind)
+	for _, n in CALLS[kind] or {} do
+		task.delay(n[1], function()
+			play("bass", { vol = 0.75, rate = 2 ^ (n[2] / 12), vary = 0 })
+			play("bass", { vol = 0.4, rate = 2 ^ ((n[2] + 7) / 12), vary = 0 })
+		end)
+	end
 end
 function AudioKit.ui(kind)
 	if kind == "go" then

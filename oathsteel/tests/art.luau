@@ -45,6 +45,7 @@ check(l.core.model)
 if how then
 	-- the other ways only have to reach a fight and look right there
 	l.run(1)
+	l.core.menu.sel.map = "Causeway"
 	l.press("FIGHT")
 	assert(l.run(60, function() return l.core.phase == "fight" end), "the fight did not start")
 	l.run(2)
@@ -115,6 +116,7 @@ for _ = 1, 200 do if Store.answer(l.me, "Wukong", 0, 1) == false then no += 1 en
 assert(no > 100, "no limit on requests")
 l.run(3)
 -- a duel with both heroes as models
+l.core.menu.sel.map = "Causeway"
 l.press("FIGHT")
 assert(l.run(40, function() return l.core.phase == "fight" end), "the fight did not start")
 for _, e in l.core.rigs do check(e.rig) end

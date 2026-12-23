@@ -4,6 +4,8 @@ local Config = require(script.Parent.Parent.Shared.Config)
 local Heroes = require(script.Parent.Parent.Shared.Heroes)
 local Story = require(script.Parent.Parent.Shared.Story)
 local Drills = require(script.Parent.Parent.Shared.Drills)
+local Maps = require(script.Parent.Parent.Shared.Maps)
+local Feats = require(script.Parent.Parent.Shared.Feats)
 local Ui = require(script.Parent.UiKit)
 local Audio = require(script.Parent.AudioKit)
 local Builder = require(script.Parent.HeroBuilder)
@@ -232,21 +234,38 @@ function PAGES.Play(self, p)
 		b.BackgroundColor3 = b:GetAttribute("Rest")
 	end
 	head(p, "MODE", 2)
-	local list = {}
-	for i, id in { "Duel", "Brawl", "Training" } do
-		local m = Config.Modes[id]
-		list[i] = { id, m.En }
+	for r, pair in { { "Dominion", "Duel" }, { "Brawl", "Training" } } do
+		local list = {}
+		for i, id in pair do list[i] = { id, Config.Modes[id].En } end
+		self:choice(p, 44, 2 + r, list, self.sel.mode, function(id) self.sel.mode = id self:refresh() end)
 	end
-	self:choice(p, 50, 3, list, self.sel.mode, function(id) self.sel.mode = id self:refresh() end)
-	para(p, Config.Modes[self.sel.mode].note .. ".", 4, C.dim, 13)
+	para(p, Config.Modes[self.sel.mode].note .. ".", 5, C.dim, 13)
 	if self.sel.mode ~= "Training" then
-		head(p, "OPPONENT", 5)
-		self:choice(p, 44, 6, { { "bot", "BOTS" }, { "people", "ONLINE PLAYERS" } }, self.sel.online and "people" or "bot", function(id) self.sel.online = id == "people" self:refresh() end)
-		if self.sel.online then para(p, "If nobody is found in " .. Config.QueueFill .. " seconds, a bot takes the place.", 7, C.dim, 13) end
-		self:dial(p, 8)
+		head(p, "BATTLEFIELD", 6)
+		local list = { { "map", "RANDOM" } }
+		for _, id in Maps.of(self.sel.mode) do list[#list + 1] = { "map" .. id, (Maps.ById[id].En:gsub("^THE ", "")) } end
+		local now = self.sel.map and Maps.fits(self.sel.map, self.sel.mode) and self.sel.map or ""
+		local line = self:choice(p, 40, 7, list, "map" .. now, function(id) self.sel.map = id ~= "map" and id:sub(4) or nil self:refresh() end)
+		for _, b in line:GetChildren() do if b:IsA("TextButton") then b.Main.TextSize = math.min(15, (self.inner / #list - 22) / 8.2) end end
+		if now ~= "" then para(p, Maps.ById[now].note .. ".", 8, C.dim, 13) end
+		head(p, "OPPONENT", 9)
+		self:choice(p, 44, 10, { { "bot", "BOTS" }, { "people", "ONLINE PLAYERS" } }, self.sel.online and "people" or "bot", function(id) self.sel.online = id == "people" self:refresh() end)
+		if self.sel.online then para(p, "If not enough people are found in " .. Config.QueueFill .. " seconds, bots take the free places.", 11, C.dim, 13) end
+		self:dial(p, 12)
 	end
-	head(p, "YOUR HERO", 9)
-	self:picker(p, 10)
+	head(p, "YOUR HERO", 13)
+	self:picker(p, 14)
+	if self.sel.mode == "Dominion" then
+		-- what this hero brings to the big battle
+		head(p, "THEIR FEATS", 18)
+		for n, name in Feats.of(self.sel.hero) do
+			local k = Feats.Kinds[name]
+			local line = new("Frame", { Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = C.raised, BackgroundTransparency = 0.5, LayoutOrder = 18 + n, Parent = p }, { Ui.corner(3) })
+			Ui.emblem(line, name, 24, C.gold, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), ZIndex = 2 })
+			Ui.text({ Position = UDim2.fromOffset(46, 3), Size = UDim2.new(1, -54, 0, 18), Text = n .. ".  " .. k.En, FontFace = Ui.Bold, TextSize = 13, TextXAlignment = LEFT, TextWrapped = false, ZIndex = 2, Parent = line })
+			Ui.text({ Position = UDim2.fromOffset(46, 20), Size = UDim2.new(1, -54, 0, 16), Text = k.note, TextSize = 12, TextColor3 = C.dim, TextXAlignment = LEFT, TextWrapped = false, ZIndex = 2, Parent = line })
+		end
+	end
 end
 function PAGES.Story(self, p)
 	head(p, "THE BROKEN OATH", 1)
@@ -329,8 +348,10 @@ function PAGES.Learn(self, p)
 	end
 	head(p, "HOW TO WIN", 6)
 	para(p, "Attack from a side the enemy is NOT guarding. The shining blade of the sign is the side they guard.\n\nEnemy blocks everything? Break the guard with {gb}, then press {heavy}, or {gb} again to throw.\n\nSomebody breaks yours? Press {gb} the moment it lands.\n\nGreen bar empty? You are slow now. Back away and breathe.", 7, C.text, 14)
-	head(p, "ALL BUTTONS", 8)
-	Pause.list(p, { LayoutOrder = 9 }, self.inner, 42, 2)
+	head(p, "DOMINION 4v4", 8)
+	para(p, "Three zones: A, B and C. Stand in a ring until its colour is full.\n\nA and C earn points while they are yours. In B two armies meet: every soldier you cut down is worth " .. Config.Dominion.Soldier .. " points.\n\nAt " .. Config.Dominion.Goal .. " points the other side BREAKS and nobody of them comes back. They rally by taking a zone.\n\nPress {gb} next to a fallen friend to help them up.\n\nRenown opens four feats. Call them with {feat1} {feat2} {feat3} {feat4}.", 9, C.text, 14)
+	head(p, "ALL BUTTONS", 10)
+	Pause.list(p, { LayoutOrder = 11 }, self.inner, 42, 2)
 end
 function PAGES.Settings(self, p)
 	local s = self.set
@@ -449,7 +470,7 @@ function Menu:start()
 	if self.section == "Story" then return self:tell(s.step) end
 	local online = s.online and s.mode ~= "Training"
 	self:waiting(online and "SEARCHING...  PRESS TO CANCEL" or "ENTERING THE ARENA...")
-	self.hooks.play({ mode = s.mode, hero = s.hero, skin = s.skin, level = self.set.strength, online = online })
+	self.hooks.play({ mode = s.mode, hero = s.hero, skin = s.skin, level = self.set.strength, online = online, map = s.map and Maps.fits(s.map, s.mode) and s.map or nil })
 end
 function Menu:waiting(text)
 	self.busy = text ~= nil
@@ -552,6 +573,28 @@ function Menu:outcome(r, request)
 	end
 	self:card(r, request)
 end
+-- both teams side by side: kills, helped kills, deaths, zones, soldiers
+function Menu:tally(box, r)
+	for side = 1, 2 do
+		local team = side == 1 and r.team or 3 - r.team
+		local color = side == 1 and Color3.fromRGB(120, 178, 245) or Color3.fromRGB(255, 96, 78)
+		local f = new("Frame", { Position = UDim2.new(side == 1 and 0 or 0.5, side == 1 and 20 or 8, 0, 90), Size = UDim2.new(0.5, -28, 0, 112), BackgroundColor3 = C.raised, BackgroundTransparency = 0.5, ZIndex = 22, Parent = box }, { Ui.corner(3) })
+		local function cell(y, k, text, tone)
+			Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6 - (5 - k) * 31, 0, y), Size = UDim2.fromOffset(31, 18), Text = text, FontFace = Ui.Bold, TextSize = 11, TextColor3 = tone, TextWrapped = false, ZIndex = 23, Parent = f })
+		end
+		Ui.text({ Position = UDim2.fromOffset(8, 4), Size = UDim2.new(1, -170, 0, 18), Text = side == 1 and "YOUR TEAM" or "THE ENEMY", FontFace = Ui.Bold, TextSize = 11, TextColor3 = color, TextXAlignment = LEFT, TextWrapped = false, ZIndex = 23, Parent = f })
+		for k, t in { "KILL", "HELP", "FELL", "ZONE", "MEN" } do cell(4, k, t, C.dim) end
+		local n = 0
+		for i, who in r.roster do
+			if who.team ~= team then continue end
+			local y, t = 24 + n * 21, r.tally[i]
+			n = n + 1
+			local me = i == r.you
+			Ui.text({ Position = UDim2.fromOffset(8, y), Size = UDim2.new(1, -172, 0, 18), Text = (who.bot or me) and Heroes.ById[who.hero].En or who.name, FontFace = Ui.Bold, TextSize = 12, TextColor3 = me and C.gold or C.text, TextXAlignment = LEFT, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 23, Parent = f })
+			for k = 1, 5 do cell(y, k, tostring(t[k]), me and C.gold or C.text) end
+		end
+	end
+end
 function Menu:card(r, request)
 	local story = r.mode == "Story" and request and request.story
 	local train = r.mode == "Training"
@@ -559,15 +602,17 @@ function Menu:card(r, request)
 	local dial = not train and not ended and not (request and request.online)
 	local cover = new("TextButton", { Text = "", Position = UDim2.fromOffset(-20, -20), Size = UDim2.new(1, 40, 1, 40), BackgroundColor3 = C.black, BackgroundTransparency = 0.4, ZIndex = 20, Parent = self.root })
 	cover.Selectable = false
-	local box = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(math.min(540, self.layer.w - 40), dial and 372 or 252), BackgroundColor3 = C.panel, BackgroundTransparency = 0.03, ZIndex = 21, Parent = cover }, { Ui.corner(6), Ui.stroke(r.won and C.gold or C.line, 2, 0) })
+	local list = r.tally and 116 or 0 -- room for what everybody did
+	local box = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(math.min(r.tally and 700 or 540, self.layer.w - 40), (dial and 372 or 252) + (list > 0 and list - 38 or 0)), BackgroundColor3 = C.panel, BackgroundTransparency = 0.03, ZIndex = 21, Parent = cover }, { Ui.corner(6), Ui.stroke(r.won and C.gold or C.line, 2, 0) })
 	local title = train and "YOU ARE READY" or r.draw and "DRAW" or r.won and "VICTORY" or "DEFEAT"
 	local sub = train and "Now try a real duel against a weak bot." or ended and "The story is over. The oath is whole again."
 		or story and (r.won and Story.Chapters[Story.Steps[story].chapter].En or "Every try makes this enemy a little weaker. Go again.")
 		or ("%d : %d"):format(r.score[1], r.score[2])
-	Ui.text({ Position = UDim2.fromOffset(20, 20), Size = UDim2.new(1, -40, 0, 56), Text = title, FontFace = Ui.Title, TextSize = 50, TextColor3 = r.won and C.gold or C.text, ZIndex = 22, Parent = box })
-	Ui.text({ Position = UDim2.fromOffset(20, 80), Size = UDim2.new(1, -40, 0, 46), Text = sub, TextSize = 17, TextColor3 = C.dim, ZIndex = 22, Parent = box })
+	if r.tally then self:tally(box, r) end
+	Ui.text({ Position = UDim2.fromOffset(20, r.tally and 8 or 20), Size = UDim2.new(1, -40, 0, 56), Text = title, FontFace = Ui.Title, TextSize = 50, TextColor3 = r.won and C.gold or C.text, ZIndex = 22, Parent = box })
+	Ui.text({ Position = UDim2.fromOffset(20, r.tally and 60 or 80), Size = UDim2.new(1, -40, 0, r.tally and 24 or 46), Text = sub, TextSize = 17, TextColor3 = C.dim, ZIndex = 22, Parent = box })
 	if dial then
-		Ui.strength(box, { pos = UDim2.fromOffset(20, 134), size = UDim2.new(1, -40, 0, 108), z = 22, get = function() return self.set.strength end, set = function(n) Audio.ui("click") self:change("strength", n) end })
+		Ui.strength(box, { pos = UDim2.fromOffset(20, 134 + (list > 0 and list - 38 or 0)), size = UDim2.new(1, -40, 0, 108), z = 22, get = function() return self.set.strength end, set = function(n) Audio.ui("click") self:change("strength", n) end })
 	end
 	local nextStep = story and r.won and story < #Story.Steps and story + 1
 	local acts = {}

@@ -96,6 +96,8 @@ local function tower(parent, cf, r, h)
 	for i = 1, 3 do part(parent, { Size = V3(r * 0.16, r * 0.5, 0.3), CFrame = cf * A(0, i * 2.1, 0) * CF(0, h * (0.35 + i * 0.16), r), Material = M.Neon, Color = Color3.fromRGB(255, 160, 80) }) end
 end
 
+World.part, World.disc, World.brazier, World.banner = part, disc, brazier, banner -- also used by Grounds
+
 function World.isLedge(a)
 	return (a >= -0.42 and a <= 0.42) or a >= 2.72 or a <= -2.72
 end
@@ -260,26 +262,35 @@ local function fx(class)
 	return e
 end
 
+-- the light of every place. Written as: hour, sun, exposure, ambient, outdoor, warmth of the sun, then the air
+-- (density, haze, colour, decay), the clouds (cover, density, colour) and the tint of the whole picture
+local MOOD = {
+	arena = { 17.2, 3, 0.4, { 86, 74, 78 }, { 116, 98, 100 }, { 255, 186, 120 }, { 0.3, 1.9, { 206, 150, 120 }, { 96, 52, 58 } }, { 0.6, 0.5, { 255, 184, 146 } }, { 255, 243, 230 }, 0.16 },
+	menu = { 17.6, 1.05, 0.3, { 112, 104, 124 }, { 122, 114, 134 }, { 255, 186, 120 }, { 0.3, 1.6, { 206, 150, 120 }, { 96, 52, 58 } }, { 0.6, 0.5, { 255, 184, 146 } }, { 255, 243, 230 }, 0.16 },
+	-- a pale morning behind snow clouds
+	frost = { 9.6, 2.5, 0.12, { 96, 104, 122 }, { 126, 136, 156 }, { 226, 234, 255 }, { 0.34, 1.7, { 196, 210, 230 }, { 112, 128, 152 } }, { 0.82, 0.6, { 226, 234, 246 } }, { 238, 245, 255 }, 0.18 },
+	-- a clear night with a full moon
+	moon = { 20.6, 2.7, 0.75, { 74, 88, 120 }, { 88, 106, 146 }, { 176, 204, 255 }, { 0.3, 1.2, { 96, 124, 168 }, { 30, 42, 72 } }, { 0.42, 0.35, { 120, 142, 178 } }, { 230, 240, 255 }, 0.14 },
+}
+local function tint(c) return Color3.fromRGB(c[1], c[2], c[3]) end
 function World.mood(kind)
 	local menu = kind == "menu"
-	Lighting.ClockTime = menu and 17.6 or 17.2
-	Lighting.GeographicLatitude = 24
-	Lighting.Brightness = menu and 1.05 or 3
-	Lighting.ExposureCompensation = menu and 0.3 or 0.4
-	Lighting.Ambient = menu and Color3.fromRGB(112, 104, 124) or Color3.fromRGB(86, 74, 78)
-	Lighting.OutdoorAmbient = menu and Color3.fromRGB(122, 114, 134) or Color3.fromRGB(116, 98, 100)
-	Lighting.ColorShift_Top = Color3.fromRGB(255, 186, 120)
+	local m = MOOD[kind] or MOOD.arena
+	Lighting.ClockTime = m[1]
+	Lighting.GeographicLatitude = kind == "moon" and 38 or 24
+	Lighting.Brightness, Lighting.ExposureCompensation = m[2], m[3]
+	Lighting.Ambient, Lighting.OutdoorAmbient, Lighting.ColorShift_Top = tint(m[4]), tint(m[5]), tint(m[6])
 	Lighting.EnvironmentDiffuseScale, Lighting.EnvironmentSpecularScale = 0.75, 1
 	Lighting.GlobalShadows, Lighting.ShadowSoftness = true, 0.25
-	local a = fx("Atmosphere")
-	a.Density, a.Offset, a.Glare, a.Haze = menu and 0.3 or 0.3, 0.1, 0.35, menu and 1.6 or 1.9
-	a.Color, a.Decay = Color3.fromRGB(206, 150, 120), Color3.fromRGB(96, 52, 58)
-	-- low broken cloud lit from below by the sunset
+	local a, air = fx("Atmosphere"), m[7]
+	a.Density, a.Offset, a.Glare, a.Haze = air[1], 0.1, 0.35, air[2]
+	a.Color, a.Decay = tint(air[3]), tint(air[4])
+	-- low broken cloud lit from below by the sunset, snow clouds, or a few veils before the moon
 	local sky = workspace.Terrain:FindFirstChildOfClass("Clouds")
-	if sky then sky.Cover, sky.Density, sky.Color = 0.6, 0.5, Color3.fromRGB(255, 184, 146) end
+	if sky then sky.Cover, sky.Density, sky.Color = m[8][1], m[8][2], tint(m[8][3]) end
 	local c = fx("ColorCorrectionEffect")
 	World.low = 0
-	c.Brightness, c.Contrast, c.Saturation, c.TintColor = 0.01, 0.16, 0.04, Color3.fromRGB(255, 243, 230)
+	c.Brightness, c.Contrast, c.Saturation, c.TintColor = 0.01, m[10], 0.04, tint(m[9])
 	local s = fx("SunRaysEffect")
 	s.Intensity, s.Spread = 0.09, 0.75
 	local b = fx("BloomEffect")

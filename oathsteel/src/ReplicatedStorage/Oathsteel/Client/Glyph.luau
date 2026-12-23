@@ -6,8 +6,9 @@ local new, C = Ui.new, Ui.C
 local Glyph = { device = "keys", style = "Auto" }
 
 local rgb = Color3.fromRGB
+local WAYS = { "LEFT", "UP", "RIGHT", "DOWN" } -- the four feats, clockwise on the directional buttons
 local PINK, SKY, ROSE, MINT, GREY = rgb(226, 148, 208), rgb(132, 178, 240), rgb(246, 112, 110), rgb(92, 214, 172), rgb(206, 208, 216)
--- shape, name, colour. Shapes: cross, ring, box, tri, stick, pill (text on a rounded bar), key
+-- shape, name, colour. Shapes: cross, ring, box, tri, stick, dpad, pill (text on a rounded bar), key
 local PS = {
 	move = { "stick", "LEFT STICK", GREY, "L" }, guard = { "stick", "RIGHT STICK", GREY, "R" }, look = { "stick", "RIGHT STICK", GREY, "R" },
 	light = { "pill", "R1", GREY }, heavy = { "pill", "R2", GREY }, gb = { "box", "SQUARE", PINK }, dodge = { "cross", "CROSS", SKY },
@@ -32,6 +33,13 @@ local TOUCH = {
 	gb = { "word", "BREAK", C.orange }, dodge = { "word", "DODGE", C.blue }, feint = { "word", "FEINT", GREY }, special = { "word", "SKILL", C.gold }, wrath = { "word", "REVENGE", C.gold },
 	lock = { "word", "LOCK", C.green }, target = { "word", "LOCK", C.green }, sprint = { "word", "PUSH THE STICK FAR", GREY, "PUSH" }, menu = { "word", "MENU", GREY },
 }
+
+for i, w in WAYS do
+	PS["feat" .. i] = { "dpad", "D-PAD " .. w, GREY, i }
+	XBOX["feat" .. i] = PS["feat" .. i]
+	KEYS["feat" .. i] = { "key", tostring(i), GREY }
+	TOUCH["feat" .. i] = { "word", "FEAT " .. i, C.gold }
+end
 
 -- PlayStation or Xbox signs? The engine calls the lower button "Cross" on a PlayStation pad and the left
 -- shoulder "LB" on an Xbox pad. A pad it does not know answers with neither: on a phone that is nearly always
@@ -72,8 +80,8 @@ end
 -- draws the button for an action; h is its height in layout units. Returns the frame and its width.
 function Glyph.icon(parent, action, h, props)
 	local g = Glyph.map()[action] or { "word", action:upper(), GREY }
-	local kind, label, color = g[1], g[4] or g[2], g[3]
-	local round = kind == "cross" or kind == "ring" or kind == "box" or kind == "tri" or kind == "letter" or kind == "stick"
+	local kind, label, color = g[1], tostring(g[4] or g[2]), g[3]
+	local round = kind == "cross" or kind == "ring" or kind == "box" or kind == "tri" or kind == "letter" or kind == "stick" or kind == "dpad"
 	local size = h * 0.42
 	local w = round and h or math.max(h * 1.25, #label * size * 0.74 + h * 0.5)
 	local f = new("Frame", { Name = "Glyph", Size = UDim2.fromOffset(w, h), BackgroundColor3 = rgb(26, 24, 28), BackgroundTransparency = 0.05, Parent = parent })
@@ -90,6 +98,13 @@ function Glyph.icon(parent, action, h, props)
 	elseif kind == "tri" then
 		local a, b, c = { m, m - r * 1.25 }, { m - r * 1.2, m + r * 0.85 }, { m + r * 1.2, m + r * 0.85 }
 		bar(f, a[1], a[2], b[1], b[2], t, color, z) bar(f, b[1], b[2], c[1], c[2], t, color, z) bar(f, c[1], c[2], a[1], a[2], t, color, z)
+	elseif kind == "dpad" then
+		-- the cross of directional buttons with one arm lit
+		for i = 1, 4 do
+			local x, y = i == 1 and -1 or i == 3 and 1 or 0, i == 2 and -1 or i == 4 and 1 or 0
+			local a, b = h * 0.24, h * 0.2
+			new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, x * h * 0.21, 0.5, y * h * 0.21), Size = UDim2.fromOffset(y == 0 and a or b, y == 0 and b or a), BackgroundColor3 = i == g[4] and C.gold or rgb(96, 92, 96), ZIndex = z, Parent = f }, { Ui.corner(2) })
+		end
 	else
 		if kind == "stick" then new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.68, 0.68), BackgroundColor3 = rgb(62, 58, 62), ZIndex = z, Parent = f }, { Ui.corner(h / 2) }) end
 		Ui.text({ Size = UDim2.fromScale(1, 1), Text = label, FontFace = Ui.Bold, TextSize = kind == "letter" and h * 0.54 or size, TextColor3 = color, TextWrapped = false, ZIndex = z + 1, Parent = f })

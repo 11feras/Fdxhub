@@ -92,7 +92,7 @@ function Plates:update(dt, d)
 			-- it hangs outward from the head, away from the enemy's
 			local half = self.wide / 2
 			at = at and at - Vector2.new(self.wide * 0.5, 0) or p.last or Vector2.new(d.w * 0.25, d.top + 60)
-			at = Vector2.new(math.clamp(at.X, half + 14, d.w - half - 44), math.clamp(at.Y, d.top + 48, d.h * 0.6))
+			at = Vector2.new(math.clamp(at.X, half + 14 + (d.wall or 0), d.w - half - 44), math.clamp(at.Y, d.top + 48, d.h * 0.6))
 			p.last = p.last and p.last:Lerp(at, 1 - math.exp(-16 * dt)) or at
 			at = p.last
 		elseif at and foe then

@@ -21,6 +21,7 @@ Pause.Buttons = {
 	{ "wrath", "REVENGE", "When the gold shield is full: armour and strength" },
 	{ "lock", "LOCK ON", "Face the enemy, or let go and run" },
 	{ "sprint", "SPRINT", "Run, then attack for a charge" },
+	{ "feat1", "FEATS 1 TO 4", "In Dominion: extra powers you earn with renown" },
 }
 
 -- a table of buttons with their meaning; cols = 1 or 2. Returns its height

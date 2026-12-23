@@ -342,6 +342,16 @@ function Animator:reactionKeys(st, s)
 	elseif st == S.Wrath then
 		local r = pose(g, { w = W(1.5, 4.6, -0.3, 0.6, 0.8, 0), l = lh(-1.5, 4.5, -0.3), off = 0, c = V3(20, 0, 0), h = V3(6, 0, 0), n = V3(22, 0, 0), y = -0.35, fl = V3(-0.8, 0, -0.3), fr = V3(0.8, 0, 0.4) })
 		return { { 0.14, pose(g, { y = -0.9, c = V3(-30, 0, 0) }), "out" }, { 0.26, r, "out" }, { L, pose(r, { y = -0.3 }), "lin" } }
+	elseif st == S.Revive then
+		-- down on one knee, the weapon planted, the free hand pulling the friend up
+		local kneel = pose(g, { y = -1.62, h = V3(-8, 0, 0), c = V3(-34, -18, 0), n = V3(-18, 10, 0), w = W(1.25, 2.1, -0.4, 0.25, 0.9, 0.2), l = lh(-0.35, 1.7, -1.7, 0, 20), off = 0, fl = V3(-0.45, 0, -1.0), fr = V3(0.5, 0.1, 1.15) })
+		local pull = pose(kneel, { c = V3(-20, -26, 0), l = lh(-0.45, 2.3, -1.4, 0, 30), y = -1.45 })
+		return { { 0.28, kneel, "out" }, { L * 0.4, pose(kneel, { c = V3(-38, -14, 0) }), "io" }, { L * 0.62, pull, "io" }, { L * 0.82, kneel, "io" }, { L - 0.2, pull, "in" }, { L, g, "io" } }
+	elseif st == S.Cast then
+		-- the free arm goes up like a commander's, then points the way
+		local up = pose(g, { l = lh(-0.75, 6.4, -0.3, 0, -70), w = W(1.15, 3.2, 0.1, 0.45, 0.4, 0.75), off = 0, c = V3(12, 14, 0), h = V3(4, -8, 0), n = V3(14, 0, 0), y = -0.12 })
+		local point = pose(g, { l = lh(-0.35, 4.9, -2.2, 0, 60), w = W(1.15, 3.1, 0.2, 0.45, 0.4, 0.75), off = 0, c = V3(-10, -26, 0), h = V3(-4, -20, 0), n = V3(4, 30, 0), y = -0.4, fl = V3(-0.45, 0, -1.2), fr = V3(0.5, 0, 0.9) })
+		return { { L * 0.36, up, "out" }, { L * 0.62, point, "in" }, { L * 0.8, pose(point, { y = -0.44 }), "lin" }, { L, g, "io" } }
 	elseif st == S.Dead then
 		if self.wasExecuted then
 			return { { 0.4, pose(g, { b = PRONE, y = -0.1, h = V3(), c = V3(0, 10, 0), n = V3(0, 40, 0), w = W(1.5, 4.4, -0.2, 0.6, 0.7, 0), l = lh(-1.3, 3.2, 0), off = 0, fl = V3(-0.5, 0, 0), fr = V3(0.4, 0.3, 0.3) }), "io" } }

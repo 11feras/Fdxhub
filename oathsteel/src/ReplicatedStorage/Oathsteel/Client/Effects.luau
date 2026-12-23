@@ -171,11 +171,13 @@ function Effects:shadow(rig)
 	end
 	return set
 end
-function Effects:shadowStep(set, pos, strong)
-	local lift = math.clamp(-pos.Y / 6, 0, 1) -- fades away under someone who falls off the edge
+-- floor: the height of the ground there
+function Effects:shadowStep(set, pos, strong, floor)
+	floor = floor or 0
+	local lift = math.clamp((floor - pos.Y) / 6, 0, 1) -- fades away under someone who falls off the edge
 	for i, p in set do
 		p.Transparency = 1 - (strong and 0.34 or 0.16) * (1 - lift)
-		p.CFrame = CF(pos.X, 0.075 + i * 0.012, pos.Z) * CFrame.Angles(0, 0, math.pi / 2)
+		p.CFrame = CF(pos.X, floor + 0.075 + i * 0.012, pos.Z) * CFrame.Angles(0, 0, math.pi / 2)
 	end
 end
 

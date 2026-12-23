@@ -221,6 +221,75 @@ elseif what == "slow" then
 	assert(m.phase == "intro" and not m.loading and m.time > 1, "the server waits for ever")
 	assert(l.run(30, function() return c.phase == "fight" end), "the late player never got in")
 	print("late player in at", l.clock, "server ran", m.time)
+elseif what == "dominion" then
+	-- a whole battle of four against four: menu, march, zones, feats, falling, coming back, the end
+	click("Dominion") l.run(0.2)
+	nav("strength") shot("menu")
+	local map = arg == "7" and "Moongarden" or "Frosthold"
+	click("map" .. map)
+	click("go") l.run(1.2) shot("curtain")
+	assert(l.run(20, function() return c.state == "match" and c.phase == "intro" end), "no battle")
+	l.run(1) shot("march")
+	fight()
+	assert(#c.roster == 8, "4v4 has " .. #c.roster)
+	assert(match().map == map, "the wrong ground: " .. tostring(match().map))
+	l.run(0.5) shot("start")
+	local Vector2, Vector3 = l.roblox.Vector2, l.roblox.Vector3
+	local Field = l.req("ReplicatedStorage/Oathsteel/Shared/Field")
+	local field = Field.new(l.req("ReplicatedStorage/Oathsteel/Shared/Maps").ground(map, "Dominion"))
+	local zones = l.req("ReplicatedStorage/Oathsteel/Shared/Maps").ById[map].field.zones
+	local p = pilot(l, { parry = 0.6 })
+	local gone = 0
+	l.tick = function()
+		if c.phase ~= "fight" or c.state ~= "match" then return end
+		local me = c.pred.f
+		if me.dead then
+			gone += 1
+			if gone == 200 then shot("fallen") end
+			l.stick(1, 0, 0)
+			return
+		end
+		if c.foe and (c.rigs[c.foe].pos - c.rigs[c.you].pos).Magnitude < 9 then return p.step() end
+		-- to the nearest zone that is not ours yet, the way the server's bots go
+		local goal, best = nil, math.huge
+		for i, z in zones do
+			local q = c.dom and c.dom.zones[i]
+			local d = math.sqrt((z.x - me.x) ^ 2 + (z.z - me.z) ^ 2)
+			if not (q and q.owner == c.team and math.abs(q.cap) > 0.98) and d < best then goal, best = z, d end
+		end
+		if not goal then goal, best = zones[2], 0 end
+		local x, z = goal.x, goal.z
+		if best > goal.r * 0.5 then
+			local wx, wz = field:way(me.x, me.z, goal.x, goal.z)
+			if wx then x, z = wx, wz end
+			local dir = Vector3.new(x - me.x, 0, z - me.z)
+			if dir.Magnitude > 0.5 then
+				local look = c.env.camera.CFrame
+				local v = look:VectorToObjectSpace(dir.Unit)
+				local flat = Vector2.new(v.X, -v.Z)
+				flat = flat.Magnitude > 0.1 and flat.Unit or flat
+				l.stick(1, flat.X, flat.Y)
+				if not c.input.padSprint and math.floor(l.clock * 2) % 5 == 0 and not l.ran then l.down("ButtonL3") l.ran = true elseif l.ran then l.up("ButtonL3") l.ran = nil end
+			end
+		else l.stick(1, 0, 0) end
+		for n = 1, 4 do
+			if c.front:ready(n) and (l.clock - (l.fed or 0)) > 1.5 then
+				l.fed = l.clock
+				local code = ({ "DPadLeft", "DPadUp", "DPadRight", "DPadDown" })[n]
+				l.down(code) l.later = { l.clock + 0.1, code }
+			end
+		end
+		if l.later and l.clock > l.later[1] then l.up(l.later[2]) l.later = nil end
+	end
+	for i = 1, 4 do
+		l.run(9) shot("war" .. i)
+	end
+	print("after", l.clock, "points", match().score and match().score[1], match().score and match().score[2], "field", c.dom.score[1], c.dom.score[2])
+	-- a full thousand takes minutes; the rest of the way is shorter here
+	l.req("ReplicatedStorage/Oathsteel/Shared/Config").Dominion.Goal = arg == "full" and 1000 or 260
+	assert(l.run(900, function() return c.state == "menu" end), "the battle did not end")
+	l.tick = nil l.run(1.5) shot("card")
+	print(l.clock, table.concat(l.texts(), "|"):sub(1, 700))
 elseif what == "queue" then
 	click("people") l.run(0.2) click("go") l.run(1)
 	print(table.concat(l.texts(), "|"):sub(1, 300)) shot("wait")

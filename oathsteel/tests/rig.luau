@@ -77,9 +77,16 @@ return function(o)
 	roblox.implementMethod("Instance", "GetPropertyChangedSignal", function(i, p) return sigOf(i, "Changed_" .. p) end)
 	local calls = {}
 	l.calls = calls
-	local function count(class, name) roblox.implementMethod(class, name, function() calls[class .. "." .. name] = (calls[class .. "." .. name] or 0) + 1 end) end
+	local function count(class, name) roblox.implementMethod(class, name, function(...)
+		calls[class .. "." .. name] = (calls[class .. "." .. name] or 0) + 1
+		if o.watch and o.watch[name] then o.watch[name](...) end
+	end) end
 	for _, m in { "Clear", "FillBlock", "FillCylinder", "FillBall", "SetMaterialColor", "FillRegion", "FillWedge" } do count("Terrain", m) end
 	count("ParticleEmitter", "Emit") count("Sound", "Play") count("Sound", "Stop") count("HapticEffect", "Play") count("AudioTextToSpeech", "Play") count("AudioTextToSpeech", "LoadAsync")
+	pcall(roblox.implementMethod, "Workspace", "BulkMoveTo", function(_, parts, frames)
+		assert(#parts == #frames, "BulkMoveTo needs a frame for every part")
+		for i, p in parts do p.CFrame = frames[i] end
+	end)
 	prop("Attachment", "RigWorld", function(i) return roblox.CFrame.new() end, function() end)
 
 	------------------------------------------------ the data model
