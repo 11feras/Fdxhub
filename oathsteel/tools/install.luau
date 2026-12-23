@@ -1,5 +1,6 @@
--- Run once in Studio's command bar (HTTP requests must be allowed): fetches dist/oathsteel.json and the hero files of
+-- Run once in Studio's command bar (HTTP requests must be allowed): fetches dist/oathsteel.json and the model files of
 -- dist/art, and puts the game in the open place. Run it again after a lost connection: it goes on where it stopped.
+-- A line at the top of the window shows how far it is.
 local URL = "https://raw.githubusercontent.com/11feras/Fdxhub/claude/charming-rubin-3jw0xq/oathsteel/dist/"
 local S = { state = "waiting" }
 shared.oathInstall = S
@@ -105,25 +106,54 @@ local function heroes(pack, get)
 end
 
 if URL_ONLY_TEST then return install, heroes end
+
+local http = game:GetService("HttpService")
+-- an answer can get lost while the window is in the background, so nothing is waited for longer than 40 seconds
+local function fetch(path, size)
+	for try = 1, 6 do
+		local done, data
+		task.spawn(function() done, data = pcall(http.GetAsync, http, URL .. path, true) end)
+		local waited = 0
+		while done == nil and waited < 40 do waited += math.min(task.wait(), 0.25) end
+		if done and (not size or #data == size) then return data end
+		S.trouble = path .. ": " .. (done and "came in " .. #data .. " bytes" or done == false and tostring(data) or "no answer")
+		if done ~= nil then task.wait(try) end
+	end
+	error(S.trouble, 0)
+end
+
+local gui, line
+pcall(function()
+	gui = Instance.new("ScreenGui")
+	gui.Name, gui.DisplayOrder = "OathInstall", 100
+	line = Instance.new("TextLabel")
+	line.AnchorPoint, line.Position, line.Size = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 8), UDim2.new(0.9, 0, 0, 44)
+	line.BackgroundColor3, line.TextColor3, line.TextSize = Color3.fromRGB(14, 12, 13), Color3.fromRGB(226, 172, 92), 18
+	line.Text, line.Parent = "OATHSTEEL", gui
+	gui.Parent = game:GetService("CoreGui")
+end)
+local function say(text) if line then line.Text = text end end
+
 task.spawn(function()
 	local ok, err = pcall(function()
-		local http = game:GetService("HttpService")
-		local body = http:GetAsync(URL .. "oathsteel.json?t=" .. os.time(), true)
+		say("OATHSTEEL: downloading. Keep this window open")
+		local body = fetch("oathsteel.json?t=" .. os.time())
 		S.state, S.size = "downloaded", #body
 		local pack = http:JSONDecode(body)
 		S.scripts, S.version = install(pack), pack.version
 		S.state = "heroes"
+		local n, all = 0, 0
+		for _ in pack.art do all += 1 end
 		heroes(pack, function(name)
-			for try = 1, 4 do
-				local got, data = pcall(http.GetAsync, http, URL .. "art/" .. name .. ".bin?t=" .. pack.art[name].sum, true)
-				if got and #data == pack.art[name].size then return data end
-				S.trouble = name .. ": " .. (got and "came in " .. #data .. " bytes" or tostring(data))
-				task.wait(try)
-			end
-			error(S.trouble)
+			n = math.max(n + 1, (S.heroes or 0) + 1)
+			say("OATHSTEEL: model " .. n .. " of " .. all .. ". Keep this window open")
+			return fetch("art/" .. name .. ".bin?t=" .. pack.art[name].sum, pack.art[name].size)
 		end)
 	end)
 	S.state, S.err = ok and "installed" or "failed", not ok and tostring(err) or nil
 	print("Oathsteel:", S.state, S.version or S.err)
+	say(ok and "OATHSTEEL is ready. Press Play" or "OATHSTEEL: " .. tostring(S.err))
+	task.wait(20)
+	if gui then gui:Destroy() end
 end)
 return S.state

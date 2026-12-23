@@ -5,7 +5,6 @@ import base64
 import hashlib
 import json
 import os
-import subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KIND = {".server.luau": "Script", ".client.luau": "LocalScript", ".luau": "ModuleScript"}
@@ -18,7 +17,7 @@ for top, _, files in sorted(os.walk(ROOT + "/src")):
                 at = os.path.relpath(top, ROOT + "/src").split(os.sep)
                 out.append(dict(at=at, name=f[:-len(end)], kind=kind, src=open(f"{top}/{f}", encoding="utf8").read()))
                 break
-version = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+version = hashlib.sha256("".join(s["src"] for s in out).encode()).hexdigest()[:7]  # changes with every script
 # a text value in Studio holds 200000 characters; four characters carry three bytes
 PIECE = 200000
 index = json.load(open(ROOT + "/dist/art/index.json"))
