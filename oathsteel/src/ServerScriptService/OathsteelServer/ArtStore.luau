@@ -1,6 +1,6 @@
 --!strict
--- OATHSTEEL: hands the hero files out in pieces, to clients whose place has no uploaded meshes.
--- A file is stored as text in ServerStorage.OathsteelArt.<Hero>.1, 2, 3 ...
+-- OATHSTEEL: hands the model files out in pieces, to clients whose place has no uploaded meshes: one file
+-- for each hero and one for the arena. A file is stored as text in ServerStorage.OathsteelArt.<Name>.1, 2, 3 ...
 local ServerStorage = game:GetService("ServerStorage")
 local EncodingService = game:GetService("EncodingService")
 local HttpService = game:GetService("HttpService")
@@ -32,12 +32,12 @@ end
 -- what a client gets: the list of contents, then stretches of the file. nil: there is no such thing;
 -- false: too many requests, ask again in a moment
 function ArtStore.answer(player: Player, hero: unknown, at: unknown, size: unknown): any
-	if type(hero) ~= "string" or not Heroes.ById[hero] then return nil end
+	if type(hero) ~= "string" or not (Heroes.ById[hero] or hero == "Arena") then return nil end
 	if not Guard.allow(player, "art", 64, 32) then return false end
 	local f = files[hero]
 	if f == nil then
 		local ok, made = pcall(open, hero)
-		if not ok then warn("[Oathsteel] the hero file of " .. hero .. " cannot be read: " .. tostring(made)) end
+		if not ok then warn("[Oathsteel] the model file " .. hero .. " cannot be read: " .. tostring(made)) end
 		f = ok and made or false
 		files[hero] = f
 	end

@@ -5,7 +5,8 @@ local rig = require("./rig")
 local how = require("@lune/process").args[1]
 local C = "ReplicatedStorage/Oathsteel/Client/"
 local l = rig({ art = true, lag = 0.04, jitter = 0.01, w = 1280, h = 720, limit = how == "broken" and 0 or 8, stiff = how, allow = how == "broken" and "using the simple ones" })
-local Models = l.cache[C .. "Models"]
+local V3 = l.roblox.Vector3.new
+local Models, Scenery = l.cache[C .. "Models"], l.cache[C .. "Scenery"]
 assert(l.run(30, function() return l.core.model ~= nil end), "no hero in the menu")
 print("first hero after", l.clock, "asked", l.sent.Art, "most editable objects at once", l.workshop.most)
 local function check(r)
@@ -49,10 +50,42 @@ if how then
 	l.run(2)
 	for _, e in l.core.rigs do check(e.rig) end
 	assert(#l.errors == 0, table.concat(l.errors, "\n"))
+	assert(Scenery.state == (how == "broken" and "none" or "shown"), "the arena is " .. Scenery.state)
 	print("art ok", how, "parts", l.workshop.parts, "open", l.workshop.open, "most", l.workshop.most, "after", l.clock)
 	return
 end
-local m = l.workshop.meshes[1]
+-- the arena arrives behind the curtain and takes the place of the simple stones
+assert(l.run(30, function() return not l.core.curtain.shut end), "the curtain stays shut")
+print("first look after", l.clock, "arena", Scenery.state)
+assert(Scenery.state == "shown", "the arena is " .. Scenery.state)
+do
+	local world = l.workspace.OathWorld
+	assert(not world:FindFirstChild("Causeway") and not world:FindFirstChild("OathHall"), "the simple stones are still there")
+	local count, fires, bare = {}, 0, 0
+	for _, d in world.Scenery:GetDescendants() do
+		if d:IsA("MeshPart") then
+			count[d.Name] = (count[d.Name] or 0) + 1
+			assert(d.Anchored and not d.CanCollide and not d.CanQuery, d.Name .. " is in the way")
+			if d.Material == l.roblox.Enum.Material.Slate and not d:FindFirstChildOfClass("SurfaceAppearance") then bare += 1 end
+			local at = d.CFrame.Position
+			if d.Name:find("^Bay") or d.Name == "Pier" then assert(V3(at.X, 0, at.Z).Magnitude > 41 or at.Z > 380, d.Name .. " stands in the ring") end
+		elseif d.Name == "Coal" then
+			fires += 1
+			assert(d:FindFirstChildOfClass("PointLight") and d.CFrame.Y > 3 and d.CFrame.Y < 5, "a fire without light")
+		end
+	end
+	assert(count.Floor == 8 and count.Pier == 16 and count.StatueCrown == 2 and fires == 12 and bare == 0, "stones are missing: " .. tostring(count.Floor) .. " " .. tostring(count.Pier) .. " " .. tostring(count.StatueCrown) .. " " .. fires)
+	assert(world.Scenery:FindFirstChild("Lamp") and world.Scenery:FindFirstChild("Embers"), "the lamps are gone")
+	-- the setting brings the simple stones back
+	l.core.menu:change("models", "Simple")
+	assert(world:FindFirstChild("Causeway") and world:FindFirstChild("OathHall") and not world:FindFirstChild("Scenery"), "the simple stones do not come back")
+	l.run(1)
+	l.core.menu:change("models", "Auto")
+	assert(l.run(20, function() return Scenery.state == "shown" and not l.core.curtain.shut and l.core.shown end), "the arena does not come back")
+	assert(#world:GetChildren() == 1, "leftovers in the world")
+end
+local m
+for _, o in l.workshop.meshes do if #o.bones > 0 then m = o break end end
 print("mesh", #m.v, "vertices", m.f, "triangles", m.skinned, "skinned", "images", #l.workshop.images)
 assert(m.skinned == #m.v)
 -- another skin of the same hero needs one picture more, nothing else

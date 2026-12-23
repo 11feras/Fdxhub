@@ -8,13 +8,20 @@ original; the Jade Court heroes come from public-domain Chinese classics in our 
 - `src/ReplicatedStorage/Oathsteel/Shared` — tuning values, heroes and movesets, combat simulation, snapshots
 - `src/ReplicatedStorage/Oathsteel/Client` — heroes and weapons, animation, menu, fight screen, input, sound, effects
 - `src/ServerScriptService/OathsteelServer` — matches, bots, request checks (the server decides every hit)
+- `art` — Python that sculpts the twenty heroes, their weapons and the arena and writes one small file for each to
+  `dist/art` (the bodies start from the CC0 base mesh of MakeHuman). The game unpacks these files on the player's device
 - `tests` — runs without Studio: `tests/run.sh` checks the combat rules, then plays the real server and client
   against each other (menu, whole matches with pad, mouse and touch, pause, training, story, 2v2) with lag and loss
 
 `tools/pack.py` writes `dist/oathsteel.json`, and `tools/install.luau`, run once in Studio's command bar, fetches it
 and puts the game in the open place.
 
-Build with Rojo: `rojo build oathsteel/default.project.json -o Oathsteel.rbxl`.
+A ready place file with everything inside:
+
+    python3 tools/pack.py && rojo build -o build/raw.rbxl && lune run tools/place.luau build/raw.rbxl build/Oathsteel.rbxl
+
+In a published place the models need *Allow Mesh / Image APIs* (Experience Settings, Security). Without it, and with the
+setting 3D MODELS: SIMPLE, plainer bodies and a plainer arena are used.
 
 Story (`Shared/Story`), training steps (`Shared/Drills`) and saved progress (`OathsteelServer/Profile`) are plain
 data plus one server module each. Progress is written only from the server's own match results, and a player whose

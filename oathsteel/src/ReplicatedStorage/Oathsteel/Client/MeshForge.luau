@@ -224,6 +224,20 @@ local function style(p, look)
 	p.CastShadow = look.shadow ~= false
 end
 
+-- A device holds only a few editable meshes at once: three are worked on together, and each becomes fixed
+-- content as soon as it is finished. Where that is not possible the editable one stays behind the part.
+local going = 0
+local function part(em)
+	local content = Content.fromObject(em)
+	local ok, made = pcall(function()
+		local result, c = AssetService:CreateDataModelContentAsync(content)
+		return result == Enum.CreateContentResult.Success and c
+	end)
+	local p = AssetService:CreateMeshPartAsync(ok and made or content, { CollisionFidelity = Enum.CollisionFidelity.Box })
+	if ok and made then em:Destroy() end
+	return p
+end
+
 -- Returns { {part, offset CFrame}, ... }
 function Forge:bake(look)
 	if #self.t == 0 then return {} end
@@ -231,6 +245,8 @@ function Forge:bake(look)
 		local lo, hi = self.v[1], self.v[1]
 		for _, p in self.v do lo, hi = lo:Min(p), hi:Max(p) end
 		local mid = (lo + hi) / 2
+		while going > 2 do task.wait() end
+		going += 1
 		local ok, part = pcall(function()
 			local em = AssetService:CreateEditableMesh()
 			local ids = table.create(#self.v)
@@ -242,9 +258,9 @@ function Forge:bake(look)
 				if (pb - pa):Cross(pc - pa).Magnitude > 1e-7 then em:AddTriangle(ids[a], ids[b], ids[c]) end
 			end
 			if Forge.TestDelay then task.wait(Forge.TestDelay) end
-			local made = AssetService:CreateMeshPartAsync(Content.fromObject(em), { CollisionFidelity = Enum.CollisionFidelity.Box })
-			return made
+			return part(em)
 		end)
+		going -= 1
 		if ok and part then
 			misses = 0
 			style(part, look)

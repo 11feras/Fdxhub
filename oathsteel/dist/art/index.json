@@ -80,5 +80,11 @@
    "sha": "f1f3e96fe77a39cd694978a76e2dbf7095a3113d69878990726111caeaa92b25",
    "size": 1501464
   }
+ },
+ "sets": {
+  "Arena": {
+   "sha": "a9fbf4417206a4aba5552d31c7b4d9ddbd559f2a9104d2b8918a240b979d84ac",
+   "size": 1632215
+  }
  }
 }

@@ -45,7 +45,7 @@ local function ask(...)
 	return nil
 end
 
--- several stretches of a hero file at once: { { at, size }, ... } becomes a list of buffers
+-- several stretches of a model file at once: { { at, size }, ... } becomes a list of buffers
 local function pull(hero, want)
 	local out, jobs = {}, {}
 	for i, w in want do
@@ -107,8 +107,13 @@ end
 
 -- an editable mesh of some triangles of m, moved so that `mid` is its middle.
 -- bones: { { name, frame in the modelling pose } } for a mesh that bends
-local function shape(m, corners, mid, bones)
+-- colours: a colour for every tint, where the mesh has tints
+local function shape(m, corners, mid, bones, colours)
 	local em = AssetService:CreateEditableMesh()
+	local paint = {}
+	if m.tint and colours then
+		for _, k in m.tint do paint[k] = paint[k] or em:AddColor(colours[k], 1) end
+	end
 	local bone = {}
 	for i, b in bones or {} do bone[i] = em:AddBone({ Name = b[1], CFrame = CF(-mid) * b[2], Virtual = false }) end
 	local n = #m.place
@@ -133,6 +138,7 @@ local function shape(m, corners, mid, bones)
 		if f then
 			em:SetFaceNormals(f, { no[x], no[y], no[z] })
 			em:SetFaceUVs(f, { uv[x], uv[y], uv[z] })
+			if next(paint) then em:SetFaceColors(f, { paint[m.tint[x]], paint[m.tint[y]], paint[m.tint[z]] }) end
 		end
 	end
 	return em
@@ -202,8 +208,17 @@ end
 
 local function unzip(b, info)
 	local out = EncodingService:DecompressBuffer(b, Enum.CompressionAlgorithm.Zstd)
-	assert(buffer.len(out) == info.raw, "a damaged piece of a hero file")
+	assert(buffer.len(out) == info.raw, "a damaged piece of a model file")
 	return out
+end
+
+-- Unpacking goes one job at a time: quicker for each, and less memory at once.
+local function alone(fn)
+	while busy do task.wait() end
+	busy, since = true, os.clock()
+	local ok, err = pcall(fn)
+	busy = false
+	if not ok then error(err, 0) end
 end
 
 -- a hero made from its file; fetches only what this skin still needs
@@ -218,9 +233,7 @@ local function unpack(hero, skin, t)
 	for i, k in names do want[i] = { head.parts[k].at, head.parts[k].size } end
 	local got = pull(hero, want)
 	if not got then return nil end
-	while busy do task.wait() end -- one at a time: quicker for each, and less memory at once
-	busy, since = true, os.clock()
-	local ok, err = pcall(function()
+	alone(function()
 		local colour
 		for i, k in names do
 			local info = head.parts[k]
@@ -251,8 +264,6 @@ local function unpack(hero, skin, t)
 		end
 		t.looks[skin] = surface(t.maps, colour)
 	end)
-	busy = false
-	if not ok then error(err, 0) end
 	return t
 end
 
@@ -405,6 +416,9 @@ end
 function Models.warm(hero, skin)
 	task.spawn(template, hero, skin or 1)
 end
+
+-- the tools, for the arena (Scenery)
+Models.Tools = { ask = ask, pull = pull, alone = alone, rest = rest, unzip = unzip, shape = shape, still = still, solid = solid, plain = plain, image = image, surface = surface }
 
 -- forgets everything, after the picture size changed
 function Models.clear()

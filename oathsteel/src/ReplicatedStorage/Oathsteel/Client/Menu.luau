@@ -356,7 +356,7 @@ function PAGES.Settings(self, p)
 		end })
 	end
 	-- only matters on devices that show the heroes wrong
-	cycle("HERO MODELS", "models", 3, { "Auto", "Jointed", "Simple" }, { "AUTO", "JOINTED", "SIMPLE" })
+	cycle("3D MODELS", "models", 3, { "Auto", "Jointed", "Simple" }, { "AUTO", "JOINTED", "SIMPLE" })
 	head(p, "CONTROLLER", 4)
 	cycle("GUARD MODE BUTTON", "lock", 5, { "Hold", "Toggle", "Always" }, { "HOLD", "PRESS ONCE", "ALWAYS ON" })
 	cycle("BUTTON SIGNS", "icons", 6, { "Auto", "PlayStation", "Xbox" }, { "AUTO", "PLAYSTATION", "XBOX" })

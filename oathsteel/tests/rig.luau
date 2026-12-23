@@ -101,6 +101,7 @@ return function(o)
 	end
 	pcall(roblox.implementProperty, "Workspace", "RigCamera", function() return cam end, function() end)
 	local workspace = ws
+	l.workspace, l.roblox = ws, roblox
 
 	local host = Inst.new("Folder")
 	host.Name = "Screen"

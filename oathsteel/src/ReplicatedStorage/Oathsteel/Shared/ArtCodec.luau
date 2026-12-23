@@ -1,6 +1,6 @@
 --!native
 --!optimize 2
--- OATHSTEEL: unpacks the hero files made by art/pack.py. Pictures are waves in 8 x 8 blocks (the way JPEG
+-- OATHSTEEL: unpacks the model files made by art/pack.py. Pictures are waves in 8 x 8 blocks (the way JPEG
 -- stores them), meshes are small steps from corner to corner. Pure maths, no services.
 -- `rest` is called often during long work, so the caller can give the frame back.
 local readu8, readi8, readu32 = buffer.readu8, buffer.readi8, buffer.readu32
@@ -30,7 +30,7 @@ local ZIG4 = table.create(16, 0)
 
 -- head of a file: returns the JSON text and where the blocks start
 function Codec.open(b: buffer): (string, number)
-	assert(buffer.len(b) > 8 and buffer.readstring(b, 0, 4) == "OSA2", "not a hero file")
+	assert(buffer.len(b) > 8 and buffer.readstring(b, 0, 4) == "OSA2", "not a model file")
 	local n = readu32(b, 4)
 	return buffer.readstring(b, 8, n), 8 + n
 end
@@ -221,14 +221,17 @@ end
 
 export type Mesh = {
 	place: { Vector3 }, normal: { Vector3 }, sheet: { Vector2 }, bones: { { number } }, weights: { { number } }, corners: { number }, lo: Vector3, hi: Vector3,
+	tint: { number }?,
 }
 
--- a mesh. bones: numbers of the bones in the head's list (1 = first) with their weights
-function Codec.mesh(src: buffer, info: { verts: number, tris: number, lo: { number }, step: number }, rest: (() -> ())?): Mesh
+-- a mesh. bones: numbers of the bones in the head's list (1 = first) with their weights.
+-- Things that stand still have a tint for every corner instead (0 to 255)
+function Codec.mesh(src: buffer, info: { verts: number, tris: number, lo: { number }, step: number, tint: boolean? }, rest: (() -> ())?): Mesh
 	local n, t = info.verts, info.tris
 	local step, lx, ly, lz = info.step, info.lo[1], info.lo[2], info.lo[3]
 	local place, normal, sheet = table.create(n), table.create(n), table.create(n)
-	local bones, weights = table.create(n), table.create(n)
+	local still = info.tint == true
+	local bones, weights, tint = table.create(if still then 0 else n), table.create(if still then 0 else n), table.create(if still then n else 0, 0)
 	local corners = table.create(t * 3, 0)
 	local x, y, z, u, v, p, q = 0, 0, 0, 0, 0, 0, 0
 	local function un(at: number, i: number): number
@@ -256,6 +259,10 @@ function Codec.mesh(src: buffer, info: { verts: number, tris: number, lo: { numb
 			fx, fy = if fx >= 0 then fx + fz else fx - fz, if fy >= 0 then fy + fz else fy - fz
 		end
 		normal[i + 1] = Vector3.new(fx, fy, fz).Unit
+		if still then
+			tint[i + 1] = readu8(src, atj + i)
+			continue
+		end
 		local b, w = {}, {}
 		local w2, w3, w4 = readu8(src, atw + i), readu8(src, atw + n + i), readu8(src, atw + n * 2 + i)
 		b[1], w[1] = readu8(src, atj + i) + 1, (255 - w2 - w3 - w4) / 255
@@ -264,13 +271,13 @@ function Codec.mesh(src: buffer, info: { verts: number, tris: number, lo: { numb
 		if w4 > 0 then b[4], w[4] = readu8(src, atj + n * 3 + i) + 1, w4 / 255 end
 		bones[i + 1], weights[i + 1] = b, w
 	end
-	local at, high = n * 19, 0
+	local at, high = n * (if still then 13 else 19), 0
 	for i = 0, t * 3 - 1 do
 		local c = readu8(src, at + i) + readu8(src, at + t * 3 + i) * 256
 		corners[i + 1] = high - c + 1
 		if c == 0 then high += 1 end
 	end
-	return { place = place, normal = normal, sheet = sheet, bones = bones, weights = weights, corners = corners, lo = Vector3.new(lx, ly, lz), hi = Vector3.new(hx, hy, hz) }
+	return { place = place, normal = normal, sheet = sheet, bones = bones, weights = weights, corners = corners, lo = Vector3.new(lx, ly, lz), hi = Vector3.new(hx, hy, hz), tint = if still then tint else nil }
 end
 
 export type Piece = { corners: { number }, blend: { { number } } }

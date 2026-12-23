@@ -177,14 +177,16 @@ def unocta(q):
     return n / np.linalg.norm(n, axis=1, keepdims=True)
 
 
-def mesh(V, T, UV, N, W):
-    """returns bytes and head. Order of rows: places 3 x 2, sheet 2 x 2, normals 2, joints 4, weights 3, corners 2"""
+def mesh(V, T, UV, N, W=None, C=None):
+    """returns bytes and head. Order of rows: places 3 x 2, sheet 2 x 2, normals 2, joints 4, weights 3, corners 2.
+    With C (a number below 256 for every corner, its tint) in place of W: one row of tints instead of joints and
+    weights, and the sheet may repeat up to four times"""
     T, old = order(T.astype(np.int64), len(V))
-    V, UV, N, W = V[old], UV[old], N[old], W[old]
+    V, UV, N = V[old], UV[old], N[old]
     lo = V.min(0)
     step = float((V.max(0) - lo).max() / 16383)
     p = np.round((V - lo) / step).astype(int)
-    u = np.round(np.clip(UV, 0, 1) * 8192).astype(int)
+    u = np.round(np.clip(UV, 0, 1 if C is None else 3.999) * 8192).astype(int)
     n = octa(N)
     raw = b""
     for c in range(3):
@@ -193,13 +195,17 @@ def mesh(V, T, UV, N, W):
         raw += two(zigzag(np.diff(u[:, c], prepend=0)))
     for c in range(2):
         raw += (np.diff(n[:, c], prepend=0) & 255).astype(np.uint8).tobytes()
-    top = np.argsort(-W, 1, kind="stable")[:, :4]
-    w = np.take_along_axis(W, top, 1)
-    w = w / w.sum(1, keepdims=True)
-    q = np.floor(w * 255 + 1e-6).astype(int)
-    q[:, 0] += 255 - q.sum(1)
-    top = np.where(q > 0, top, 0)
-    raw += top.astype(np.uint8).T.tobytes() + q[:, 1:].astype(np.uint8).T.tobytes()
+    if C is not None:
+        raw += C[old].astype(np.uint8).tobytes()
+    else:
+        W = W[old]
+        top = np.argsort(-W, 1, kind="stable")[:, :4]
+        w = np.take_along_axis(W, top, 1)
+        w = w / w.sum(1, keepdims=True)
+        q = np.floor(w * 255 + 1e-6).astype(int)
+        q[:, 0] += 255 - q.sum(1)
+        top = np.where(q > 0, top, 0)
+        raw += top.astype(np.uint8).T.tobytes() + q[:, 1:].astype(np.uint8).T.tobytes()
     # corners: how far back the vertex is, counted from the newest one; 0 is a new vertex
     code, high = np.empty(T.size, np.int64), 0
     for i, v in enumerate(T.ravel().tolist()):
@@ -208,6 +214,8 @@ def mesh(V, T, UV, N, W):
             high += 1
     raw += two(code)
     head = dict(verts=len(V), tris=len(T), lo=[round(float(x), 6) for x in lo], step=round(step, 9))
+    if C is not None:
+        head["tint"] = True
     return raw, head
 
 
@@ -227,9 +235,12 @@ def unmesh(raw, head):
     V = np.stack([np.cumsum(un(pair(n))) for _ in range(3)], 1) * head["step"] + np.array(head["lo"])
     UV = np.stack([np.cumsum(un(pair(n))) for _ in range(2)], 1) / 8192
     N = unocta(np.stack([(np.cumsum(row(n)) + 128) % 256 - 128 for _ in range(2)], 1))
-    J = np.stack([row(n) for _ in range(4)], 1)
-    w = np.stack([row(n) for _ in range(3)], 1)
-    Q = np.concatenate([255 - w.sum(1, keepdims=True), w], 1) / 255
+    if head.get("tint"):
+        J, Q = row(n), None
+    else:
+        J = np.stack([row(n) for _ in range(4)], 1)
+        w = np.stack([row(n) for _ in range(3)], 1)
+        Q = np.concatenate([255 - w.sum(1, keepdims=True), w], 1) / 255
     code = pair(t * 3)
     T, high = np.empty(t * 3, int), 0
     for i, c in enumerate(code.tolist()):

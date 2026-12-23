@@ -24,6 +24,8 @@ return function(l, roblox)
 		function m.AddTriangle(_, a, b, c) assert(m.v[a - 5000] and m.v[b - 5000] and m.v[c - 5000]) m.f += 1 return m.f end
 		function m.SetFaceNormals(_, _, t) assert(#t == 3 and t[1] <= m.n) end
 		function m.SetFaceUVs(_, _, t) assert(#t == 3 and t[1] <= m.uv) end
+		function m.AddColor(_, c, a) assert(typeof(c) == "Color3" and a == 1 and c.R <= 1 and c.G <= 1 and c.B <= 1) m.colours = (m.colours or 0) + 1 return m.colours end
+		function m.SetFaceColors(_, _, t) assert(#t == 3) for _, c in t do assert(c >= 1 and c <= m.colours) end m.painted = (m.painted or 0) + 1 end
 		table.insert(w.meshes, m)
 		return m
 	end
@@ -45,6 +47,10 @@ return function(l, roblox)
 		assert(alive(c), "content of a destroyed mesh")
 		w.parts += 1
 		local p = roblox.Instance.new("MeshPart")
+		local lo, hi = roblox.Vector3.one * 1e6, roblox.Vector3.one * -1e6
+		for _, v in (c.opaque or c.object).v do lo, hi = lo:Min(v), hi:Max(v) end
+		assert(((lo + hi) / 2).Magnitude < 0.01, "the mesh is not around its middle")
+		p.Size = hi - lo
 		-- "still": only editable copies bend; "never": this engine bends no mesh at all
 		local bones = #(c.opaque or c.object).bones > 0
 		p.HasSkinnedMesh = bones and not (l.o.stiff == "never" or l.o.stiff == "still" and c.opaque ~= nil)
@@ -52,7 +58,7 @@ return function(l, roblox)
 	end
 	function A.CreateSurfaceAppearanceAsync(_, set)
 		l.sleep(0.02)
-		assert(set.ColorMap and set.NormalMap and set.RoughnessMap and set.MetalnessMap, "a map is missing")
+		assert(set.ColorMap and set.NormalMap and set.RoughnessMap, "a map is missing") -- stone has no metal in it
 		for _, c in set do assert(alive(c), "content of a destroyed image") end
 		w.looks += 1
 		return roblox.Instance.new("SurfaceAppearance")

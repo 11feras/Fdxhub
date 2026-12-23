@@ -11,6 +11,7 @@ local Drills = require(Shared.Drills)
 local Forge = require(script.Parent.MeshForge)
 local Builder = require(script.Parent.HeroBuilder)
 local Models = require(script.Parent.Models)
+local Scenery = require(script.Parent.Scenery)
 local Animator = require(script.Parent.Animator)
 local World = require(script.Parent.World)
 local Audio = require(script.Parent.AudioKit)
@@ -101,6 +102,7 @@ end
 function Core:dark(time, hold)
 	self.shutAt = self.clock
 	self.curtain:close(time, hold)
+	if hold then Scenery.show() end
 end
 -- the player picked up a pad, the mouse or touched the screen: every sign on the screen follows
 function Core:device(d)
@@ -120,6 +122,7 @@ function Core:apply(name, v)
 	elseif name == "models" then
 		if Models.Kind == v then return end
 		Models.Kind = v
+		if v == "Simple" then Scenery.hide() elseif self.shown then Scenery.warm() end
 		self:rebuild()
 	elseif name == "icons" then
 		Glyph.style = v
@@ -158,6 +161,7 @@ function Core:quality(name)
 	local q = World.quality(name)
 	self.fx.amount = q.Particles
 	self.low = name == "Low"
+	Scenery.detail(self.low)
 	-- on a small screen nobody can tell half-size pictures from full ones
 	local half = self.low or self.env.touch and name ~= "Ultra"
 	if Forge.Segments ~= q.Segments or Models.Half ~= half then
@@ -194,6 +198,7 @@ function Core:display(id, skin)
 		end
 		self.shown = true
 		self.menu:loading(false)
+		Scenery.warm() -- the arena follows as soon as there is somebody to look at
 		if self.model then
 			self.model:destroy()
 			self.fx:burst("dust", Config.Stage + V3(0, 1.2, 0), V3(0, 1, 0), 10)
@@ -303,7 +308,9 @@ function on.match(self, m)
 			left = left - 1
 		end)
 	end
-	while left > 0 or os.clock() - got < 1.7 do task.wait() end
+	-- alone nobody else has to wait, so the arena may finish too
+	while left > 0 or os.clock() - got < 1.7 or self:alone() and Scenery.coming() and os.clock() - got < 14 do task.wait() end
+	Scenery.show()
 	self:clear()
 	if self.model then self.model:destroy() self.model = nil end
 	self.modelId = nil
@@ -385,6 +392,7 @@ end
 function on.round(self, m)
 	self.score = m.score
 	self.hud:score(m.score, m.round)
+	if self.curtain.shut then Scenery.show() end
 	self:intro(m.round, m.intro)
 	self.curtain:open(0.35)
 end
@@ -1132,7 +1140,21 @@ function Core:step(dt)
 	-- stays shut for long
 	if self.curtain.shut and not self.entering then
 		local waited = self.clock - self.shutAt
-		if self.state == "menu" and (self.model and self.profileIn and waited > 0.25 or waited > 8) or self.state == "match" and waited > 3 then self.curtain:open(0.5) end
+		local go = self.state == "match" and waited > 3
+		if self.state == "menu" then
+			-- the first look at the game should be the real hall, but not at any price
+			local still = Scenery.state == "none" or Scenery.coming()
+			go = self.model and self.profileIn and waited > 0.25 and (not Scenery.coming() or waited > 8) or waited > (still and 12 or 8)
+			self.curtain:progress(self.model and 0.4 + 0.6 * Scenery.done or 0.4 * math.min(waited / 4, 1))
+		end
+		if go then
+			Scenery.show()
+			self.curtain:open(0.5)
+		end
+	elseif self.state == "menu" and Scenery.waiting() and not self.entering then
+		-- ready later than hoped: a short blink hides the change
+		self:dark(0.2)
+		self.shutAt = self.clock + 0.05
 	end
 	if self.state == "menu" then
 		self.input:step(dt)

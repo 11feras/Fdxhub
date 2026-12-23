@@ -35,6 +35,16 @@ function Curtain:title()
 	Ui.emblem(self.card, "Oath", 104, C.gold, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -116) })
 	Ui.text({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -6), Size = UDim2.fromOffset(690, 90), Text = "OATHSTEEL", FontFace = Ui.Title, TextSize = 84, TextWrapped = false, Parent = self.card })
 	Ui.text({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 54), Size = UDim2.fromOffset(690, 30), Text = "FIVE NATIONS. ONE BROKEN SWORD.", FontFace = Ui.Bold, TextSize = 16, TextColor3 = C.gold, TextWrapped = false, Parent = self.card })
+	local track = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 96), Size = UDim2.fromOffset(260, 3), BackgroundColor3 = C.line, ClipsDescendants = true, Parent = self.card })
+	self.bar = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.gold, Parent = track })
+	self.share = 0
+end
+
+-- how far the loading is, 0 to 1; never goes back
+function Curtain:progress(v)
+	if not self.bar or not self.bar.Parent then return end
+	self.share = math.max(self.share, math.clamp(v, 0, 1))
+	self.bar.Size = UDim2.fromScale(self.share, 1)
 end
 
 -- sides: { mine = { {hero, name, color, sign}, ... }, foes = { ... }, note }

@@ -1,5 +1,5 @@
 """Packs the game so that Studio can fetch and unpack it by itself: dist/oathsteel.json holds the scripts and the
-list of hero files (dist/art, made by art/pack.py). The hero files are also written as text to build/art, from where
+list of model files (dist/art, made by art/pack.py). The hero files are also written as text to build/art, from where
 `rojo build -o Oathsteel.rbxl` puts them into a ready place."""
 import base64
 import hashlib
@@ -21,7 +21,8 @@ for top, _, files in sorted(os.walk(ROOT + "/src")):
 version = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
 # a text value in Studio holds 200000 characters; four characters carry three bytes
 PIECE = 200000
-index = json.load(open(ROOT + "/dist/art/index.json"))["heroes"]
+index = json.load(open(ROOT + "/dist/art/index.json"))
+index = {**index["heroes"], **index["sets"]}
 art = {}
 for hero, about in sorted(index.items()):
     blob = open(f"{ROOT}/dist/art/{hero}.bin", "rb").read()
@@ -41,4 +42,4 @@ for hero, about in sorted(index.items()):
 os.makedirs(ROOT + "/dist", exist_ok=True)
 data = dict(version=version, count=len(out), bytes=sum(len(s["src"].encode()) for s in out), scripts=out, art=art)
 json.dump(data, open(ROOT + "/dist/oathsteel.json", "w", encoding="utf8"), ensure_ascii=False, separators=(",", ":"))
-print(version, len(out), "scripts", os.path.getsize(ROOT + "/dist/oathsteel.json"), "bytes,", len(art), "heroes", sum(a["size"] for a in art.values()), "bytes")
+print(version, len(out), "scripts", os.path.getsize(ROOT + "/dist/oathsteel.json"), "bytes,", len(art), "model files", sum(a["size"] for a in art.values()), "bytes")

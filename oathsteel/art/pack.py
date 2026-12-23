@@ -1,6 +1,6 @@
-"""One file per hero for the game: mesh, bones, weights and maps, made small.
+"""One file per hero for the game: mesh, bones, weights and maps, made small. The arena is a file like that too.
 
-    python pack.py [Hero ...]     reads the finished maps, writes ../dist/art/<Hero>.bin and index.json
+    python pack.py [Hero ...] [Arena]     reads the finished maps, writes ../dist/art/<Hero>.bin and index.json
 
 File: "OSA2", u32 length of the head, the head as JSON, then blocks of Zstandard data the head points to."""
 import hashlib
@@ -77,9 +77,29 @@ def pack(name):
     return dict(size=len(blob), sha=hashlib.sha256(blob).hexdigest())
 
 
+def arena():
+    """the stones of arena.py, their two textures and the list of where everything stands"""
+    d, z = json.load(open(f"{OUT}/arena.json")), np.load(f"{OUT}/arena.npz")
+    p = Pack(dict(hues=d["hues"], look={k: v["mat"] for k, v in d["look"].items()}, place=d["place"]))
+    for name in d["look"]:
+        raw, info = codec.mesh(*(z[f"{name}.{k}"] for k in ("V", "T", "UV", "N")), C=z[f"{name}.C"])
+        p.add(name, raw, kind="mesh", **info)
+    for k in ("stone", "pave"):
+        for m, kind, fine in (("color", "colour", 1.2), ("normal", "normal", 1.6), ("rough", "grey", 1.2)):
+            a = image(k, m, 512 if m == "rough" else None, "L" if m == "rough" else "RGB")
+            p.add(k + "_" + m, codec.picture(a[..., :2] if m == "normal" else a, kind, fine), kind=kind, w=a.shape[1], h=a.shape[0])
+    blob = p.write(os.path.join(DIST, "Arena.bin"))
+    print("Arena", len(blob), "bytes", {k: v["size"] for k, v in p.head["parts"].items()}, flush=True)
+    return dict(size=len(blob), sha=hashlib.sha256(blob).hexdigest())
+
+
 if __name__ == "__main__":
     path = os.path.join(DIST, "index.json")
     index = json.load(open(path)) if os.path.exists(path) else dict(heroes={})
-    for name in sys.argv[1:] or SCALE:
-        index["heroes"][name] = pack(name)
+    index.setdefault("sets", {})
+    for name in sys.argv[1:] or [*SCALE, "Arena"]:
+        if name == "Arena":
+            index["sets"][name] = arena()
+        else:
+            index["heroes"][name] = pack(name)
     json.dump(index, open(path, "w"), indent=1, sort_keys=True)
