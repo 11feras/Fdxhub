@@ -1,5 +1,6 @@
 -- OATHSTEEL: the Cinder Causeway duel ring and the live menu set. build() is run once in edit mode
--- so the map is saved with the place; at run time only quality() and mood() are used.
+-- so the map is saved with the place; at run time only quality() and mood() are used. A place file made
+-- outside Studio (tools/place.luau) holds the stones but no terrain: the server adds it with land().
 local Lighting = game:GetService("Lighting")
 local Config = require(script.Parent.Parent.Shared.Config)
 local Heroes = require(script.Parent.Parent.Shared.Heroes)
@@ -99,7 +100,7 @@ function World.isLedge(a)
 	return (a >= -0.42 and a <= 0.42) or a >= 2.72 or a <= -2.72
 end
 
-function World.build()
+function World.build(bare)
 	local old = workspace:FindFirstChild("OathWorld")
 	if old then old:Destroy() end
 	local root = Instance.new("Folder")
@@ -222,8 +223,14 @@ function World.build()
 		s.Parent = lamp
 	end
 	root.Parent = workspace
+	if not bare then World.land() end
+	World.mood("arena")
+	return root
+end
 
-	-- lava far below and mountains around
+-- lava far below and mountains around
+function World.land()
+	local rng = Random.new(78)
 	local T = workspace.Terrain
 	T:Clear()
 	T:FillBlock(CF(0, -74, 0), V3(620, 14, 620), M.CrackedLava)
@@ -241,8 +248,7 @@ function World.build()
 	T:SetMaterialColor(M.CrackedLava, Color3.fromRGB(255, 92, 28))
 	T:SetMaterialColor(M.Rock, Color3.fromRGB(74, 66, 72))
 	T:SetMaterialColor(M.Basalt, Color3.fromRGB(48, 42, 48))
-	World.mood("arena")
-	return root
+	workspace.OathWorld:SetAttribute("Land", true)
 end
 
 local function fx(class)

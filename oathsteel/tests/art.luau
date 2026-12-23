@@ -1,12 +1,29 @@
 -- the hero models from the server's files to moving bones, through the real loader and the real remote
+--   lune run art.luau [never|still|broken]
+-- never: an engine that bends no mesh; still: only editable copies bend; broken: no editable meshes at all
 local rig = require("./rig")
+local how = require("@lune/process").args[1]
 local C = "ReplicatedStorage/Oathsteel/Client/"
-local l = rig({ art = true, lag = 0.04, jitter = 0.01, w = 1280, h = 720, limit = 8 })
+local l = rig({ art = true, lag = 0.04, jitter = 0.01, w = 1280, h = 720, limit = how == "broken" and 0 or 8, stiff = how, allow = how == "broken" and "using the simple ones" })
 local Models = l.cache[C .. "Models"]
 assert(l.run(30, function() return l.core.model ~= nil end), "no hero in the menu")
 print("first hero after", l.clock, "asked", l.sent.Art, "most editable objects at once", l.workshop.most)
 local function check(r)
+	if how == "broken" then assert(not r.apply, "a real model without editable meshes?") return end
 	assert(r.apply, r.hero.id .. " is a simple body")
+	if how == "never" then
+		local n, far = 0, 0
+		for _, p in r.model:GetChildren() do
+			if p.Name == "Limb" then
+				n += 1
+				assert(p:IsA("MeshPart") and p:FindFirstChildOfClass("SurfaceAppearance"), "a bare limb")
+			end
+		end
+		assert(n > 30 and n < 90, n .. " limbs")
+		for _, w in r.root:GetChildren() do if w.Name == "Limb" then far = math.max(far, w.C0.Position.Magnitude) end end
+		assert(far > 2 and far < 9, "limbs are " .. far .. " away")
+		return
+	end
 	local body = r.model:FindFirstChild("Body")
 	assert(body and body:IsA("MeshPart") and body:FindFirstChildOfClass("SurfaceAppearance"), "no body")
 	local n = 0
@@ -24,6 +41,17 @@ local function check(r)
 	for _, k in { "Chest", "Head", "WeapR", "WeapL" } do assert((r.root[k].C0.Position - r.w[k].C0.Position).Magnitude < 1e-3) end
 end
 check(l.core.model)
+if how then
+	-- the other ways only have to reach a fight and look right there
+	l.run(1)
+	l.press("FIGHT")
+	assert(l.run(60, function() return l.core.phase == "fight" end), "the fight did not start")
+	l.run(2)
+	for _, e in l.core.rigs do check(e.rig) end
+	assert(#l.errors == 0, table.concat(l.errors, "\n"))
+	print("art ok", how, "parts", l.workshop.parts, "open", l.workshop.open, "most", l.workshop.most, "after", l.clock)
+	return
+end
 local m = l.workshop.meshes[1]
 print("mesh", #m.v, "vertices", m.f, "triangles", m.skinned, "skinned", "images", #l.workshop.images)
 assert(m.skinned == #m.v)

@@ -65,8 +65,20 @@ function Curtain:versus(sides)
 	local mark = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.44), Size = UDim2.fromOffset(58, 58), Rotation = 45, BackgroundColor3 = C.ink, ZIndex = 3, Parent = self.card }, { Ui.stroke(C.gold, 2.5, 0) })
 	Ui.text({ Size = UDim2.fromScale(1, 1), Rotation = -45, Text = "VS", FontFace = Ui.Title, TextSize = 28, TextColor3 = C.gold, ZIndex = 4, Parent = mark })
 	if sides.note then Ui.text({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.44, 100), Size = UDim2.new(0.9, 0, 0, 26), Text = sides.note, FontFace = Ui.Bold, TextSize = 15, TextColor3 = C.gold, Parent = self.card }) end
+	self.word = Ui.text({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.44, 134), Size = UDim2.new(0.9, 0, 0, 20), Text = "", FontFace = Ui.Bold, TextSize = 12, TextColor3 = C.dim, Parent = self.card })
+	local track = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.44, 160), Size = UDim2.fromOffset(220, 3), BackgroundColor3 = C.line, ClipsDescendants = true, Parent = self.card })
+	self.glint = new("Frame", { Position = UDim2.fromScale(-0.3, 0), Size = UDim2.fromScale(0.3, 1), BackgroundColor3 = C.gold, Parent = track })
 	self.tip = self.tip % #Curtain.Tips + 1
 	Ui.text({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -40), Size = UDim2.new(0.86, 0, 0, 56), Text = Glyph.text(Curtain.Tips[self.tip]), RichText = true, TextSize = 18, TextColor3 = C.text, Parent = self.card })
+end
+
+-- a word on what the screen is waiting for
+function Curtain:say(text)
+	if self.word and self.word.Parent then self.word.Text = text end
+end
+-- keeps a small light running, so a long wait never looks like a stopped game
+function Curtain:step(clock)
+	if self.shut and self.glint and self.glint.Parent then self.glint.Position = UDim2.fromScale(-0.3 + clock * 0.8 % 1 * 1.3, 0) end
 end
 
 -- hold = return only once the screen is dark

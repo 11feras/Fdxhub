@@ -273,4 +273,145 @@ function Codec.mesh(src: buffer, info: { verts: number, tris: number, lo: { numb
 	return { place = place, normal = normal, sheet = sheet, bones = bones, weights = weights, corners = corners, lo = Vector3.new(lx, ly, lz), hi = Vector3.new(hx, hy, hz) }
 end
 
+export type Piece = { corners: { number }, blend: { { number } } }
+
+-- For engines that cannot bend a mesh: cuts it into stiff pieces. Weights are rounded to quarters, and
+-- all corners with the same mix of bones move as one piece. Edges between very different mixes are
+-- halved first (the new corners are added to m), and a triangle between pieces goes to each of them, so
+-- the joints stay closed. blend: { { bone, share }, ... }
+function Codec.pieces(m: Mesh, rest: (() -> ())?): { Piece }
+	local place, normal, sheet, bones, weights, corners = m.place, m.normal, m.sheet, m.bones, m.weights, m.corners
+	local mixes: { { number } }, byKey, of = {}, {}, table.create(#place) -- a mix: quarters for each bone number
+	local function mix(i: number): number
+		local ids, w = bones[i], weights[i]
+		local q, left = {}, 4
+		for k = 1, #ids do
+			q[k] = floor(w[k] * 4 + 1e-6)
+			left -= q[k]
+		end
+		for _ = 1, left do
+			local best, most = 1, -9
+			for k = 1, #ids do
+				local r = w[k] * 4 - q[k]
+				if r > most then best, most = k, r end
+			end
+			q[best] += 1
+		end
+		local code = 0
+		for k = 1, #ids do code += q[k] * 5 ^ (ids[k] - 1) end
+		local n = byKey[code]
+		if not n then
+			local all = table.create(20, 0)
+			for k = 1, #ids do all[ids[k]] = q[k] end
+			n = #mixes + 1
+			mixes[n], byKey[code] = all, n
+		end
+		return n
+	end
+	for i = 1, #place do
+		if i % 512 == 0 and rest then rest() end
+		of[i] = mix(i)
+	end
+	local gaps: { [number]: number } = {}
+	local function gap(a: number, b: number): number
+		if a == b then return 0 end
+		local key = min(a, b) * 4096 + max(a, b)
+		local g = gaps[key]
+		if not g then
+			g = 0
+			for k = 1, 20 do g += math.abs(mixes[a][k] - mixes[b][k]) end
+			g /= 2
+			gaps[key] = g
+		end
+		return g
+	end
+	-- the middle of an edge; both triangles at the edge get the same one. nil: the edge stays whole
+	local halves: { [number]: number } = {}
+	local function half(a: number, b: number): number?
+		local g = gap(of[a], of[b])
+		if g == 0 then return nil end
+		local key = min(a, b) * 262144 + max(a, b)
+		local got = halves[key]
+		if got then return if got > 0 then got else nil end
+		local long = (place[a] - place[b]).Magnitude
+		if long < 0.1 or long * g < 0.3 then
+			halves[key] = 0
+			return nil
+		end
+		local n = #place + 1
+		local sum: { [number]: number }, ids, w = {}, {}, {}
+		for _, i in { a, b } do for k, id in bones[i] do sum[id] = (sum[id] or 0) + weights[i][k] / 2 end end
+		for id, s in sum do
+			ids[#ids + 1] = id
+			w[#w + 1] = s
+		end
+		place[n], sheet[n], bones[n], weights[n] = (place[a] + place[b]) / 2, (sheet[a] + sheet[b]) / 2, ids, w
+		local up = normal[a] + normal[b]
+		normal[n] = if up.Magnitude > 0.01 then up.Unit else normal[a]
+		of[n], halves[key] = mix(n), n
+		return n
+	end
+	local done, todo = table.create(#corners), table.clone(corners)
+	local turns = 0
+	while #todo > 0 do
+		turns += 1
+		if turns % 256 == 0 and rest then rest() end
+		local n = #todo
+		local a, b, c = todo[n - 2], todo[n - 1], todo[n]
+		todo[n], todo[n - 1], todo[n - 2] = nil, nil, nil
+		local ab, bc, ca = half(a, b), half(b, c), half(c, a)
+		local new: { number }?
+		if ab and bc and ca then new = { a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca }
+		elseif ab and bc then new = { a, ab, c, ab, bc, c, ab, b, bc }
+		elseif bc and ca then new = { b, bc, a, bc, ca, a, bc, c, ca }
+		elseif ca and ab then new = { c, ca, b, ca, ab, b, ca, a, ab }
+		elseif ab then new = { a, ab, c, ab, b, c }
+		elseif bc then new = { b, bc, a, bc, c, a }
+		elseif ca then new = { c, ca, b, ca, a, b } end
+		if new then for _, i in new do todo[#todo + 1] = i end
+		else
+			n = #done
+			done[n + 1], done[n + 2], done[n + 3] = a, b, c
+		end
+	end
+	-- very small pieces join the one that moves most like them
+	local count = table.create(#mixes, 0)
+	for i = 1, #place do count[of[i]] += 1 end
+	local to = table.create(#mixes, 0)
+	for a = 1, #mixes do
+		to[a] = a
+		if count[a] < 40 then
+			local best = math.huge
+			for b = 1, #mixes do
+				if count[b] >= 40 and gap(a, b) < best then to[a], best = b, gap(a, b) end
+			end
+			if best > 1 then to[a] = a end
+		end
+	end
+	local out: { Piece }, slot = {}, {}
+	local function add(k: number, a: number, b: number, c: number)
+		local s = slot[k]
+		if not s then
+			s = #out + 1
+			slot[k] = s
+			local blend = {}
+			for id = 1, 20 do if mixes[k][id] > 0 then blend[#blend + 1] = { id, mixes[k][id] / 4 } end end
+			table.sort(blend, function(x, y) return x[2] > y[2] end)
+			out[s] = { corners = {}, blend = blend }
+		end
+		local l = out[s].corners
+		local n = #l
+		l[n + 1], l[n + 2], l[n + 3] = a, b, c
+	end
+	for i = 1, #done, 3 do
+		if i % 1536 == 1 and rest then rest() end
+		local a, b, c = done[i], done[i + 1], done[i + 2]
+		local x, y, z = to[of[a]], to[of[b]], to[of[c]]
+		add(x, a, b, c)
+		if y ~= x then add(y, a, b, c) end
+		if z ~= x and z ~= y then add(z, a, b, c) end
+	end
+	return out
+end
+
 return Codec

@@ -44,7 +44,11 @@ return function(l, roblox)
 		l.sleep(0.02)
 		assert(alive(c), "content of a destroyed mesh")
 		w.parts += 1
-		return roblox.Instance.new("MeshPart")
+		local p = roblox.Instance.new("MeshPart")
+		-- "still": only editable copies bend; "never": this engine bends no mesh at all
+		local bones = #(c.opaque or c.object).bones > 0
+		p.HasSkinnedMesh = bones and not (l.o.stiff == "never" or l.o.stiff == "still" and c.opaque ~= nil)
+		return p
 	end
 	function A.CreateSurfaceAppearanceAsync(_, set)
 		l.sleep(0.02)

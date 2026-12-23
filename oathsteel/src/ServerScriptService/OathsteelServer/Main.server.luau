@@ -12,8 +12,10 @@ local Story = require(Root.Shared.Story)
 local Remotes = Root.Remotes
 
 Players.CharacterAutoLoads = false -- the game draws its own warriors, never Roblox avatars
--- the arena is saved in the place; rebuild it if someone deleted it or synced code only
-if not workspace:FindFirstChild("OathWorld") then require(Root.Client.World).build() end
+-- the arena is saved in the place; rebuild what is missing if someone deleted it or synced code only
+local World = require(Root.Client.World)
+if not workspace:FindFirstChild("OathWorld") then World.build()
+elseif not workspace.OathWorld:GetAttribute("Land") then task.defer(World.land) end
 
 Remotes.Art.OnServerInvoke = ArtStore.answer
 
@@ -103,8 +105,8 @@ Remotes.Lobby.OnServerEvent:Connect(function(player, what, data)
 		if type(data) == "number" and Guard.allow(player, "ping", 3, 1) then Remotes.Event:FireClient(player, "pong", data) end
 		return
 	end
-	-- stopping, resuming and leaving have their own budget: a busy menu must never freeze a fight
-	if what == "pause" or what == "leave" then
+	-- entering, stopping, resuming and leaving have their own budget: a busy menu must never freeze a fight
+	if what == "pause" or what == "leave" or what == "ready" then
 		if not Guard.allow(player, "room", 8, 3) then return end
 	elseif not Guard.allow(player, "lobby", 8, 2) then
 		return
@@ -138,6 +140,9 @@ Remotes.Lobby.OnServerEvent:Connect(function(player, what, data)
 		else
 			open(r.mode, { ticket }, r.level, r.foe)
 		end
+	elseif what == "ready" then
+		local m = matchOf[player]
+		if m then m:loaded(player) end
 	elseif what == "leave" then
 		leave(player)
 		net.event(player, "lobby", { left = true })

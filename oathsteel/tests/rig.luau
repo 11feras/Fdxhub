@@ -330,7 +330,7 @@ return function(o)
 	env.workspace, env.Instance, env.task, env.os, env.shared = workspace, Inst, task, os2, {}
 	env.Random = { new = Random_new }
 	env.TweenInfo = { new = function(...) return { ... } end }
-	env.warn = function(...) local t = {} for _, x in { ... } do t[#t + 1] = tostring(x) end local m = table.concat(t, " ") if not m:find("Mesh API unavailable") then table.insert(l.warns, m) end end
+	env.warn = function(...) local t = {} for _, x in { ... } do t[#t + 1] = tostring(x) end local m = table.concat(t, " ") if not m:find("Mesh API unavailable") and not (o.allow and m:find(o.allow)) then table.insert(l.warns, m) end end
 	env.tick, env.gcinfo = function() return l.clock end, function() return 0 end
 	local sources = {}
 	local function scan(dir)

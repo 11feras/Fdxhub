@@ -37,6 +37,8 @@ function Match.new(id, modeName, seats, net)
 			BotBrain.shape(self.fighters[i], self.bots[#self.bots].level)
 		end
 	end
+	self.loading, self.patience = {}, self:solo() and Config.LoadAlone or Config.LoadTogether
+	for _, seat in seats do if seat.player then self.loading[seat.player] = true end end
 	self:startRound()
 	return self
 end
@@ -82,6 +84,17 @@ function Match:begin()
 			self.net.event(seat.player, "match", { mode = self.modeName, you = seat.slot, roster = self:roster(), score = self.score, round = self.round, intro = self.clock })
 		end
 	end
+end
+
+-- a player's screen has built every fighter; the entrance starts for all at once, with the slowest one
+function Match:loaded(player)
+	if not self.loading then return end
+	self.loading[player] = nil
+	if next(self.loading) == nil then self:enter() end
+end
+function Match:enter()
+	self.loading = nil
+	self:send("enter", { round = self.round, intro = self.clock })
 end
 
 function Match:startRound()
@@ -182,6 +195,11 @@ function Match:tick(dt)
 end
 
 function Match:step(dt)
+	if self.loading then
+		self.patience = self.patience - dt
+		if self.patience > 0 then return end
+		self:enter()
+	end
 	if self.paused then return end
 	self.acc = math.min(self.acc + dt, 0.25)
 	while self.acc >= Config.Tick and not self.over do
@@ -226,6 +244,7 @@ function Match:leave(player)
 	self.sim:setMove(seat.id, 0, 0, false)
 	self.bots[#self.bots + 1] = BotBrain.new(seat.id, 5, os.time())
 	self:send("swap", { slot = seat.slot })
+	self:loaded(player)
 	for _, s in self.seats do
 		if s.player then return end
 	end

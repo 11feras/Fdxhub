@@ -12,6 +12,8 @@ local CF, V3 = CFrame.new, Vector3.new
 local Models = {}
 Models.Half = false -- pictures at half size, for small screens and weak devices
 Models.Budget = 0.008 -- seconds of unpacking per frame
+Models.Hurry = false -- true while the screen is dark: nothing moves, so more of the frame may be used
+Models.Kind = "Auto" -- "Jointed": bodies in pieces, "Simple": no real models
 Models.Keep = 8 -- heroes kept ready
 Models.Chunk = 98304
 Models.Off = nil -- why the models cannot be used here
@@ -22,9 +24,10 @@ Models.Dim = { Hip = 3.22, Waist = 0.42, Neck = 1.58, Shoulder = V3(0.78, 1.26, 
 local HOLD = { "Chest", "Head", "WeapR", "WeapL" } -- bones that carry lights, sparks and loose pieces
 local ready, order, building = {}, {}, {}
 local busy, since = false, 0
+local stiff = false -- this engine cannot bend a mesh
 
 local function rest()
-	if os.clock() - since > Models.Budget then
+	if os.clock() - since > (Models.Hurry and 0.03 or Models.Budget) then
 		task.wait()
 		since = os.clock()
 	end
@@ -67,19 +70,22 @@ end
 
 ---------------------------------------------------------------- making
 -- Something made by script becomes fixed content, which has no limit on how many a device can hold.
--- Where that is not possible the editable copy stays alive behind the returned content.
-local function fixed(object)
-	local content = Content.fromObject(object)
+local function still(object)
 	local ok, made = pcall(function()
-		local result, c = AssetService:CreateDataModelContentAsync(content)
+		local result, c = AssetService:CreateDataModelContentAsync(Content.fromObject(object))
 		return result == Enum.CreateContentResult.Success and c
 	end)
-	if ok and made then
+	return ok and made or nil
+end
+-- where that is not possible the editable copy stays alive behind the returned content
+local function fixed(object)
+	local made = still(object)
+	if made then
 		object:Destroy()
 		return made
 	end
-	Models.Keep = math.min(Models.Keep, 4) -- a device holds only a few editable meshes
-	return content, object
+	Models.Keep = math.min(Models.Keep, 4) -- a device holds only a few editable objects
+	return Content.fromObject(object), object
 end
 
 local function image(raw, info)
@@ -89,38 +95,98 @@ local function image(raw, info)
 	return fixed(img)
 end
 
--- bones: { { name, frame in the modelling pose } }. Returns the part and the middle of its box
-local function part(m, bones)
-	local mid = (m.lo + m.hi) / 2
+local function plain(p)
+	for _, c in p:GetChildren() do c:Destroy() end
+	p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.Massless = false, false, false, false, true
+	p.Material, p.Color, p.DoubleSided = Enum.Material.SmoothPlastic, Color3.new(1, 1, 1), true
+	return p
+end
+local function solid(content)
+	return AssetService:CreateMeshPartAsync(content, { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise })
+end
+
+-- an editable mesh of some triangles of m, moved so that `mid` is its middle.
+-- bones: { { name, frame in the modelling pose } } for a mesh that bends
+local function shape(m, corners, mid, bones)
 	local em = AssetService:CreateEditableMesh()
 	local bone = {}
 	for i, b in bones or {} do bone[i] = em:AddBone({ Name = b[1], CFrame = CF(-mid) * b[2], Virtual = false }) end
 	local n = #m.place
 	local v, no, uv = table.create(n), table.create(n), table.create(n)
-	for i = 1, n do
-		if i % 64 == 0 then rest() end
+	local function corner(i)
 		local id = em:AddVertex(m.place[i] - mid)
 		v[i], no[i], uv[i] = id, em:AddNormal(m.normal[i]), em:AddUV(m.sheet[i])
 		if bones then
-			local ids = m.bones[i]
+			local ids = table.clone(m.bones[i])
 			for k, b in ids do ids[k] = bone[b] end
 			em:SetVertexBones(id, ids)
 			em:SetVertexBoneWeights(id, m.weights[i])
 		end
 	end
-	local c = m.corners
-	for i = 1, #c, 3 do
-		if i % 192 == 1 then rest() end
-		local x, y, z = c[i], c[i + 1], c[i + 2]
+	for i = 1, #corners, 3 do
+		if i % 96 == 1 then rest() end
+		local x, y, z = corners[i], corners[i + 1], corners[i + 2]
+		if not v[x] then corner(x) end
+		if not v[y] then corner(y) end
+		if not v[z] then corner(z) end
 		local f = em:AddTriangle(v[x], v[y], v[z])
 		if f then
 			em:SetFaceNormals(f, { no[x], no[y], no[z] })
 			em:SetFaceUVs(f, { uv[x], uv[y], uv[z] })
 		end
 	end
-	local content, held = fixed(em)
-	local p = AssetService:CreateMeshPartAsync(content, { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise })
-	return p, mid, held
+	return em
+end
+
+-- true when the engine knows this part as a mesh with bones
+local function bends(p)
+	local ok, has = pcall(function() return p.HasSkinnedMesh end)
+	local stop = os.clock() + 1
+	while ok and not has and os.clock() < stop do
+		task.wait()
+		has = p.HasSkinnedMesh
+	end
+	return has or not ok
+end
+
+-- the whole body as one mesh that bends with its bones; nil where the engine cannot do that
+local function bending(m, bones)
+	local mid = (m.lo + m.hi) / 2
+	local em = shape(m, m.corners, mid, bones)
+	local made = still(em)
+	if made then
+		local p = solid(made)
+		if bends(p) then
+			em:Destroy()
+			return plain(p), mid
+		end
+		p:Destroy()
+	end
+	-- the fixed copy lost its bones; the editable one may still have them
+	local p = solid(Content.fromObject(em))
+	if bends(p) then
+		Models.Keep = math.min(Models.Keep, 4)
+		return plain(p), mid, em
+	end
+	p:Destroy()
+	em:Destroy()
+	return nil
+end
+
+-- where a mesh cannot bend, the body is built from stiff pieces: { { part, middle, blend } }
+local function pieces(m)
+	local out = {}
+	for i, l in Codec.pieces(m, rest) do
+		local lo, hi = V3(1e6, 1e6, 1e6), V3(-1e6, -1e6, -1e6)
+		for _, k in l.corners do lo, hi = lo:Min(m.place[k]), hi:Max(m.place[k]) end
+		local mid = (lo + hi) / 2
+		local em = shape(m, l.corners, mid)
+		local made = still(em)
+		em:Destroy()
+		assert(made, "a body in pieces needs fixed meshes")
+		out[i] = { plain(solid(made)), mid, l.blend }
+	end
+	return out
 end
 
 local function surface(maps, colour)
@@ -132,12 +198,6 @@ local function surface(maps, colour)
 	end
 	if not ok then error(s, 0) end
 	return s
-end
-
-local function plain(p)
-	p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.Massless = false, false, false, false, true
-	p.Material, p.Color, p.DoubleSided = Enum.Material.SmoothPlastic, Color3.new(1, 1, 1), true
-	return p
 end
 
 local function unzip(b, info)
@@ -153,7 +213,7 @@ local function unpack(hero, skin, t)
 	if not head then return nil end
 	t.head = head
 	local names = { "colour" .. skin }
-	if not t.body then for k in head.parts do if not k:find("^colour") then names[#names + 1] = k end end end
+	if not t.scale then for k in head.parts do if not k:find("^colour") then names[#names + 1] = k end end end
 	local want = {}
 	for i, k in names do want[i] = { head.parts[k].at, head.parts[k].size } end
 	local got = pull(hero, want)
@@ -170,12 +230,17 @@ local function unpack(hero, skin, t)
 				if k == "mesh" then
 					t.bones = {}
 					for j, b in head.bones do t.bones[j] = { b.name, CF(table.unpack(b.cf)) } end
-					local p, mid, held = part(m, t.bones)
-					t.body, t.mid, t.scale = plain(p), mid, head.scale
-					t.held[#t.held + 1] = held
+					if not stiff and Models.Kind ~= "Jointed" then
+						local p, mid, held = bending(m, t.bones)
+						t.body, t.mid, t.held[#t.held + 1] = p, mid, held
+						stiff = p == nil
+					end
+					if not t.body then t.limbs = pieces(m) end
+					t.scale = head.scale
 				else
-					local p, mid, held = part(m)
-					t.extra[k] = { plain(p), mid }
+					local mid = (m.lo + m.hi) / 2
+					local content, held = fixed(shape(m, m.corners, mid))
+					t.extra[k] = { plain(solid(content)), mid }
 					t.held[#t.held + 1] = held
 				end
 			else
@@ -192,23 +257,23 @@ local function unpack(hero, skin, t)
 end
 
 -- a hero whose meshes and pictures were uploaded
-local function uploaded(hero, skin, t)
+local function uploaded(hero, look1, t)
 	local f = Root:FindFirstChild("Models")
 	f = f and f:FindFirstChild(hero)
-	local body, look = f and f:FindFirstChild("Body"), f and f:FindFirstChild("Look" .. skin)
+	local body, look = f and f:FindFirstChild("Body"), f and f:FindFirstChild("Look" .. look1)
 	if not body or not look then return nil end
 	if not t then
-		t = { hero = hero, looks = {}, extra = {}, mid = f:GetAttribute("Mid"), scale = f:GetAttribute("Scale"), bones = {}, body = plain(body:Clone()) }
-		for _, b in t.body:GetChildren() do
+		t = { hero = hero, looks = {}, extra = {}, mid = f:GetAttribute("Mid"), scale = f:GetAttribute("Scale"), bones = {} }
+		for _, b in body:GetChildren() do
 			if b:IsA("Bone") then t.bones[#t.bones + 1] = { b.Name, CF(t.mid) * b.CFrame } end
-			b:Destroy()
 		end
+		t.body = plain(body:Clone())
 		for _, k in { "canopy", "folded" } do
 			local e = f:FindFirstChild(k)
 			if e then t.extra[k] = { plain(e:Clone()), e:GetAttribute("Mid") } end
 		end
 	end
-	t.looks[skin] = look:Clone()
+	t.looks[look1] = look:Clone()
 	pcall(ContentProvider.PreloadAsync, ContentProvider, { body, look })
 	return t
 end
@@ -217,7 +282,8 @@ local function forget(hero)
 	local t = ready[hero]
 	ready[hero] = nil
 	if not t then return end
-	t.body:Destroy()
+	if t.body then t.body:Destroy() end
+	for _, l in t.limbs or {} do l[1]:Destroy() end
 	for _, s in t.looks do s:Destroy() end
 	for _, e in t.extra do e[1]:Destroy() end
 	for _, o in t.held or {} do o:Destroy() end
@@ -225,7 +291,7 @@ end
 
 -- the finished hero, ready to be copied; nil where models cannot be used
 local function template(hero, skin)
-	if Models.Off then return nil end
+	if Models.Off or Models.Kind == "Simple" then return nil end
 	while building[hero] do task.wait() end
 	local t = ready[hero]
 	if not (t and t.looks[skin]) then
@@ -273,20 +339,29 @@ function Models.build(hero, skin)
 	local root = point("Root", model)
 	root.Anchored = true
 	model.PrimaryPart = root
-	local body = t.body:Clone()
-	body.Name = "Body"
-	t.looks[skin or 1]:Clone().Parent = body
-	weld(root, body, CF(t.mid))
-	local places, bones, bind = {}, {}, {}
-	for i, b in t.bones do
-		local bone = Instance.new("Bone")
-		bone.Name, bone.CFrame = b[1], CF(-t.mid) * b[2]
-		bone.Parent = body
-		local place = { C0 = b[2] }
-		places[b[1]], bind[b[1]] = place, b[2]
-		bones[i] = { bone, b[2]:Inverse(), place }
+	local places, bones, bind, limbs = {}, {}, {}, {}
+	for _, b in t.bones do places[b[1]], bind[b[1]] = { C0 = b[2] }, b[2] end
+	if t.body then
+		local body = t.body:Clone()
+		body.Name = "Body"
+		t.looks[skin or 1]:Clone().Parent = body
+		weld(root, body, CF(t.mid))
+		for i, b in t.bones do
+			local bone = Instance.new("Bone")
+			bone.Name, bone.CFrame = b[1], CF(-t.mid) * b[2]
+			bone.Parent = body
+			bones[i] = { bone, b[2]:Inverse(), places[b[1]] }
+		end
+		body.Parent = model
+	else
+		for i, l in t.limbs do
+			local p = l[1]:Clone()
+			p.Name = "Limb"
+			t.looks[skin or 1]:Clone().Parent = p
+			limbs[i] = { weld(root, p, CF(l[2])), l[2], l[3] }
+			p.Parent = model
+		end
 	end
-	body.Parent = model
 	local extra = {}
 	for _, n in HOLD do
 		local w = weld(root, point(n, model), places[n].C0)
@@ -304,9 +379,24 @@ function Models.build(hero, skin)
 	end
 	model:SetAttribute("Scale", t.scale)
 	model:SetAttribute("Hero", hero)
+	local back, way = {}, {}
+	if limbs[1] then for i, b in t.bones do back[i] = b[2]:Inverse() end end
 	return model, places, function()
 		for _, b in bones do
 			if b[2] then b[1].Transform = b[2] * b[3].C0 else b[1].C0 = b[3].C0 end
+		end
+		if not limbs[1] then return end
+		for i, b in t.bones do way[i] = places[b[1]].C0 * back[i] end
+		for _, l in limbs do
+			local mid, blend = l[2], l[3]
+			local turn = way[blend[1][1]]
+			local at, sum = turn * mid * blend[1][2], blend[1][2]
+			for k = 2, #blend do
+				local w, share = way[blend[k][1]], blend[k][2]
+				at, sum = at + w * mid * share, sum + share
+				turn = turn:Lerp(w, share / sum)
+			end
+			l[1].C0 = turn.Rotation + at
 		end
 	end, extra
 end

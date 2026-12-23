@@ -40,7 +40,7 @@ local function hero(h) list[#list + 1] = h end
 ---------------------------------------------------------------- ORDER OF THE ASHEN CROWN
 hero({
 	id = "Bellwarden", faction = "Crown", En = "BELLWARDEN", person = "Aldric Vane", level = 2,
-	role = "Heavy. Every blow rings the bell louder; a full toll cannot be blocked.", hp = 126, power = 0.92, st = 120, speed = 0.92, weapon = "bellmaul",
+	role = "Heavy. Every blow rings the bell louder; a full toll cannot be blocked.", hp = 126, power = 0.954, st = 120, speed = 0.92, weapon = "bellmaul",
 	stack = { max = 3, En = "TOLL" },
 	open = { light = "L1", heavy = "H1", special = "Shoulder" }, dodge = { heavy = "Vault" }, sprint = "Charge",
 	riposte = { light = "Knell", heavy = "Knell" },
@@ -60,7 +60,7 @@ hero({
 })
 hero({
 	id = "Candlebearer", faction = "Crown", En = "CANDLEBEARER", person = "Isolde Marr", level = 2, female = true,
-	role = "Hybrid. A sword in one hand, a burning censer on a chain in the other.", hp = 136, power = 1.03, st = 125, speed = 1, weapon = "swordcenser",
+	role = "Hybrid. A sword in one hand, a burning censer on a chain in the other.", hp = 135, power = 0.971, st = 125, speed = 1, weapon = "swordcenser",
 	open = { light = "L1", heavy = "H1", special = "Censer" }, dodge = { light = "Wisp", special = "Censer" }, sprint = "Pilgrim",
 	deflect = "Brand",
 	moves = {
@@ -79,7 +79,7 @@ hero({
 })
 hero({
 	id = "Portcullis", faction = "Crown", En = "PORTCULLIS", person = "Rourke Hale", level = 1,
-	role = "Tank. Carries a castle gate as a shield and can block every side.", hp = 149, power = 0.98, st = 130, speed = 0.88, weapon = "gateshield",
+	role = "Tank. Carries a castle gate as a shield and can block every side.", hp = 145, power = 0.851, st = 130, speed = 0.88, weapon = "gateshield",
 	open = { light = "L1", heavy = "H1", special = { stance = "Gate" } }, dodge = { special = "Ram" }, sprint = "Siege",
 	riposte = { light = "Hinge", heavy = "Hinge" },
 	stances = { Gate = { full = true, drain = 9, speed = 0.45, En = "SHUT GATE", open = { light = "Hinge", heavy = "Drop", special = { stance = false } } } },
@@ -98,7 +98,7 @@ hero({
 })
 hero({
 	id = "Quillon", faction = "Crown", En = "QUILLON", person = "Theo Finch", level = 3,
-	role = "Technician. Flips the sword and strikes with the hilt to break your rhythm.", hp = 134, power = 1.03, st = 125, speed = 1, weapon = "longsword",
+	role = "Technician. Flips the sword and strikes with the hilt to break your rhythm.", hp = 134, power = 0.989, st = 125, speed = 1, weapon = "longsword",
 	open = { light = "L1", heavy = "H1", special = { stance = "HalfSword" } }, dodge = { light = "Step", special = "Pommel" }, sprint = "Lance",
 	riposte = { light = "Bind", heavy = "Mordhau" },
 	stances = { HalfSword = { speed = 0.75, time = 2.2, En = "HALF-SWORD", open = { light = "Needle", heavy = "Mordhau", gb = "Lever", special = { stance = false } } } },
@@ -122,7 +122,7 @@ hero({
 ---------------------------------------------------------------- CHILDREN OF RIME
 hero({
 	id = "Floebreaker", faction = "Rime", En = "FLOEBREAKER", person = "Hroda Isvein", level = 2, female = true,
-	role = "Heavy. A huge ice axe, armoured swings and blows that split the ground.", hp = 121, power = 0.91, st = 120, speed = 0.93, weapon = "iceaxe",
+	role = "Heavy. A huge ice axe, armoured swings and blows that split the ground.", hp = 121, power = 0.929, st = 120, speed = 0.93, weapon = "iceaxe",
 	open = { light = "L1", heavy = "H1", special = "Crack" }, dodge = { heavy = "Calve" }, sprint = "Avalanche",
 	moves = {
 		L1 = L(0.52, 12, { nxt = { light = "L2", heavy = "H2", special = "Crack" } }),
@@ -139,7 +139,7 @@ hero({
 })
 hero({
 	id = "Sealhunter", faction = "Rime", En = "SEALHUNTER", person = "Ulfar Kaldr", level = 2,
-	role = "Fast assassin. Two ice picks that hook into the enemy.", hp = 110, power = 0.95, st = 130, speed = 1.08, weapon = "picks",
+	role = "Fast assassin. Two ice picks that hook into the enemy.", hp = 119, power = 1.14, st = 130, speed = 1.08, weapon = "picks",
 	open = { light = "L1", heavy = "H1", special = "Hook" }, dodge = { light = "Slip", heavy = "Rake", special = "Hook" }, sprint = "Pounce",
 	deflect = "Gaff",
 	moves = {
@@ -160,7 +160,7 @@ hero({
 })
 hero({
 	id = "Runewife", faction = "Rime", En = "RUNEWIFE", person = "Sigrun Ashlock", level = 3, female = true,
-	role = "Support. Carves runes with every hit, then breaks them all at once.", hp = 129, power = 0.99, st = 130, speed = 0.98, weapon = "runestaff",
+	role = "Support. Carves runes with every hit, then breaks them all at once.", hp = 130, power = 1.03, st = 130, speed = 0.98, weapon = "runestaff",
 	stack = { max = 4, En = "RUNES" },
 	open = { light = "L1", heavy = "H1", special = "Seal" }, dodge = { light = "Drift", special = "Gust" }, sprint = "Omen",
 	riposte = { light = "Gust", heavy = "Doom" },
@@ -181,7 +181,7 @@ hero({
 })
 hero({
 	id = "Harpooner", faction = "Rime", En = "HARPOONER", person = "Bjarke Tand", level = 1,
-	role = "Range control. A chained harpoon that drags you back to him.", hp = 132, power = 1.03, st = 120, speed = 0.96, weapon = "harpoon",
+	role = "Range control. A chained harpoon that drags you back to him.", hp = 132, power = 1.027, st = 120, speed = 0.96, weapon = "harpoon",
 	open = { light = "L1", heavy = "H1", special = "Cast" }, dodge = { light = "Jab", special = "Boot" }, sprint = "Breach",
 	moves = {
 		L1 = L(0.5, 10, { a = "thrust", range = 11.5, nxt = { light = "L2", heavy = "H2", special = "Boot" } }),
@@ -200,7 +200,7 @@ hero({
 ---------------------------------------------------------------- CRIMSON LANTERN ISLES
 hero({
 	id = "EmberLantern", faction = "Lantern", En = "EMBER LANTERN", person = "Kagehira Ren", level = 3,
-	role = "Draw duelist. Sheathes the blade, then cuts in a flash.", hp = 130, power = 1.02, st = 125, speed = 1.05, weapon = "katana",
+	role = "Draw duelist. Sheathes the blade, then cuts in a flash.", hp = 130, power = 1.027, st = 125, speed = 1.05, weapon = "katana",
 	open = { light = "L1", heavy = "H1", special = { stance = "Sheathed" } }, dodge = { light = "Afterglow", heavy = "Fall", special = { stance = "Sheathed" } }, sprint = "Horizon",
 	deflect = "Cinder",
 	stances = { Sheathed = { speed = 0.7, time = 3, noblock = true, charge = 1.0, En = "SHEATHED", open = { light = "Flash", heavy = "Dawn", special = { stance = false } } } },
@@ -221,7 +221,7 @@ hero({
 })
 hero({
 	id = "PaperCrane", faction = "Lantern", En = "PAPER CRANE", person = "Shiro Okiku", level = 3, female = true,
-	role = "Trickster. A bladed umbrella: open it is a shield, closed it is a sword.", hp = 132, power = 1.07, st = 135, speed = 1.06, weapon = "umbrella",
+	role = "Trickster. A bladed umbrella: open it is a shield, closed it is a sword.", hp = 132, power = 1.06, st = 135, speed = 1.06, weapon = "umbrella",
 	open = { light = "L1", heavy = "H1", special = { stance = "Open" } }, dodge = { light = "Feather", special = "Bloom" }, sprint = "Glide",
 	riposte = { light = "Feather", heavy = "Whirl" },
 	stances = { Open = { full = true, drain = 14, time = 1.6, speed = 0.8, En = "OPEN CANOPY", open = { light = "Bloom", heavy = "Whirl", special = { stance = false } } } },
@@ -241,7 +241,7 @@ hero({
 })
 hero({
 	id = "IronJailer", faction = "Lantern", En = "IRON JAILER", person = "Gendo Iwao", level = 2,
-	role = "Grappler. A man-catcher pole that pins the enemy in place.", hp = 121, power = 0.9, st = 115, speed = 0.87, weapon = "mancatcher",
+	role = "Grappler. A man-catcher pole that pins the enemy in place.", hp = 120, power = 0.868, st = 115, speed = 0.87, weapon = "mancatcher",
 	open = { light = "L1", heavy = "H1", special = "Clamp" }, dodge = { special = "Stomp" }, sprint = "Arrest",
 	passiveArmor = true,
 	moves = {
@@ -259,7 +259,7 @@ hero({
 })
 hero({
 	id = "GaleReaper", faction = "Lantern", En = "GALE REAPER", person = "Hayate Suzu", level = 2, female = true,
-	role = "All-rounder. A long nagamaki whose swings change direction.", hp = 140, power = 1.04, st = 125, speed = 1.02, weapon = "nagamaki",
+	role = "All-rounder. A long nagamaki whose swings change direction.", hp = 139, power = 1.008, st = 125, speed = 1.02, weapon = "nagamaki",
 	open = { light = "L1", heavy = "H1", special = "Shear" }, dodge = { light = "Sidewind", heavy = "Crosswind", special = "Shear" }, sprint = "Squall",
 	moves = {
 		L1 = L(0.48, 11, { range = 10.5, nxt = { light = "L2", heavy = "H2", special = "Shear" } }),
@@ -281,7 +281,7 @@ hero({
 ---------------------------------------------------------------- COURT OF THE JADE SUMMIT
 hero({
 	id = "Wukong", faction = "Jade", En = "SUN WUKONG", person = "The Monkey King", level = 3, featured = true,
-	role = "Acrobat. A magic staff that grows and shrinks, and the Cloud stance.", hp = 131, power = 1.09, st = 140, speed = 1.08, weapon = "ruyi",
+	role = "Acrobat. A magic staff that grows and shrinks, and the Cloud stance.", hp = 131, power = 1.074, st = 140, speed = 1.08, weapon = "ruyi",
 	stack = { max = 5, En = "MISCHIEF" },
 	open = { light = "L1", heavy = "H1", special = { stance = "Cloud" } }, dodge = { light = "Tumble", heavy = "PillarDrop", special = { stance = "Cloud" } }, sprint = "Somersault",
 	deflect = "Tail", riposte = { light = "Tail", heavy = "Grow" },
@@ -305,7 +305,7 @@ hero({
 })
 hero({
 	id = "Nezha", faction = "Jade", En = "NEZHA", person = "The Lotus Marshal", level = 2,
-	role = "Speedster. A flame spear and a heaven ring that always comes back.", hp = 126, power = 1.07, st = 130, speed = 1.1, weapon = "firespear",
+	role = "Speedster. A flame spear and a heaven ring that always comes back.", hp = 126, power = 1.095, st = 130, speed = 1.1, weapon = "firespear",
 	open = { light = "L1", heavy = "H1", special = "Ring" }, dodge = { light = "Wheel", special = "Ring" }, sprint = "Meteor",
 	deflect = "Lotus",
 	moves = {
@@ -325,7 +325,7 @@ hero({
 })
 hero({
 	id = "IronFan", faction = "Jade", En = "PRINCESS IRON FAN", person = "Tie Shan", level = 3, female = true,
-	role = "Control. Two iron fans and gales that push you to the edge.", hp = 133, power = 1.07, st = 135, speed = 1.04, weapon = "fans",
+	role = "Control. Two iron fans and gales that push you to the edge.", hp = 134, power = 1.118, st = 135, speed = 1.04, weapon = "fans",
 	open = { light = "L1", heavy = "H1", special = "Gale" }, dodge = { light = "Petal", special = "Gale" }, sprint = "Zephyr",
 	deflect = "Return", riposte = { light = "Petal", heavy = "Monsoon" },
 	moves = {
@@ -345,7 +345,7 @@ hero({
 })
 hero({
 	id = "BullKing", faction = "Jade", En = "BULL DEMON KING", person = "Niu Mowang", level = 1,
-	role = "Giant. A war trident, and horns that go through any guard.", hp = 140, power = 0.91, st = 115, speed = 0.86, weapon = "trident",
+	role = "Giant. A war trident, and horns that go through any guard.", hp = 137, power = 0.811, st = 115, speed = 0.86, weapon = "trident",
 	open = { light = "L1", heavy = "H1", special = "Gore" }, dodge = { special = "Gore" }, sprint = "Stampede",
 	riposte = { light = "Gore", heavy = "Quake" },
 	moves = {
@@ -364,7 +364,7 @@ hero({
 ---------------------------------------------------------------- THE FREE TIDE
 hero({
 	id = "Saltcrow", faction = "Tide", En = "CAPTAIN SALTCROW", person = "Nerissa Vox", level = 2, female = true, featured = true,
-	role = "Pirate captain. A cutlass, with a flintlock hidden inside the combo.", hp = 134, st = 130, speed = 1.04, weapon = "cutlasspistol",
+	role = "Pirate captain. A cutlass, with a flintlock hidden inside the combo.", hp = 133, power = 0.945, st = 130, speed = 1.04, weapon = "cutlasspistol",
 	stack = { max = 2, En = "POWDER", start = 2, regen = 9 },
 	open = { light = "L1", heavy = "H1", special = "Shot" }, dodge = { light = "Swagger", special = "Hip" }, sprint = "Boarding",
 	riposte = { light = "Hip", heavy = "Broadside" },
@@ -386,7 +386,7 @@ hero({
 })
 hero({
 	id = "SamoomFaris", faction = "Tide", En = "FARIS OF THE SAMOOM", person = "Rakan ibn Dhar", level = 2, featured = true,
-	role = "Desert knight. A curved saif, a daraqa shield and sand in your eyes.", hp = 126, st = 130, speed = 1.03, weapon = "saifshield",
+	role = "Desert knight. A curved saif, a daraqa shield and sand in your eyes.", hp = 128, power = 1.077, st = 130, speed = 1.03, weapon = "saifshield",
 	open = { light = "L1", heavy = "H1", special = "Sand" }, dodge = { light = "Karr", special = "Daraqa" }, sprint = "Ghara",
 	deflect = "Farr", riposte = { light = "Daraqa", heavy = "Qasim" },
 	moves = {
@@ -407,7 +407,7 @@ hero({
 })
 hero({
 	id = "NightJasmine", faction = "Tide", En = "NIGHT JASMINE", person = "Zahra al-Layl", level = 3, female = true,
-	role = "Assassin. Two poisoned khanjars and steps made of shadow.", hp = 112, power = 1.04, st = 140, speed = 1.13, weapon = "khanjars",
+	role = "Assassin. Two poisoned khanjars and steps made of shadow.", hp = 118, power = 1.2, st = 140, speed = 1.13, weapon = "khanjars",
 	open = { light = "L1", heavy = "H1", special = { stance = "Shade" } }, dodge = { light = "Thorn", heavy = "Moonless", special = { stance = "Shade" } }, sprint = "Whisper",
 	deflect = "Venom",
 	stances = { Shade = { speed = 1.25, time = 1.4, evade = true, noblock = true, drain = 12, En = "SHADE", open = { light = "Thorn", heavy = "Scent", special = { stance = false } } } },
@@ -428,7 +428,7 @@ hero({
 })
 hero({
 	id = "Anchorman", faction = "Tide", En = "OLD ANCHOR", person = "Tobias Grell", level = 1,
-	role = "Sea brute. A ship's anchor on a chain.", hp = 131, st = 115, speed = 0.87, weapon = "anchor",
+	role = "Sea brute. A ship's anchor on a chain.", hp = 131, power = 0.97, st = 115, speed = 0.87, weapon = "anchor",
 	open = { light = "L1", heavy = "H1", special = "Heave" }, dodge = { heavy = "Keel" }, sprint = "Shipwreck",
 	moves = {
 		L1 = L(0.54, 10, { nxt = { light = "L2", heavy = "H2", special = "Heave" } }),

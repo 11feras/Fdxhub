@@ -132,7 +132,10 @@ Config.Modes = {
 }
 Config.RoundTime = 150
 Config.IntroTime = 3 -- later rounds; the first one also has the entrance
-Config.EntranceTime = 5.2
+Config.EntranceTime = 3.6
+-- the first round waits until every screen has built its fighters, but not for ever
+Config.LoadAlone = 150
+Config.LoadTogether = 35
 Config.RoundEndTime = 5
 Config.QueueFill = 12 -- seconds before bots fill an online queue
 

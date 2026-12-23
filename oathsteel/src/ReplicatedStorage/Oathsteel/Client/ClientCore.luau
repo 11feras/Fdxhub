@@ -117,10 +117,32 @@ function Core:apply(name, v)
 	elseif name == "lock" then self.input.lockMode = v
 	elseif name == "rumble" then Haptics.level = v
 	elseif name == "hints" then self.hud.hints = v
+	elseif name == "models" then
+		if Models.Kind == v then return end
+		Models.Kind = v
+		self:rebuild()
 	elseif name == "icons" then
 		Glyph.style = v
 		self:device(self.input.device)
 	end
+end
+-- the heroes look different from now on
+function Core:rebuild()
+	Builder.clearCache()
+	Models.clear()
+	if self.state == "menu" and self.model then
+		local id, skin = self.modelId, self.modelSkin
+		self.modelId = nil
+		self:display(id, skin)
+	end
+end
+-- a fighter with its body and weapon. Whatever goes wrong with the real model, the simple one still works
+local function make(hero, skin)
+	local ok, rig = pcall(Animator.new, hero, skin, nil)
+	if ok then return rig end
+	warn("[Oathsteel] " .. hero .. " could not be built: " .. tostring(rig))
+	Models.Off = Models.Off or "failed"
+	return Animator.new(hero, skin, nil)
 end
 -- choices are sent once they settle, not on every tap
 function Core:remember()
@@ -140,13 +162,7 @@ function Core:quality(name)
 	local half = self.low or self.env.touch and name ~= "Ultra"
 	if Forge.Segments ~= q.Segments or Models.Half ~= half then
 		Forge.Segments, Models.Half = q.Segments, half
-		Builder.clearCache()
-		Models.clear()
-		if self.state == "menu" and self.model then
-			local id, skin = self.modelId, self.modelSkin
-			self.modelId = nil
-			self:display(id, skin)
-		end
+		self:rebuild()
 	end
 end
 
@@ -171,7 +187,7 @@ function Core:display(id, skin)
 	task.delay(0.35, function() if self.want == want and not self.shown then self.menu:loading(true) end end)
 	self.shown = false
 	task.spawn(function()
-		local rig = Animator.new(id, skin, nil)
+		local rig = make(id, skin)
 		if self.want ~= want or self.state ~= "menu" then
 			rig:destroy()
 			return
@@ -191,6 +207,7 @@ end
 function Core:toMenu()
 	self.state = "menu"
 	self.ready, self.waitUntil, self.paused = false, nil, false
+	self.entering, self.callAt = false, nil
 	self.panel:close()
 	self:clear()
 	self.input:enable(false)
@@ -276,12 +293,13 @@ function on.match(self, m)
 		sides.note = "BOT STRENGTH " .. n .. ": " .. Config.Strength.Names[n]:upper()
 	end
 	self.curtain:versus(sides)
-	-- every fighter is built before the arena is shown; packets that arrive meanwhile are kept
+	self.curtain:say("PREPARING THE FIGHTERS")
+	-- every fighter is built before the arena is shown
 	self.want = self.want + 1
 	local rigs, left = {}, #m.roster
 	for i, r in m.roster do
 		task.spawn(function()
-			rigs[i] = Animator.new(r.hero, r.skin, nil)
+			rigs[i] = make(r.hero, r.skin)
 			left = left - 1
 		end)
 	end
@@ -315,13 +333,21 @@ function on.match(self, m)
 		Audio.warm(r.hero)
 	end
 	self.pred = Predict.new(m.roster[m.you].hero, { radius = Config.Arena.Radius, ledges = LEDGES })
-	self.ready = true
 	self.hud:begin(m.roster, m.you, m.mode)
+	-- the server holds the fight until every screen says this
+	self.callAt = self.wall
+	if not self:alone() then self.curtain:say("WAITING FOR THE OTHER PLAYERS") end
+end
+function on.enter(self, m)
+	if self.state ~= "match" then return end
+	self.callAt = nil
+	self.ready = true
+	self.off = nil -- the server's clock stood still
 	Audio.music(nil) -- the menu theme fades out softly as the fight begins
 	Audio.ambience(true)
 	self.entering = false
 	self.curtain:open(0.5)
-	self:intro(m.round, math.max(1.6, m.intro - (os.clock() - got)))
+	self:intro(m.round, math.max(1.6, m.intro))
 end
 
 function Core:intro(round, time)
@@ -1091,6 +1117,12 @@ function Core:step(dt)
 		-- the server never answered; give the menu back instead of waiting forever
 		self.waitUntil = nil
 		self.menu:waiting(nil)
+	end
+	self.curtain:step(self.wall)
+	Models.Hurry = self.curtain.shut
+	if self.callAt and self.wall >= self.callAt then
+		self.callAt = self.wall + 2 -- said again until the server answers
+		self.env.send.lobby("ready")
 	end
 	if self.rememberAt and self.wall > self.rememberAt then
 		self.rememberAt = nil

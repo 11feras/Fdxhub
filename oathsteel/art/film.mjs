@@ -1,5 +1,6 @@
 // Many poses of the finished models in one picture, within seconds (WebGL), to judge how a hero moves:
-//   node film.mjs out.png poses.json columns yaw [view=8.5] [cell=300x300]
+//   node film.mjs out.png poses.json columns yaw [view=8.5] [cell=300x300] [skin=1] [rigid=1]
+// rigid=1 shows the body in pieces, the way Models.luau builds it where a mesh cannot bend.
 // poses.json comes from tests/pose.luau. The grid on the ground is one stud wide and stands still in the world,
 // so a foot that slides shows at once.
 import { createRequire } from "module"
@@ -10,12 +11,13 @@ const OUT = process.env.ART_OUT || "/tmp/claude-0/s/025640417456/scratchpad/bl/o
 const PY = process.env.ART_PY || "/tmp/claude-0/s/025640417456/scratchpad/bl/venv/bin/python"
 const [out, file, cols = "8", yaw = "35", ...rest] = process.argv.slice(2)
 const opt = Object.fromEntries(rest.map(a => a.split("=")))
-const view = +(opt.view || 8.5), [cw, ch] = (opt.cell || "300x300").split("x").map(Number), skin = opt.skin || "1"
+const view = +(opt.view || 8.5), [cw, ch] = (opt.cell || "300x300").split("x").map(Number), skin = opt.skin || "1", end = opt.rigid ? ".filmr" : ".film"
 const poses = JSON.parse(fs.readFileSync(file))
 const heroes = [...new Set(poses.map(p => p.hero))]
 for (const h of heroes) {
-	const bin = `${OUT}/${h}.film`
-	if (!fs.existsSync(bin) || fs.statSync(bin).mtimeMs < fs.statSync(`${OUT}/${h}.npz`).mtimeMs) execFileSync(PY, ["-c", `
+	const bin = `${OUT}/${h}${end}`
+	if (opt.rigid) execFileSync("lune", ["run", "pieces.luau", h, bin], { cwd: new URL("../tests", import.meta.url).pathname, stdio: "inherit" })
+	else if (!fs.existsSync(bin) || fs.statSync(bin).mtimeMs < fs.statSync(`${OUT}/${h}.npz`).mtimeMs) execFileSync(PY, ["-c", `
 import numpy as np, sys
 z = np.load(sys.argv[1]); V, N, UV, W, T, K = z["V"], z["N"], z["UV"], z["W"], z["T"], z["K"]
 j = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, j, 1); w = w / w.sum(1, keepdims=True)
@@ -71,7 +73,7 @@ async function draw(job) {
 	const P = prog(VS, FS), Gp = prog(GV, GF), loc = {}; for (const n of ["B", "R", "cam", "flat_", "C", "Q", "G", "M"]) loc[n] = gl.getUniformLocation(P, n)
 	const models = {}
 	await Promise.all(job.heroes.map(async h => {
-		const d = await (await fetch("http://film/" + h + ".film")).arrayBuffer(), [nv, nt] = new Uint32Array(d, 0, 2), inv = new Float32Array(d, 8, 320)
+		const d = await (await fetch("http://film/" + h + job.end)).arrayBuffer(), [nv, nt] = new Uint32Array(d, 0, 2), inv = new Float32Array(d, 8, 320)
 		const vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(d, 8 + 1280, nv * 16), gl.STATIC_DRAW)
 		let o = 0; [3, 3, 2, 4, 4].forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 64, o * 4); o += n })
 		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(d, 8 + 1280 + nv * 64, nt * 3), gl.STATIC_DRAW); gl.bindVertexArray(null)
@@ -99,6 +101,6 @@ const p = await b.newPage()
 p.on("console", m => console.log(m.text()))
 await p.route("http://film/**", r => { const u = new URL(r.request().url()).pathname.slice(1); return u ? r.fulfill({ path: `${OUT}/${u}`, headers: { "access-control-allow-origin": "*" } }) : r.fulfill({ body: page_, contentType: "text/html" }) })
 await p.goto("http://film/")
-const url = await p.evaluate(j => draw(j), { poses, heroes, cols: Math.min(+cols, poses.length), cw, ch, view, yaw: +yaw, skin })
+const url = await p.evaluate(j => draw(j), { poses, heroes, cols: Math.min(+cols, poses.length), cw, ch, view, yaw: +yaw, skin, end })
 fs.writeFileSync(out, Buffer.from(url.split(",")[1], "base64"))
 await b.close()

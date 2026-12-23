@@ -33,7 +33,7 @@ function Menu.new(hooks, touch)
 	local self = setmetatable({
 		hooks = hooks, touch = touch, layer = layer, root = layer.root, device = touch and "touch" or "keys", centre = 0.7,
 		sel = { hero = "Wukong", skin = 1, mode = "Duel", online = false, faction = "Jade" },
-		set = { Music = 0.6, Sfx = 1, Voice = 1, sens = 1, strength = Config.Strength.Default, lock = "Hold", icons = "Auto", rumble = 1, hints = true },
+		set = { Music = 0.6, Sfx = 1, Voice = 1, sens = 1, strength = Config.Strength.Default, lock = "Hold", icons = "Auto", models = "Auto", rumble = 1, hints = true },
 		quality = touch and "Low" or "High", nav = {}, prof = { story = 0, wins = 0, losses = 0, trained = false },
 	}, Menu)
 	local root = layer.root
@@ -355,18 +355,20 @@ function PAGES.Settings(self, p)
 			Audio.ui("click")
 		end })
 	end
-	head(p, "CONTROLLER", 3)
-	cycle("GUARD MODE BUTTON", "lock", 4, { "Hold", "Toggle", "Always" }, { "HOLD", "PRESS ONCE", "ALWAYS ON" })
-	cycle("BUTTON SIGNS", "icons", 5, { "Auto", "PlayStation", "Xbox" }, { "AUTO", "PLAYSTATION", "XBOX" })
-	level("RUMBLE", "rumble", 6, 0, 1, 0.25)
-	head(p, "FIGHT", 7)
-	self:dial(p, 8)
-	cycle("HINTS IN THE FIGHT", "hints", 9, { true, false }, { "ON", "OFF" })
-	if not self.touch then level("MOUSE GUARD SPEED", "sens", 10, 0.4, 2.4, 0.2) end
-	head(p, "SOUND", 11)
-	level("MUSIC", "Music", 12, 0, 1, 0.1)
-	level("EFFECTS", "Sfx", 13, 0, 1, 0.1)
-	level("VOICES", "Voice", 14, 0, 1, 0.1)
+	-- only matters on devices that show the heroes wrong
+	cycle("HERO MODELS", "models", 3, { "Auto", "Jointed", "Simple" }, { "AUTO", "JOINTED", "SIMPLE" })
+	head(p, "CONTROLLER", 4)
+	cycle("GUARD MODE BUTTON", "lock", 5, { "Hold", "Toggle", "Always" }, { "HOLD", "PRESS ONCE", "ALWAYS ON" })
+	cycle("BUTTON SIGNS", "icons", 6, { "Auto", "PlayStation", "Xbox" }, { "AUTO", "PLAYSTATION", "XBOX" })
+	level("RUMBLE", "rumble", 7, 0, 1, 0.25)
+	head(p, "FIGHT", 8)
+	self:dial(p, 9)
+	cycle("HINTS IN THE FIGHT", "hints", 10, { true, false }, { "ON", "OFF" })
+	if not self.touch then level("MOUSE GUARD SPEED", "sens", 11, 0.4, 2.4, 0.2) end
+	head(p, "SOUND", 12)
+	level("MUSIC", "Music", 13, 0, 1, 0.1)
+	level("EFFECTS", "Sfx", 14, 0, 1, 0.1)
+	level("VOICES", "Voice", 15, 0, 1, 0.1)
 end
 
 ---------------------------------------------------------------- moving through the pages

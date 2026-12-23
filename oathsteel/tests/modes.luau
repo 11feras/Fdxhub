@@ -196,6 +196,31 @@ elseif what == "rematch" then
 		if n == 1 then nav("strength") tap("DPadRight") print("strength on the card", c.menu.set.strength) end
 		print("fight", n, l.clock, table.concat(l.texts(), "|"):sub(1, 60))
 	end
+elseif what == "slow" then
+	-- a device that needs 25 seconds to build the fighters: nobody may touch its fighter before that
+	local Animator = l.cache["ReplicatedStorage/Oathsteel/Client/Animator"]
+	local quick = Animator.new
+	function Animator.new(...) l.sleep(25) return quick(...) end
+	click("go") l.run(20)
+	local m = match()
+	assert(m.phase == "intro" and m.time == 0 and c.entering and c.curtain.shut, "the fight went on without the player")
+	shot("wait")
+	assert(l.run(30, function() return c.phase == "fight" end), "the fight never started")
+	assert(m.phase == "fight" and l.clock > 25 and not c.curtain.shut, "too early")
+	local me = m.fighters[1]
+	assert(me.hp == me.maxHp and m.time < 5, "somebody was hit during the wait")
+	print("fight at", l.clock, "server ran", m.time)
+	tap("ButtonSelect") l.run(0.3) click("leave") assert(l.run(12, function() return c.state == "menu" and not c.curtain.shut end)) l.run(1)
+	-- a device that never answers: the server starts without it in the end
+	local Config = l.req("ReplicatedStorage/Oathsteel/Shared/Config")
+	Config.LoadAlone = 12
+	function Animator.new(...) l.sleep(16) return quick(...) end
+	c.modelId = nil
+	click("go") l.run(15)
+	m = match()
+	assert(m.phase == "intro" and not m.loading and m.time > 1, "the server waits for ever")
+	assert(l.run(30, function() return c.phase == "fight" end), "the late player never got in")
+	print("late player in at", l.clock, "server ran", m.time)
 elseif what == "queue" then
 	click("people") l.run(0.2) click("go") l.run(1)
 	print(table.concat(l.texts(), "|"):sub(1, 300)) shot("wait")

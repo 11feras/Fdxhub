@@ -21,7 +21,10 @@ local root = place:GetService("ReplicatedStorage").Oathsteel
 for n, k in { Intent = "RemoteEvent", Lobby = "RemoteEvent", Event = "RemoteEvent", Move = "UnreliableRemoteEvent", Snapshot = "UnreliableRemoteEvent", Art = "RemoteFunction" } do
 	assert(root.Remotes[n].ClassName == k, n .. " is of the wrong kind")
 end
-assert(place:GetService("Workspace").StreamingEnabled == false and place:GetService("Players").CharacterAutoLoads == false, "place settings")
+local ws, light = place:GetService("Workspace"), place:GetService("Lighting")
+assert(ws.StreamingEnabled == false and place:GetService("Players").CharacterAutoLoads == false, "place settings")
+assert(#ws.OathWorld.Causeway:GetChildren() > 900 and #ws.OathWorld.OathHall:GetChildren() > 80 and not ws.OathWorld:GetAttribute("Land"), "the arena is not in the place")
+assert(light:FindFirstChildOfClass("Atmosphere") and light:FindFirstChildOfClass("BloomEffect") and light.ClockTime > 17 and ws.CurrentCamera, "the light is not in the place")
 local heroes = 0
 for hero, about in pack.art do
 	local set = place:GetService("ServerStorage").OathsteelArt[hero]
