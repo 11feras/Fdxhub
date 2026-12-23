@@ -264,8 +264,8 @@ function World.mood(kind)
 	local menu = kind == "menu"
 	Lighting.ClockTime = menu and 17.6 or 17.2
 	Lighting.GeographicLatitude = 24
-	Lighting.Brightness = menu and 1.4 or 3
-	Lighting.ExposureCompensation = menu and 0.6 or 0.4
+	Lighting.Brightness = menu and 1.05 or 3
+	Lighting.ExposureCompensation = menu and 0.3 or 0.4
 	Lighting.Ambient = menu and Color3.fromRGB(112, 104, 124) or Color3.fromRGB(86, 74, 78)
 	Lighting.OutdoorAmbient = menu and Color3.fromRGB(122, 114, 134) or Color3.fromRGB(116, 98, 100)
 	Lighting.ColorShift_Top = Color3.fromRGB(255, 186, 120)

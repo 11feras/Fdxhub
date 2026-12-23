@@ -115,7 +115,7 @@ spp = 40
 W1, H1 = (480, 480) if headshot else (520, 760) if not close else (640, 640)
 if n > 4:
     W1, H1, spp = (360, 360, 24) if headshot else (380, 560, 28)
-s = scene(W1 * n, H1, spp)
+s = scene(W1 * n, H1, int(os.environ.get("ART_SPP", spp)))
 wide = 2.3 if headshot else 4.6 if not close else 2.6
 i = 0
 for j, h in enumerate(heroes):

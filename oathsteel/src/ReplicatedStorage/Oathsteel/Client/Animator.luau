@@ -320,7 +320,7 @@ function Animator:reactionKeys(st, s)
 		-- the left arm, or the shield on it, is driven into the enemy's chest with the whole body behind it;
 		-- the weapon hangs back
 		local wall = self.class == "shield"
-		local reach = pose(g, { l = wall and lh(-0.15, 4.15, -2.05, 4, -6) or lh(-0.1, 4.6, -2.05, 0, 60), off = 0, w = W(1.15, 3.0, 0.45, 0.45, 0.35, 0.8), c = V3(-20, -34, 0), h = V3(-14, -30, 0), n = V3(12, 56, 0), y = -0.62, z = -0.75, fl = V3(-0.4, 0, -1.75), fr = V3(0.5, 0, 1.25) })
+		local reach = pose(g, { l = wall and lh(-0.15, 4.2, -2.6, 4, -6) or lh(-0.1, 4.3, -3.0, 0, 60), off = 0, w = W(1.15, 3.0, 0.45, 0.45, 0.35, 0.8), c = V3(-20, -34, 0), h = V3(-14, -30, 0), n = V3(12, 56, 0), y = -0.62, z = -0.75, fl = V3(-0.4, 0, -1.75), fr = V3(0.5, 0, 1.25) })
 		if st == S.Holding then
 			local hold = pose(reach, { l = reach.l + V3(0, 0, 0.35), c = V3(-12, -28, 0), y = -0.52, z = -0.5 })
 			return { { 0.07, reach, "out" }, { 0.3, hold, "io" }, { L, pose(hold, { y = -0.56 }), "lin" } }
