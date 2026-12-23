@@ -339,7 +339,7 @@ function on.match(self, m)
 		self.rigs[i] = entry
 		Audio.warm(r.hero)
 	end
-	self.pred = Predict.new(m.roster[m.you].hero, { radius = Config.Arena.Radius, ledges = LEDGES })
+	self.pred = Predict.new(m.roster[m.you].hero, m.roster[m.you].team, { radius = Config.Arena.Radius, ledges = LEDGES })
 	self.hud:begin(m.roster, m.you, m.mode)
 	-- the server holds the fight until every screen says this
 	self.callAt = self.wall
@@ -994,7 +994,7 @@ function Core:stepMatch(dt)
 				local goal = V3(x, FloorY, z)
 				r.pos = (r.pos - goal).Magnitude > 7 and goal or r.pos:Lerp(goal, 1 - math.exp(-28 * dt))
 				r.yaw = turn(r.yaw, yaw, 1 - math.exp(-24 * dt))
-				P:see(i, r.hero, r.pos.X, r.pos.Z, row, ahead + DELAY + self.rtt, you)
+				P:see(i, r.hero, r.team, r.pos.X, r.pos.Z, row, ahead + DELAY + self.rtt, you)
 				if row.fell then
 					r.fall = r.fall + dt
 					r.pos = V3(r.pos.X, FloorY - 30 * r.fall * r.fall, r.pos.Z)

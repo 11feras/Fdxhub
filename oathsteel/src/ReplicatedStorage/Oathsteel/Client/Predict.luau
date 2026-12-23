@@ -11,9 +11,9 @@ Predict.__index = Predict
 -- states that only the server can put a fighter into
 local TOLD = { [S.Stagger] = true, [S.Recoil] = true, [S.Parried] = true, [S.Holding] = true, [S.Held] = true, [S.Thrown] = true, [S.Execute] = true, [S.Executed] = true, [S.Dead] = true, [S.Down] = true }
 
-function Predict.new(heroId, opts)
+function Predict.new(heroId, team, opts)
 	local sim = Sim.new(opts)
-	local f = sim:add("me", heroId, 1, 0, 0, 0)
+	local f = sim:add("me", heroId, team, 0, 0, 0)
 	f.ease = C.Ease
 	-- contact is the server's business: here a swing only comes out
 	function sim.strike(s, g)
@@ -23,6 +23,7 @@ function Predict.new(heroId, opts)
 		s:emit("swing", { id = "me", move = m.index, dir = g.dir })
 	end
 	function sim.tryExecute() return false end
+	function sim.raise() end
 	return setmetatable({ sim = sim, f = f, acc = 0, clock = 0, trail = {}, own = false, bound = false, ownAt = 0 }, Predict)
 end
 
@@ -37,6 +38,13 @@ function Predict:guard(dir) self.sim:setGuard("me", dir) end
 function Predict:move(x, z, sprint) self.sim:setMove("me", x, z, sprint) end
 function Predict:lock(slot) self.sim:lock("me", slot) end
 
+-- calling on a feat takes a moment of standing still; false when this is not the time for it
+function Predict:cast()
+	if not self.sim:cast(self.f) then return false end
+	self.own, self.bound, self.ownAt = true, false, self.clock
+	return true
+end
+
 -- n: the number this press was sent with; the server names it back once it has handled it
 function Predict:press(action, n)
 	self.sentN, self.sentAt = n, self.clock
@@ -46,14 +54,14 @@ function Predict:press(action, n)
 end
 
 -- everyone else, as we show them; `ahead` moves their attack to the moment our press would arrive
-function Predict:see(slot, hero, x, z, row, ahead, you)
+function Predict:see(slot, hero, team, x, z, row, ahead, you)
 	local o = self.sim.f[slot]
 	if not o then
-		o = { id = slot, team = 2, hero = hero, vT = 0, seq = 0, stacks = 0, dots = {} }
+		o = { id = slot, team = team, hero = hero, vT = 0, seq = 0, stacks = 0, dots = {} }
 		self.sim.f[slot] = o
 		table.insert(self.sim.order, slot)
 	end
-	o.x, o.z, o.dead = x, z, row.st == S.Dead or row.st == S.Executed
+	o.x, o.z, o.dead, o.fell, o.executed = x, z, row.st == S.Dead or row.st == S.Executed, row.fell, row.executed
 	o.st, o.t, o.wind, o.len, o.dir, o.guard, o.stacks = row.st, row.t + ahead, row.wind, row.len, row.dir, row.guard, row.stacks
 	o.move = row.move > 0 and hero.moves[hero.moveIds[row.move]] or nil
 	o.done = o.move == nil or o.t >= o.wind
@@ -70,6 +78,7 @@ function Predict:adopt(row, age)
 	f.stance, f.stanceT = row.stance > 0 and h.stances[h.stanceIds[row.stance]] or nil, 0
 	f.dead = row.st == S.Dead or row.st == S.Executed
 	f.other = (row.st == S.Held or row.st == S.Holding) and (row.target > 0 and row.target or "?") or nil
+	if row.st == S.Revive then f.other = (self.sim:fallen(f) or { id = "?" }).id end
 	if row.st == S.Dodge then f.dx, f.dz, f.dside = 0, 0, 0 end
 	f.buf, f.wx, f.wz, f.vT = nil, 0, 0, 0
 	self.own, self.bound = false, true
@@ -80,6 +89,7 @@ function Predict:server(row, age, rtt)
 	local f, clock = self.f, self.clock
 	local ahead = age + rtt -- we are this far in front of what the row shows
 	self.canExec = row.exec
+	f.fell, f.hasteT = row.fell, row.haste and 1 or 0
 	local waiting = self.sentN ~= nil and (row.ack - self.sentN) % 256 >= 128 and clock - self.sentAt < rtt + 0.6
 	f.hp, f.shield = row.hp, row.shield
 	if not waiting then
@@ -90,9 +100,11 @@ function Predict:server(row, age, rtt)
 
 	-- does our state agree with the server's?
 	local move = row.st == S.Attack and (f.move and f.move.index or 0) or row.move
-	if f.st == row.st and move == row.move and (row.st == S.Idle or math.abs(f.t - row.t - ahead) < 0.3 + rtt) then
+	if f.dead and row.st ~= S.Dead and row.st ~= S.Executed then
+		self:adopt(row, age) -- helped up, or back from the yard
+	elseif f.st == row.st and move == row.move and (row.st == S.Idle or math.abs(f.t - row.t - ahead) < 0.3 + rtt) then
 		if self.own then self.bound = true end
-		if row.st == S.Attack then f.wind, f.len = row.wind, row.len end
+		if row.st == S.Attack then f.wind, f.len = row.wind, row.len elseif row.st == S.Revive then f.len = row.len end
 	else
 		local wrong
 		local fresh = self.own and not self.bound

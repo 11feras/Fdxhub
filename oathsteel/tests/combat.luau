@@ -213,7 +213,7 @@ local function wire(rtt, heroId, script, seconds, seed, foeLevel)
 	local s = Sim.new({ radius = 40 })
 	s:add("p", heroId, 1, 0, 6, 0) s:add("b", "Quillon", 2, 0, -6, math.pi)
 	s:lock("p", "b") s:lock("b", "p")
-	local P = Predict.new(heroId, { radius = 40 })
+	local P = Predict.new(heroId, 1, { radius = 40 })
 	P:reset(0, 6, 0)
 	local bot = foeLevel and Bot.new("b", foeLevel, seed)
 	local up, down, slots = {}, {}, { p = 1, b = 2 }
@@ -247,7 +247,7 @@ local function wire(rtt, heroId, script, seconds, seed, foeLevel)
 		while down[1] and down[1].t <= s.time do
 			local d = table.remove(down, 1)
 			out.foe = d.rows[2]
-			P:see(2, Heroes.ById.Quillon, d.rows[2].x, d.rows[2].z, d.rows[2], rtt, 1)
+			P:see(2, Heroes.ById.Quillon, 2, d.rows[2].x, d.rows[2].z, d.rows[2], rtt, 1)
 			if not P.f.target then P:lock(2) end
 			P:server(d.rows[1], 0, rtt)
 		end
@@ -287,7 +287,7 @@ T["prediction gives way when the server says no"] = function()
 	-- refused outright (the server lost the press): the swing is taken back
 	local Predict = require(RS.Oathsteel.Client.Predict)
 	local s = Sim.new({ radius = 40 }) s:add("p", "Quillon", 1, 0, 0, 0)
-	local P = Predict.new("Quillon", { radius = 40 }) P:reset(0, 0, 0) P:press("heavy", 5)
+	local P = Predict.new("Quillon", 1, { radius = 40 }) P:reset(0, 0, 0) P:press("heavy", 5)
 	for i = 1, 90 do
 		P:step(DT * 1.0001) s:step(DT)
 		if i % 2 == 0 then local _, r = Codec.unpack(Codec.pack(s, { s.f.p }, { p = 1 }, s.time)) P:server(r[1], 0, 0.05) end
