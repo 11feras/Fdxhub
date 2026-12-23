@@ -19,9 +19,9 @@ Menu.__index = Menu
 
 local SECTIONS = {
 	{ id = "Play", En = "PLAY" },
-	{ id = "Story", En = "STORY" },
+	{ id = "Story", En = "STORY MODE", short = "STORY" },
 	{ id = "Heroes", En = "HEROES" },
-	{ id = "Style", En = "STYLE" },
+	{ id = "Style", En = "CUSTOMIZATION", short = "CUSTOMIZE" },
 	{ id = "Learn", En = "HOW TO PLAY", short = "LEARN" },
 	{ id = "Settings", En = "SETTINGS", short = "SETTINGS" },
 }
@@ -220,6 +220,40 @@ local function how(h, id)
 	return nil
 end
 Menu.how = how
+-- everything a hero can do, in the order it is learned: { buttons, name, move }
+local TAGS = { { "ub", "UNBLOCKABLE", C.orange }, { "ud", "UNDODGEABLE", C.blue }, { "ha", "HYPER ARMOUR", C.text }, { "bleed", "BLEED", C.red }, { "burn", "FIRE", C.orange }, { "down", "KNOCKDOWN", C.gold }, { "sup", "BLOCKS TOO", C.green } }
+local function called(m) return (m.En or m.id:gsub("(%l)(%u)", "%1 %2")):upper() end
+local function kit(h)
+	local out, M = {}, h.moves
+	local function put(keys, ref)
+		local m = type(ref) == "string" and M[ref] or type(ref) == "table" and ref.stance and h.stances[ref.stance]
+		if m then out[#out + 1] = { keys, called(m), m } end
+	end
+	local l2, h2 = M[M[h.open.light].nxt.light], M[M[h.open.heavy].nxt.heavy]
+	if l2.nxt.light then put("{light}  {light}  {light}", l2.nxt.light) end
+	put("{light}  {light}  {heavy}", l2.nxt.heavy)
+	put("{heavy}  {heavy}", h2.id)
+	if h2.nxt and h2.nxt.heavy then put("{heavy}  {heavy}  {heavy}", h2.nxt.heavy) end
+	put("{special}", h.open.special)
+	put("{bash}", h.bash)
+	put("{zone}", h.zone)
+	put("Hold {full}", { stance = h.full })
+	put("{dodge} to a side, {light}", h.dodge.light)
+	put("{dodge} to a side, {heavy}", h.dodge.heavy)
+	put("{dodge}, then {special}", h.dodge.special)
+	put("{sprint}, then {heavy}", h.sprint)
+	if h.deflect == "grab" then out[#out + 1] = { "{dodge} into the blow, {light}", "DEFLECT: SEIZE", {} } else put("{dodge} into the blow, {light}", h.deflect) end
+	for _, a in { "light", "heavy" } do
+		if h.riposte and h.riposte[a] then put("After a parry, {" .. a .. "}", h.riposte[a]) end
+	end
+	for _, s in h.stances do
+		for _, a in ORDER do
+			if type(s.open[a]) == "string" then put(s.En .. ", {" .. a .. "}", s.open[a]) end
+		end
+	end
+	return out
+end
+Menu.kit = kit
 
 ---------------------------------------------------------------- pages
 local PAGES = {}
@@ -317,6 +351,20 @@ function PAGES.Heroes(self, p)
 		if key then para(box, key, 2, C.text, 14) end
 		para(box, e[2] .. ".", 3, C.dim, 13)
 	end
+	head(p, "FULL MOVESET", 20)
+	for i, e in kit(h) do
+		local box = new("Frame", { Size = UDim2.new(1, 0, 0, 46), BackgroundColor3 = C.raised, BackgroundTransparency = i % 2 == 0 and 0.75 or 0.55, LayoutOrder = 20 + i, Parent = p }, { Ui.corner(3) })
+		Ui.text({ Position = UDim2.fromOffset(12, 4), Size = UDim2.new(1, -24, 0, 19), Text = e[2], FontFace = Ui.Bold, TextSize = 14, TextXAlignment = LEFT, TextWrapped = false, Parent = box })
+		Ui.text({ Position = UDim2.fromOffset(12, 23), Size = UDim2.new(1, -24, 0, 18), Text = Glyph.text(e[1]), RichText = true, TextSize = 13, TextColor3 = C.dim, TextXAlignment = LEFT, TextWrapped = false, Parent = box })
+		local x = -10
+		for _, t in TAGS do
+			if e[3][t[1]] and x > -190 then
+				local w = #t[2] * 7.4 + 12
+				Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, x, 0, 6), Size = UDim2.fromOffset(w, 16), Text = t[2], FontFace = Ui.Bold, TextSize = 10, TextColor3 = t[3], BackgroundTransparency = 0.5, BackgroundColor3 = C.black, TextWrapped = false, Parent = box })
+				x = x - w - 5
+			end
+		end
+	end
 end
 function PAGES.Style(self, p)
 	head(p, "CHOOSE A HERO", 1)
@@ -361,7 +409,7 @@ function PAGES.Settings(self, p)
 		local q = Config.Quality[id]
 		list[i] = { id, q.En, q.note, off = id == "Ultra" and self.touch }
 	end
-	self:choice(p, 52, 2, list, self.quality, function(id)
+	self:choice(p, 70, 2, list, self.quality, function(id)
 		if id == "Ultra" and self.touch then return end
 		self.quality = id
 		self.hooks.quality(id)
@@ -603,7 +651,7 @@ function Menu:card(r, request)
 	local cover = new("TextButton", { Text = "", Position = UDim2.fromOffset(-20, -20), Size = UDim2.new(1, 40, 1, 40), BackgroundColor3 = C.black, BackgroundTransparency = 0.4, ZIndex = 20, Parent = self.root })
 	cover.Selectable = false
 	local list = r.tally and 116 or 0 -- room for what everybody did
-	local box = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(math.min(r.tally and 700 or 540, self.layer.w - 40), (dial and 372 or 252) + (list > 0 and list - 38 or 0)), BackgroundColor3 = C.panel, BackgroundTransparency = 0.03, ZIndex = 21, Parent = cover }, { Ui.corner(6), Ui.stroke(r.won and C.gold or C.line, 2, 0) })
+	local box = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(math.min(r.tally and 700 or 540, self.layer.w - 40), (dial and 264 + Ui.StrengthHeight or 252) + (list > 0 and list - 38 or 0)), BackgroundColor3 = C.panel, BackgroundTransparency = 0.03, ZIndex = 21, Parent = cover }, { Ui.corner(6), Ui.stroke(r.won and C.gold or C.line, 2, 0) })
 	local title = train and "YOU ARE READY" or r.draw and "DRAW" or r.won and "VICTORY" or "DEFEAT"
 	local sub = train and "Now try a real duel against a weak bot." or ended and "The story is over. The oath is whole again."
 		or story and (r.won and Story.Chapters[Story.Steps[story].chapter].En or "Every try makes this enemy a little weaker. Go again.")
@@ -612,7 +660,7 @@ function Menu:card(r, request)
 	Ui.text({ Position = UDim2.fromOffset(20, r.tally and 8 or 20), Size = UDim2.new(1, -40, 0, 56), Text = title, FontFace = Ui.Title, TextSize = 50, TextColor3 = r.won and C.gold or C.text, ZIndex = 22, Parent = box })
 	Ui.text({ Position = UDim2.fromOffset(20, r.tally and 60 or 80), Size = UDim2.new(1, -40, 0, r.tally and 24 or 46), Text = sub, TextSize = 17, TextColor3 = C.dim, ZIndex = 22, Parent = box })
 	if dial then
-		Ui.strength(box, { pos = UDim2.fromOffset(20, 134 + (list > 0 and list - 38 or 0)), size = UDim2.new(1, -40, 0, 108), z = 22, get = function() return self.set.strength end, set = function(n) Audio.ui("click") self:change("strength", n) end })
+		Ui.strength(box, { pos = UDim2.fromOffset(20, 134 + (list > 0 and list - 38 or 0)), size = UDim2.new(1, -40, 0, Ui.StrengthHeight), z = 22, get = function() return self.set.strength end, set = function(n) Audio.ui("click") self:change("strength", n) end })
 	end
 	local nextStep = story and r.won and story < #Story.Steps and story + 1
 	local acts = {}

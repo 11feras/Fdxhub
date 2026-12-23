@@ -286,6 +286,16 @@ function Animator:stancePose(id, dir)
 		return pose(g, { w = W(0.35, 4.0, -1.0, 0, 0.12, -1, 0, -1, 0), c = V3(-12, -8, 0), y = -0.6 })
 	elseif id == "Cloud" then
 		return pose(g, { w = W(0.55, 5.05, 0.3, -1, 0.12, 0, 0, 0, -1), off = 1.4, fr = V3(0.3, 1.55 + sin(os.clock() * 3) * 0.06, -0.5), fl = V3(-0.1, 0, 0), y = 0.02 + sin(os.clock() * 3) * 0.05, h = V3(2, -10, -4), c = V3(-2, 0, 4), n = V3(4, 8, -6) })
+	elseif id == "Full" then
+		-- the plain full guard: everything the hero holds comes in front of the body, knees low
+		local cl = self.class
+		local p = pose(g, { y = -0.72, c = V3(-12, 0, 0), h = V3(-6, -10, 0), n = V3(10, 8, 0), fl = V3(-0.62, 0, -0.7), fr = V3(0.66, 0, 0.7) })
+		if cl == "shield" then p.l, p.w = lh(-0.12, 3.75, -1.3), W(1.0, 3.5, -0.3, 0.25, 0.92, -0.3)
+		elseif cl == "dual" then p.off, p.w, p.l = 0, W(0.75, 3.3, -1.15, -0.62, 0.78, -0.12), W(-0.75, 3.3, -1.25, 0.62, 0.78, -0.12)
+		elseif cl == "offhand" then p.w = W(0.72, 3.25, -1.15, -0.5, 0.86, -0.1) p.l = self.pistol and W(-0.62, 3.5, -1.2, 0.45, 0.88, -0.1, 0, 0, -1) or lh(-0.45, 3.8, -1.2)
+		elseif cl == "pole" then p.w = W(0.72, 3.3, -1.1, -0.42, 0.9, -0.1)
+		else p.w = W(0.62, 3.25, -1.15, -0.5, 0.86, -0.1) end
+		return p
 	elseif id == "Shade" then
 		return pose(g, { y = -1.05, c = V3(-30, 0, 0), n = V3(26, 14, 0), w = W(0.95, 3.0, 0.2, 0.3, -0.2, 0.9), l = W(-0.6, 3.1, -1.1, 0.3, 0.6, -0.7), fl = V3(-0.6, 0, -1.0), fr = V3(0.65, 0, 0.9) })
 	end

@@ -64,6 +64,28 @@ for _, b in { { "ButtonR1", "light" }, { "ButtonR2", "heavy" }, { "ButtonX", "gb
 	assert(sent[1] == b[2] and #sent == 1, b[1] .. " gives " .. tostring(sent[1]))
 	l.run(0.5)
 end
+-- both triggers together are a zone attack, one after the other they are two blows
+local function pair(a, b, gap)
+	table.clear(sent)
+	l.down(a) l.run(gap) l.down(b) l.run(0.05) l.up(a) l.up(b) l.run(0.6)
+	return table.concat(sent, " ")
+end
+assert(pair("ButtonR1", "ButtonR2", 0.05) == "light zone") assert(pair("ButtonR2", "ButtonR1", 0.05) == "heavy zone")
+assert(pair("ButtonR1", "ButtonR2", 0.3) == "light heavy", "two blows in a row became a zone attack")
+-- the left stick pushed up makes a bash of the guardbreak
+l.down("ButtonL2") l.stick(1, 0, 1) l.run(0.1) table.clear(sent) tap("ButtonX") l.stick(1, 0, 0) l.run(0.5)
+assert(table.concat(sent, " ") == "bash", "stick up and break gives " .. table.concat(sent, " "))
+-- the right stick pulled down and kept there is the full guard; the side chosen before stays
+l.stick(2, -1, 0) l.run(0.05) l.stick(2, 0, 0) l.run(0.05) table.clear(sent)
+l.stick(2, 0.05, -1) l.run(0.3)
+assert(table.concat(sent, " ") == "full" and input.guard == 2, "stick down gives " .. table.concat(sent, " "))
+assert(me.stance and me.stance.id == me.hero.full, "the server does not see the full guard")
+shot("full")
+l.stick(2, 0, 0) l.run(0.3)
+assert(sent[#sent] == "open" and not me.brace and not me.stance, "the full guard stays up")
+-- a flick from side to side through the bottom is no full guard
+table.clear(sent) l.stick(2, -1, 0) l.run(0.03) l.stick(2, 0, -1) l.run(0.03) l.stick(2, 1, 0) l.run(0.1) l.stick(2, 0, 0) l.run(0.1)
+assert(#sent == 0 and input.guard == 3, "a flick raised the full guard")
 -- the stick: rest, inside the dead zone, just past it, all the way
 local function side(x, y) l.stick(2, x, y) l.run(0.05) l.stick(2, 0, 0) return input.guard end
 assert(side(0, 1) == 1 and side(-0.9, -0.3) == 2 and side(0.9, -0.3) == 3 and side(0, 1) == 1)

@@ -154,15 +154,18 @@ function Ui.stepper(parent, o)
 end
 
 -- the bot strength dial: ten steps, a name and one line that says what to expect
+Ui.StrengthHeight = 146
+-- three levels to pick from, and ten fine steps under them
 function Ui.strength(parent, o)
 	local C, z, S = Ui.C, o.z or 1, Config.Strength
-	local card = new("TextButton", { Name = "Strength", Text = "", Size = o.size or UDim2.new(1, 0, 0, 108), Position = o.pos, BackgroundColor3 = C.raised, BackgroundTransparency = 0.4, LayoutOrder = o.order or 0, ZIndex = z, Parent = parent }, { Ui.corner(3), Ui.stroke(C.line, 1, 0.3) })
+	local card = new("TextButton", { Name = "Strength", Text = "", Size = o.size or UDim2.new(1, 0, 0, Ui.StrengthHeight), Position = o.pos, BackgroundColor3 = C.raised, BackgroundTransparency = 0.4, LayoutOrder = o.order or 0, ZIndex = z, Parent = parent }, { Ui.corner(3), Ui.stroke(C.line, 1, 0.3) })
 	card.Selectable = false
 	Ui.text({ Position = UDim2.fromOffset(12, 8), Size = UDim2.new(0.5, 0, 0, 22), Text = "BOT STRENGTH", FontFace = Ui.Bold, TextSize = 15, TextColor3 = C.gold, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z + 1, Parent = card })
 	local name = Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 8), Size = UDim2.new(0.5, 0, 0, 22), Text = "", FontFace = Ui.Bold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false, ZIndex = z + 1, Parent = card })
 	local note = Ui.text({ Position = UDim2.new(0, 12, 1, -28), Size = UDim2.new(1, -24, 0, 20), Text = "", TextSize = 13, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = false, ZIndex = z + 1, Parent = card })
 	local pips = {}
-	local row = new("Frame", { Position = UDim2.fromOffset(56, 38), Size = UDim2.new(1, -112, 0, 34), BackgroundTransparency = 1, ZIndex = z + 1, Parent = card })
+	local levels = {}
+	local row = new("Frame", { Position = UDim2.fromOffset(56, 80), Size = UDim2.new(1, -112, 0, 30), BackgroundTransparency = 1, ZIndex = z + 1, Parent = card })
 	local function show()
 		local n = o.get()
 		name.Text = n .. "  " .. S.Names[n]:upper()
@@ -173,11 +176,15 @@ function Ui.strength(parent, o)
 			p.BackgroundColor3 = i <= n and heat or C.black
 			p.BackgroundTransparency = i <= n and 0 or 0.45
 		end
+		for i, b in levels do Ui.mark(b, S.Levels[i] == n, heat) end
 	end
 	local function set(n)
 		n = math.clamp(n, 1, 10)
 		if n ~= o.get() then o.set(n) end
 		show()
+	end
+	for i, n in S.Levels do
+		levels[i] = Ui.button({ text = "LEVEL " .. i, plain = true, small = true, Position = UDim2.new((i - 1) / 3, i == 1 and 8 or 4, 0, 36), Size = UDim2.new(1 / 3, -11, 0, 36), ZIndex = z + 1, Parent = card, onClick = function() set(n) end })
 	end
 	for i = 1, 10 do
 		local b = new("TextButton", { Text = "", Position = UDim2.new((i - 1) / 10, 2, 0, 0), Size = UDim2.new(0.1, -4, 1, 0), ZIndex = z + 2, Parent = row }, { Ui.corner(3) })
@@ -185,8 +192,8 @@ function Ui.strength(parent, o)
 		b.Activated:Connect(function() set(i) end)
 		pips[i] = b
 	end
-	Ui.button({ text = "-", plain = true, Position = UDim2.fromOffset(8, 36), Size = UDim2.fromOffset(42, 38), ZIndex = z + 1, Parent = card, onClick = function() set(o.get() - 1) end })
-	Ui.button({ text = "+", plain = true, Position = UDim2.new(1, -50, 0, 36), Size = UDim2.fromOffset(42, 38), ZIndex = z + 1, Parent = card, onClick = function() set(o.get() + 1) end })
+	Ui.button({ text = "-", plain = true, Position = UDim2.fromOffset(8, 78), Size = UDim2.fromOffset(42, 34), ZIndex = z + 1, Parent = card, onClick = function() set(o.get() - 1) end })
+	Ui.button({ text = "+", plain = true, Position = UDim2.new(1, -50, 0, 78), Size = UDim2.fromOffset(42, 34), ZIndex = z + 1, Parent = card, onClick = function() set(o.get() + 1) end })
 	Ui.track(card, { key = "strength", adjust = function(d) set(o.get() + d) end })
 	show()
 	return card

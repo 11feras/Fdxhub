@@ -67,7 +67,7 @@ function Core.start(env)
 	self.cam = CameraRig.new(env.camera)
 	self.toast = Toast.new()
 	self.input = InputKit.new({
-		act = function(a) self:press(a) end,
+		act = function(a) return self:press(a) end,
 		guard = function(d)
 			if self.phase ~= "fight" then return end
 			env.send.intent("guard", d)
@@ -634,7 +634,13 @@ function Core:way()
 	return w.X, w.Z
 end
 function Core:press(a)
-	if self.phase ~= "fight" or self.paused or not self.ready then return end
+	if a == "open" then
+		-- letting go of the full guard counts at any time
+		self.env.send.intent("act", a)
+		if self.pred then self.pred.sim:press("me", a) end
+		return true
+	end
+	if self.phase ~= "fight" or self.paused or not self.ready then return false end
 	self.n = (self.n + 1) % 256
 	local x, z = self:way()
 	if a == "dodge" then
@@ -645,6 +651,7 @@ function Core:press(a)
 		self.env.send.intent("act", a, self.n)
 	end
 	self.pred:press(a, self.n)
+	return true
 end
 -- a short word to the player: at the sign over the enemy, or under the points while nobody is faced
 function Core:word(text, color)
@@ -728,7 +735,7 @@ function fxOn.swing(self, e, r)
 	else
 		Audio.swing(r.rig.class, heavy, chest(r))
 	end
-	self.fx:swish(r.rig, heavy and 0.24 or 0.17, m.burn and FIRE or r.last.ub and Color3.fromRGB(255, 160, 60) or r.hero.faction == "Rime" and ICE or nil)
+	self.fx:swish(r.rig, heavy and 0.24 or 0.17, m.burn and FIRE or r.last.ub and Color3.fromRGB(255, 122, 26) or r.hero.faction == "Rime" and ICE or nil)
 	if m.aoe then self.fx:ring(r.pos, m.burn and FIRE or STEEL, m.range or 10, 0.4) end
 	if m.a == "slam" or m.a == "shieldslam" then
 		self.fx:burst("dust", r.pos + CFrame.Angles(0, r.yaw, 0).LookVector * 4, V3(0, 1, 0), 12)
@@ -841,15 +848,29 @@ end
 function fxOn.deflect(self, e, v, by)
 	if not by then return end
 	local at = between(v, by)
-	self.fx:burst("spark", at, chest(by) - chest(v), 26)
-	self.fx:flash(at, ICE, 6, 0.2)
-	self.fx:clash(at, ICE, 3.4)
-	if mine(self, e) then self.cam:punch(0.5) Haptics.play("parry") end
+	-- steel slides along steel: a stream of sparks the way the blow was going, and a breath of stillness
+	local hold = mine(self, e) and 0.13 or 0.06
+	local along, across = blow(e, v, by)
+	self.fx:burst("spark", at, across - along, 34, hold)
+	self.fx:burst("ember", at, across + V3(0, 0.6, 0), 30, hold)
+	self.fx:shine(at, 6, 0.24)
+	self.fx:flash(at, ICE, 9, 0.28)
+	self.fx:clash(at, ICE, 3.6)
+	v.rig:hitstop(hold)
+	by.rig:hitstop(hold)
+	if mine(self, e) then
+		self.cam:punch(0.6)
+		self.cam:shake(0.24)
+		Haptics.play("parry")
+	end
 	Audio.parry(at)
-	by.rig:shove(chest(v) - chest(by), 0.5, e.dir)
+	by.rig:shove(chest(v) - chest(by), 0.7, e.dir)
 	if e.id == self.you then
+		self.pred.f.deflectT = 0.45 -- the next press is the answer, on our own screen as well
 		if e.by == self.foe then self.hud.sign:flash(Config.Mirror[math.max(1, by.last.dir or 1)]) end
-		self.hud:note("DEFLECT! STRIKE NOW", Ui.C.blue)
+		self.hud:note(v.hero.deflect == "grab" and "DEFLECT! SEIZE THEM" or "DEFLECT! STRIKE NOW", Ui.C.blue)
+	elseif e.by == self.you then
+		self.hud:note("YOU WERE DEFLECTED", Ui.C.red)
 	end
 end
 function fxOn.superior(self, e, v, by)
@@ -893,7 +914,7 @@ function fxOn.held(self, e, v, by)
 		self.hud:note("GUARD BROKEN", Ui.C.red)
 		Haptics.play("block")
 	elseif e.id == self.you then
-		self.hud:note("YOUR GUARD IS BROKEN", Ui.C.red)
+		self.hud:note(e.caught and "THEY HAVE YOU" or "YOUR GUARD IS BROKEN", Ui.C.red)
 		Haptics.play("big")
 	end
 end
@@ -1299,14 +1320,15 @@ function Core:draw(dt, i, r, s, row)
 	end
 	r.rig:update(dt, s, CF(r.pos) * CFrame.Angles(0, r.yaw, 0))
 	self.fx:auraStep(r.aura, row)
+	self.fx:ignite(r.rig, s.st == S.Attack and row.ub == true and s.t < s.wind + 0.12)
 	local at = r.rig.m.doll and V3(1, 0, 1) * r.rig:bone("Hips").Position + V3(0, r.pos.Y, 0) or r.pos
 	self.fx:shadowStep(r.shade, at, self.low, self:floor(at.X, at.Z) - FloorY)
 	-- a rim of light marks hyper armour so it can be read at a glance
 	if row.armored and not self.low then
 		if not r.rim then
 			r.rim = Instance.new("Highlight")
-			r.rim.FillTransparency, r.rim.OutlineColor, r.rim.DepthMode = 0.88, Color3.fromRGB(255, 214, 140), Enum.HighlightDepthMode.Occluded
-			r.rim.FillColor, r.rim.Adornee, r.rim.Parent = Color3.fromRGB(255, 190, 90), r.rig.model, r.rig.model
+			r.rim.FillTransparency, r.rim.OutlineColor, r.rim.DepthMode = 0.86, Color3.fromRGB(255, 255, 255), Enum.HighlightDepthMode.Occluded
+			r.rim.FillColor, r.rim.Adornee, r.rim.Parent = Color3.fromRGB(236, 244, 255), r.rig.model, r.rig.model
 		end
 		r.rim.Enabled = true
 	elseif r.rim then
@@ -1472,7 +1494,9 @@ function Core:tell(dt, me, rows, low)
 	input:glow("lock", live and input.free and (not self.dominion or #self:foes() > 0) or false)
 	input:show("wrath", me.wrath >= 100)
 	input:glow("wrath", me.wrath >= 100)
-	input:show("feint", f.st == S.Attack and not f.done and f.move ~= nil and f.move.feint == true and f.wind - f.t > Config.Combat.FeintLock)
+	local feint = f.st == S.Attack and not f.done and f.move ~= nil and f.move.feint == true and f.wind - f.t > Config.Combat.FeintLock
+	input:show("feint", feint)
+	input:show("zone", not feint)
 end
 
 function Core:step(dt)

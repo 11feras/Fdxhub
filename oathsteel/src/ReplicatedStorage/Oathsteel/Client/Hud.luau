@@ -254,7 +254,7 @@ end
 -- what the player should do now: key, text, colour, buttons
 local function advice(self, d, me, foe, a)
 	local B = Config.Combat
-	if me.st == S.Held and me.t <= B.BreakWindow + B.Ease + 0.05 then return "break", "BREAK FREE!", C.red, { "gb" } end
+	if me.st == S.Held and not me.caught and me.t <= B.BreakWindow + B.Ease + 0.05 then return "break", "BREAK FREE!", C.red, { "gb" } end
 	if d.finish then return "finish", "EXECUTE", C.gold, { "heavy", "light" } end
 	if me.st == S.Holding then return "holding", "HIT OR THROW", C.gold, { "heavy", "gb" } end
 	if me.st == S.Dead or me.st == S.Executed then return d.mates and not self.dominion and "dead" or nil, "YOUR ALLY FIGHTS ON", C.text end
@@ -271,13 +271,14 @@ local function advice(self, d, me, foe, a)
 	if a.wound and a.forMe then
 		if a.body then return "dodge", "DODGE!", C.orange, { "dodge" } end
 		if a.now and me.guard == a.threat then return "parry", "PARRY NOW!", C.white, { "heavy" } end
-		if foe.ub then return "ub", "CANNOT BLOCK: DODGE", C.orange, { "dodge" } end
+		if foe.ub then return "ub", "SIDESTEP OR PARRY", C.orange, { "dodge", "heavy" } end
 		if me.guard ~= a.threat and not a.myFull then return "block" .. a.threat, "BLOCK " .. SIDE[a.threat], C.red, { "guard" } end
 		return "good", "GOOD, HOLD IT", C.green
 	end
 	-- a parried light leaves the enemy open for a heavy; after anything else only the quick blow is sure
 	if foe.st == S.Parried and foe.len >= B.ParriedLight - 0.05 and foe.len - foe.t > 0.3 and me.st == S.Idle then return "punish", "HEAVY IS FREE!", C.gold, { "heavy" } end
 	if (foe.st == S.Parried or foe.st == S.Stagger or foe.st == S.Down) and foe.len - foe.t > 0.3 and me.st == S.Idle then return "strike", "STRIKE NOW!", C.gold, { "light", "heavy" } end
+	if a.foeFull and d.close and me.st == S.Idle then return "wall", "THEY GUARD EVERY SIDE: BREAK IT", C.gold, { "gb" } end
 	if me.winded then return "winded", "OUT OF BREATH: BACK AWAY", C.dim end
 	return nil
 end
@@ -340,6 +341,7 @@ function Hud:update(dt, d)
 	local lead, u = math.min(d.lead or 0, 0.3), 0
 	local mine = Heroes.ById[self.roster[self.you].hero]
 	a.myFull = me.stance > 0 and mine.stances[mine.stanceIds[me.stance]].full
+	a.foeFull = foe and foe.stance > 0 and hero.stances[hero.stanceIds[foe.stance]].full or false
 	if move and foe.wind > 0 and foe.t <= foe.wind + 0.03 then
 		local rest = foe.wind - foe.t - lead
 		a.wound, a.forMe = true, foe.target == self.you or foe.target == 0
@@ -381,8 +383,7 @@ function Hud:update(dt, d)
 	self.mark = at
 	local s = { at = at, u = u, now = a.now, ub = a.outside and side.ub or not a.outside and foe and foe.ub, body = self.body, mine = a.myFull and 4 or me.guard }
 	if foe then
-		local full = foe.stance > 0 and hero.stances[hero.stanceIds[foe.stance]].full
-		s.guards = full and 4 or foe.st ~= S.Stagger and foe.st ~= S.Parried and foe.st ~= S.Attack and foe.st ~= S.Down and Config.Mirror[math.max(1, foe.guard)] or 0
+		s.guards = a.foeFull and 4 or foe.st ~= S.Stagger and foe.st ~= S.Parried and foe.st ~= S.Attack and foe.st ~= S.Down and Config.Mirror[math.max(1, foe.guard)] or 0
 		s.all = not a.outside and move and move.aoe and foe.ub
 		s.grab = foe.st == S.Grab and foe.t < Config.Combat.GrabTime + 0.05
 	end

@@ -8,30 +8,36 @@ local Glyph = { device = "keys", style = "Auto" }
 local rgb = Color3.fromRGB
 local WAYS = { "LEFT", "UP", "RIGHT", "DOWN" } -- the four feats, clockwise on the directional buttons
 local PINK, SKY, ROSE, MINT, GREY = rgb(226, 148, 208), rgb(132, 178, 240), rgb(246, 112, 110), rgb(92, 214, 172), rgb(206, 208, 216)
--- shape, name, colour. Shapes: cross, ring, box, tri, stick, dpad, pill (text on a rounded bar), key
+-- shape, name, colour, sign. Shapes: cross, ring, box, tri, stick (5th: 1 pushed up, -1 pulled down), dpad,
+-- pill (text on a rounded bar), key, pair (the two actions named in the 4th, side by side)
 local PS = {
 	move = { "stick", "LEFT STICK", GREY, "L" }, guard = { "stick", "RIGHT STICK", GREY, "R" }, look = { "stick", "RIGHT STICK", GREY, "R" },
 	light = { "pill", "R1", GREY }, heavy = { "pill", "R2", GREY }, gb = { "box", "SQUARE", PINK }, dodge = { "cross", "CROSS", SKY },
 	feint = { "ring", "CIRCLE", ROSE }, special = { "pill", "L1", GREY }, wrath = { "tri", "TRIANGLE", MINT }, lock = { "pill", "L2", GREY },
 	sprint = { "stick", "L3", GREY, "L3" }, target = { "stick", "R3", GREY, "R3" }, menu = { "pill", "SHARE", GREY },
 	pick = { "cross", "CROSS", SKY }, back = { "ring", "CIRCLE", ROSE }, prev = { "pill", "L1", GREY }, next = { "pill", "R1", GREY },
+	up = { "stick", "LEFT STICK UP", GREY, "L", 1 }, full = { "stick", "RIGHT STICK DOWN", GREY, "R", -1 },
+	zone = { "pair", "R1 + R2", GREY, { "light", "heavy" } }, bash = { "pair", "LEFT STICK UP + SQUARE", PINK, { "up", "gb" } },
 }
 local XBOX = {
 	move = PS.move, guard = PS.guard, look = PS.look, sprint = { "stick", "LEFT STICK CLICK", GREY, "LS" }, target = { "stick", "RIGHT STICK CLICK", GREY, "RS" },
 	light = { "pill", "RB", GREY }, heavy = { "pill", "RT", GREY }, gb = { "letter", "X", SKY }, dodge = { "letter", "A", MINT },
 	feint = { "letter", "B", ROSE }, special = { "pill", "LB", GREY }, wrath = { "letter", "Y", rgb(240, 200, 90) }, lock = { "pill", "LT", GREY },
 	menu = { "pill", "VIEW", GREY }, pick = { "letter", "A", MINT }, back = { "letter", "B", ROSE }, prev = { "pill", "LB", GREY }, next = { "pill", "RB", GREY },
+	up = PS.up, full = PS.full, zone = { "pair", "RB + RT", GREY, { "light", "heavy" } }, bash = { "pair", "LEFT STICK UP + X", SKY, { "up", "gb" } },
 }
 local KEYS = {
 	move = { "key", "WASD", GREY }, guard = { "key", "MOUSE", GREY }, look = { "key", "MOUSE", GREY }, light = { "key", "LEFT CLICK", GREY, "LMB" }, heavy = { "key", "RIGHT CLICK", GREY, "RMB" },
 	gb = { "key", "E", GREY }, dodge = { "key", "SPACE", GREY }, feint = { "key", "Q", GREY }, special = { "key", "F", GREY }, wrath = { "key", "R", GREY },
 	lock = { "key", "TAB", GREY }, target = { "key", "T", GREY }, sprint = { "key", "SHIFT", GREY }, menu = { "key", "M", GREY }, pick = { "key", "ENTER", GREY }, back = { "key", "BACKSPACE", GREY },
 	prev = { "key", "Z", GREY }, next = { "key", "C", GREY },
+	full = { "key", "C", GREY }, zone = { "key", "Z", GREY }, bash = { "pair", "SPACE FORWARD, THEN E", GREY, { "dodge", "gb" } },
 }
 local TOUCH = {
 	move = { "word", "THE LEFT STICK", GREY, "STICK" }, guard = { "word", "THE GUARD PAD", C.gold, "GUARD" }, look = { "word", "A DRAG", GREY, "DRAG" }, light = { "word", "LIGHT", GREY }, heavy = { "word", "HEAVY", C.red },
 	gb = { "word", "BREAK", C.orange }, dodge = { "word", "DODGE", C.blue }, feint = { "word", "FEINT", GREY }, special = { "word", "SKILL", C.gold }, wrath = { "word", "REVENGE", C.gold },
 	lock = { "word", "LOCK", C.green }, target = { "word", "LOCK", C.green }, sprint = { "word", "PUSH THE STICK FAR", GREY, "PUSH" }, menu = { "word", "MENU", GREY },
+	full = { "word", "THE GUARD PAD, PULLED DOWN", C.gold, "FULL" }, zone = { "word", "ZONE", C.red }, bash = { "pair", "DODGE FORWARD, THEN BREAK", C.orange, { "dodge", "gb" } },
 }
 
 for i, w in WAYS do
@@ -80,6 +86,16 @@ end
 -- draws the button for an action; h is its height in layout units. Returns the frame and its width.
 function Glyph.icon(parent, action, h, props)
 	local g = Glyph.map()[action] or { "word", action:upper(), GREY }
+	if g[1] == "pair" then
+		local f = new("Frame", { Name = "Glyph", BackgroundTransparency = 1, Parent = parent })
+		for k, v in props or {} do f[k] = v end
+		local s = h * 0.86
+		local _, a = Glyph.icon(f, g[4][1], s, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), ZIndex = f.ZIndex })
+		Ui.text({ Position = UDim2.fromOffset(a, 0), Size = UDim2.new(0, h * 0.4, 1, 0), Text = "+", FontFace = Ui.Bold, TextSize = h * 0.5, TextWrapped = false, ZIndex = f.ZIndex, Parent = f })
+		local _, b = Glyph.icon(f, g[4][2], s, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, a + h * 0.4, 0.5, 0), ZIndex = f.ZIndex })
+		f.Size = UDim2.fromOffset(a + b + h * 0.4, h)
+		return f, a + b + h * 0.4
+	end
 	local kind, label, color = g[1], tostring(g[4] or g[2]), g[3]
 	local round = kind == "cross" or kind == "ring" or kind == "box" or kind == "tri" or kind == "letter" or kind == "stick" or kind == "dpad"
 	local size = h * 0.42
@@ -107,6 +123,11 @@ function Glyph.icon(parent, action, h, props)
 		end
 	else
 		if kind == "stick" then new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.68, 0.68), BackgroundColor3 = rgb(62, 58, 62), ZIndex = z, Parent = f }, { Ui.corner(h / 2) }) end
+		if g[5] then
+			-- the way the stick is pushed: an arrow head on its rim
+			local y, tip = m - g[5] * h * 0.27, m - g[5] * h * 0.44
+			bar(f, m - r, y, m, tip, t * 1.2, C.gold, z + 2) bar(f, m + r, y, m, tip, t * 1.2, C.gold, z + 2)
+		end
 		Ui.text({ Size = UDim2.fromScale(1, 1), Text = label, FontFace = Ui.Bold, TextSize = kind == "letter" and h * 0.54 or size, TextColor3 = color, TextWrapped = false, ZIndex = z + 1, Parent = f })
 	end
 	return f, w

@@ -22,6 +22,9 @@ local KINDS = {
 	dust = { tex = "smoke_main.dds", col = { rgb(126, 112, 100), rgb(90, 82, 78) }, size = seq(0.7, 3.2), trans = seq(0.7, 0.8, 1), life = { 0.5, 1.1 }, speed = { 2, 7 }, spread = 80, drag = 3, acc = V3(0, 1, 0), glow = 0 },
 	fire = { tex = "fire_main.dds", col = { rgb(255, 210, 120), rgb(200, 50, 14) }, size = seq(0.9, 1.6, 0.2), trans = seq(0.3, 0.35, 1), life = { 0.25, 0.6 }, speed = { 4, 11 }, spread = 60, drag = 2, acc = V3(0, 8, 0), glow = 0.9 },
 	smoke = { tex = "smoke_main.dds", col = { rgb(210, 205, 200), rgb(120, 116, 114) }, size = seq(0.6, 3.4), trans = seq(0.35, 0.65, 1), life = { 0.5, 1.3 }, speed = { 5, 12 }, spread = 16, drag = 5, acc = V3(0, 2, 0), glow = 0.1 },
+	-- a blade on fire: a blow that no guard can hold
+	blaze = { tex = "fire_main.dds", col = { rgb(255, 196, 96), rgb(236, 66, 12) }, size = seq(0.55, 1.15, 0.1), trans = seq(0.12, 0.3, 1), life = { 0.16, 0.42 }, speed = { 1, 4 }, spread = 40, drag = 1, acc = V3(0, 13, 0), glow = 1 },
+	cinder = { tex = "sparkles_main.dds", col = { rgb(255, 214, 120), rgb(255, 92, 20) }, size = seq(0.2, 0.03), trans = seq(0, 1), life = { 0.3, 0.8 }, speed = { 3, 11 }, spread = 120, drag = 1.5, acc = V3(0, 6, 0), glow = 1 },
 	frost = { tex = "sparkles_main.dds", col = { rgb(226, 246, 255), rgb(130, 200, 235) }, size = seq(0.3, 0.05), trans = seq(0.1, 1), life = { 0.3, 0.8 }, speed = { 3, 10 }, spread = 90, drag = 2, acc = V3(0, -6, 0), glow = 0.7 },
 	gold = { tex = "sparkles_main.dds", col = { rgb(255, 224, 140), rgb(255, 160, 40) }, size = seq(0.4, 0.06), trans = seq(0.1, 1), life = { 0.4, 1.0 }, speed = { 6, 18 }, spread = 90, drag = 2, acc = V3(0, 10, 0), glow = 1 },
 }
@@ -143,6 +146,31 @@ function Effects:swish(rig, time, color)
 	if not t then return end
 	t.left = time
 	t.trail.Color = color and ColorSequence.new(color) or t.base
+end
+-- flames and sparks along the blade while a blow that cannot be blocked is on its way
+function Effects:ignite(rig, on)
+	local t = self.trails[rig]
+	if not t or (t.lit or false) == on then return end
+	t.lit = on
+	if on and not t.fire then
+		t.fire = {}
+		local len = rig.grip.len * rig.scale
+		for i, u in { 0.5, 0.72, 0.94 } do
+			local a = Instance.new("Attachment")
+			a.Position, a.Parent = V3(0, len * u, 0), t.part
+			t.fire[i] = emitter("blaze", a)
+			t.fire[i].Rate = 34 * math.max(self.amount, 0.4)
+		end
+		local e = emitter("cinder", t.fire[2].Parent)
+		e.Rate = 46 * self.amount
+		local l = Instance.new("PointLight")
+		l.Color, l.Range, l.Brightness, l.Shadows, l.Parent = rgb(255, 120, 34), 11, 2.4, false, t.fire[2].Parent
+		t.fire[4], t.glow = e, l
+	end
+	if t.fire then
+		for _, e in t.fire do e.Enabled = on end
+		t.glow.Enabled = on
+	end
 end
 function Effects:trailStep(dt)
 	for rig, t in self.trails do

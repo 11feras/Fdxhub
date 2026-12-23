@@ -1,11 +1,12 @@
 -- OATHSTEEL input: PlayStation and Xbox pads, mouse and keyboard, and a two-thumb touch layout.
 -- It follows whatever the player used last and speaks to the game in actions, never in buttons.
 --
--- Pad:      L2 lock on, right stick guard side, R1 light, R2 heavy and parry, Square guardbreak, Cross dodge,
---           Circle feint, Triangle revenge, L1 skill, L3 sprint, R3 next enemy, Share pause; in Dominion the
---           directional buttons call the four feats
--- Keyboard: mouse guard side, left and right click, E guardbreak, Space dodge, Q feint, F skill, R revenge,
---           Tab lock, T next enemy, Shift sprint, M pause, 1 to 4 feats
+-- Pad:      L2 lock on, right stick guard side (down: full guard), R1 light, R2 heavy and parry, R1 and R2
+--           together zone attack, Square guardbreak (left stick up and Square: bash), Cross dodge, Circle feint,
+--           Triangle revenge, L1 skill, L3 sprint, R3 next enemy, Share pause; in Dominion the directional
+--           buttons call the four feats
+-- Keyboard: mouse guard side, left and right click (both: zone attack, also Z), E guardbreak, Space dodge, C full
+--           guard, Q feint, F skill, R revenge, Tab lock, T next enemy, Shift sprint, M pause, 1 to 4 feats
 local UserInputService = game:GetService("UserInputService")
 local Ui = require(script.Parent.UiKit)
 local Glyph = require(script.Parent.Glyph)
@@ -16,12 +17,14 @@ local Input = {}
 Input.__index = Input
 
 local K, T = Enum.KeyCode, Enum.UserInputType
-local KEYS = { [K.E] = "gb", [K.Space] = "dodge", [K.Q] = "feint", [K.X] = "feint", [K.F] = "special", [K.R] = "wrath" }
+local KEYS = { [K.E] = "gb", [K.Space] = "dodge", [K.Q] = "feint", [K.X] = "feint", [K.F] = "special", [K.R] = "wrath", [K.Z] = "zone" }
 local SIDES = { [K.Up] = 1, [K.Left] = 2, [K.Right] = 3 }
 local PAD = { [K.ButtonR1] = "light", [K.ButtonR2] = "heavy", [K.ButtonX] = "gb", [K.ButtonA] = "dodge", [K.ButtonB] = "feint", [K.ButtonY] = "wrath", [K.ButtonL1] = "special" }
 local MENU = { [K.ButtonA] = "pick", [K.Return] = "pick", [K.KeypadEnter] = "pick", [K.ButtonB] = "back", [K.Backspace] = "back", [K.ButtonL1] = "prev", [K.ButtonR1] = "next", [K.Z] = "prev", [K.C] = "next" }
 local WAY = { [K.DPadUp] = "up", [K.DPadDown] = "down", [K.DPadLeft] = "left", [K.DPadRight] = "right", [K.Up] = "up", [K.Down] = "down", [K.Left] = "left", [K.Right] = "right" }
 local FEAT = { [K.DPadLeft] = 1, [K.DPadUp] = 2, [K.DPadRight] = 3, [K.DPadDown] = 4, [K.One] = 1, [K.Two] = 2, [K.Three] = 3, [K.Four] = 4 }
+local TWIN = { light = "heavy", heavy = "light" }
+local CHORD = 0.11 -- light and heavy pressed this close together are one zone attack
 local PAUSE = { [K.ButtonSelect] = true, [K.M] = true, [K.P] = true }
 
 -- a push of the stick, a finger or the mouse (x right, y down) as a guard side. Up is a wide cone, and
@@ -33,6 +36,8 @@ local function sector(v, now)
 	return a < 0 and 2 or 3
 end
 Input.sector = sector
+-- pulled straight down: the full guard. Easier to keep than to enter, so a side is never lost to it by accident
+local function low(v, now) return math.abs(math.deg(math.atan2(v.X, -v.Y))) > (now and 128 or 148) end
 
 -- hooks: act(action), guard(side), lock(on), target(), feat(n), pause(), ui(what, value), device(name),
 -- pad(connected): a controller was connected or lost
@@ -44,6 +49,7 @@ function Input.new(hooks, touch)
 		dead = 0.2, swift = 1, -- the right stick: how far it may rest from the middle, and how quickly it answers
 		move = Vector2.zero, look = Vector2.zero, cursor = Vector2.zero, stick1 = Vector2.zero, stick2 = Vector2.zero,
 		sprint = false, keys = {}, conns = {}, buttons = {}, navT = 0,
+		clock = 0, hit = { light = -1, heavy = -1 }, down = nil, braced = false, -- down: since when the stick or finger is pulled down
 	}, Input)
 	local start = touch and "touch" or "keys"
 	pcall(function()
@@ -64,6 +70,7 @@ function Input:use(device)
 	if Haptics.pad and device ~= "pad" then Haptics.stop() end
 	Haptics.pad = device == "pad"
 	if device ~= "pad" then self.stick1, self.stick2, self.padSprint = Vector2.zero, Vector2.zero, false end
+	self.down = nil
 	self.nav = device == "pad"
 	self:dress()
 	self.hooks.device(device)
@@ -120,6 +127,31 @@ end
 function Input:act(a)
 	if self:fighting() and not self.quiet then self.hooks.act(a) end
 end
+-- an attack button. The first of two acts at once, so nothing feels late; the second one, when it follows
+-- closely enough, turns the blow into a zone attack
+function Input:strike(a)
+	local other = TWIN[a]
+	local both = self.clock - self.hit[other] <= CHORD
+	self.hit[a] = self.clock
+	if both then self.hit[a], self.hit[other] = -1, -1 end
+	self:act(both and "zone" or a)
+end
+-- guardbreak; with the left stick pushed up it is the bash of the hero
+function Input:grab()
+	local s = self.stick1
+	self:act(self.device == "pad" and not self.free and s.Y < -0.75 and math.abs(s.X) < 0.5 and "bash" or "gb")
+end
+function Input:press(a)
+	if TWIN[a] then self:strike(a) elseif a == "gb" then self:grab() else self:act(a) end
+end
+-- the full guard stays up while it is held; letting go always counts
+function Input:brace(on)
+	if self.braced == on then return end
+	-- while the fight has not begun it is refused, and asked for again with the next frame
+	if self.hooks.act(on and "full" or "open") == false and on then return end
+	self.braced = on
+	self:paint()
+end
 
 ---------------------------------------------------------------- lock on
 function Input:wish(on)
@@ -156,8 +188,8 @@ function Input:key(code, down)
 	end
 	if code == K.ButtonL2 then return self:trigger(down) end
 	if not down then return end
-	if KEYS[code] then self:act(KEYS[code])
-	elseif PAD[code] then self:act(PAD[code])
+	if KEYS[code] then self:press(KEYS[code])
+	elseif PAD[code] then self:press(PAD[code])
 	elseif SIDES[code] then self:setGuard(SIDES[code])
 	elseif code == K.ButtonR3 or code == K.T then self.hooks.target()
 	elseif code == K.ButtonL3 then self.padSprint = not self.padSprint
@@ -170,7 +202,7 @@ function Input:feat(n)
 	if self:fighting() and not self.quiet and self.hooks.feat then self.hooks.feat(n) end
 end
 function Input:click(button)
-	if self:fighting() then self:act(button) end
+	if self:fighting() then self:press(button) end
 end
 function Input:mouse(d)
 	if not self:fighting() then return end
@@ -192,7 +224,10 @@ function Input:stick(n, v)
 	else
 		self.stick2 = v
 		-- inside the dead zone nothing happens; past it a push counts sooner the higher the sensitivity
-		if self:fighting() and not self.free and v.Magnitude > self:reach() then self:setGuard(sector(v, self.guard)) end
+		local far = self:fighting() and not self.free and v.Magnitude > self:reach()
+		local down = far and low(v, self.braced)
+		self.down = down and (self.down or self.clock) or nil
+		if far and not down then self:setGuard(sector(v, self.guard)) end
 	end
 end
 
@@ -262,6 +297,9 @@ end
 function Input:step(dt)
 	local k = self.keys
 	Haptics.step(dt)
+	self.clock = self.clock + dt
+	-- a stick on its way from one side to the other passes the bottom; only a pull that stays counts
+	self:brace(self:fighting() and not self.quiet and not self.free and (k[K.C] == true or self.down ~= nil and self.clock - self.down > 0.05))
 	if not self:fighting() then
 		self.move, self.sprint = Vector2.zero, false
 		-- menus: one step at once, then a steady repeat while the stick or arrow is held
@@ -335,6 +373,9 @@ function Input:buildTouch()
 		local rad = math.rad(a)
 		self.seg[d] = new("Frame", { Size = UDim2.fromOffset(94, 26), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, math.sin(rad) * 53, 0.5, -math.cos(rad) * 53), Rotation = a, BackgroundColor3 = C.text, BackgroundTransparency = 0.65, Parent = wheel }, { Ui.corner(13), Ui.stroke(C.black, 1.5, 0.4) })
 	end
+	-- between the lower two blades: slide down there and stay for the full guard
+	self.wall = new("Frame", { Size = UDim2.fromOffset(46, 20), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 66), BackgroundColor3 = C.panel, BackgroundTransparency = 0.2, ZIndex = 2, Parent = wheel }, { Ui.corner(6), Ui.stroke(C.gold, 1.5, 0.3) })
+	Ui.text({ Name = "Word", Size = UDim2.fromScale(1, 1), Text = "FULL", FontFace = Ui.Bold, TextSize = 11, TextColor3 = C.gold, TextWrapped = false, ZIndex = 3, Parent = self.wall })
 	local dot = new("Frame", { Size = UDim2.fromOffset(40, 40), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = C.gold, BackgroundTransparency = 0.35, ZIndex = 3, Parent = wheel }, { Ui.corner(20) })
 	local wheelTouch, lookAt
 	local function steer(i)
@@ -349,7 +390,9 @@ function Input:buildTouch()
 		local m = math.min(v.Magnitude, R - 24)
 		local o = v.Magnitude > 0 and v.Unit * m or Vector2.zero
 		dot.Position = UDim2.new(0.5, o.X, 0.5, o.Y)
-		if v.Magnitude > 16 then self:setGuard(sector(v, self.guard)) end
+		local down = v.Magnitude > 26 and low(v, self.braced)
+		self.down = down and (self.down or self.clock) or nil
+		if v.Magnitude > 16 and not down then self:setGuard(sector(v, self.guard)) end
 	end
 	wheel.InputBegan:Connect(function(i)
 		if i.UserInputType ~= T.Touch or wheelTouch then return end
@@ -385,7 +428,7 @@ function Input:buildTouch()
 			knob.Position = UDim2.fromScale(0.5, 0.5)
 			base.Position = home()
 		elseif i == wheelTouch then
-			wheelTouch = nil
+			wheelTouch, self.down = nil, nil
 			dot.Position = UDim2.fromScale(0.5, 0.5)
 		elseif i == lookTouch then lookTouch = nil end
 	end)
@@ -404,7 +447,7 @@ function Input:buildTouch()
 			if id == "lock" then
 				if self.lockMode == "Always" then self.hooks.target() elseif self:fighting() then self:wish(self.free or not self.want) end
 			else
-				self:act(id)
+				self:press(id)
 			end
 		end)
 		self.buttons[id] = b
@@ -416,6 +459,7 @@ function Input:buildTouch()
 	button("gb", "BREAK", -103, -241, 33, C.orange)
 	button("special", "SKILL", -262, -236, 31, C.gold)
 	button("feint", "FEINT", -311, -122, 31, C.dim).Visible = false
+	button("zone", "ZONE", -311, -122, 29, C.red) -- the same place as the feint: there is only ever use for one of them
 	button("wrath", "REVENGE", -34, -216, 29, C.gold).Visible = false
 	button("lock", "LOCK", -34, -284, 25, C.green)
 	self:paint()
@@ -464,8 +508,10 @@ function Input:threat(side, now, hard)
 end
 function Input:paint()
 	if not self.seg then return end
+	self.wall.BackgroundColor3 = self.braced and C.gold or C.panel
+	self.wall.Word.TextColor3 = self.braced and C.black or C.gold
 	for d, f in self.seg do
-		local mine, hot = d == self.guard, d == self.danger
+		local mine, hot = d == self.guard or self.braced, d == self.danger
 		f.BackgroundColor3 = hot and (self.white and C.white or self.hard and C.orange or C.red) or mine and C.gold or C.text
 		f.BackgroundTransparency = (mine or hot) and 0 or 0.65
 		local s = f:FindFirstChildOfClass("UIStroke")

@@ -130,6 +130,7 @@ Config.Speed = { Forward = 8.6, Strafe = 7.4, Back = 6.4, Sprint = 17.5, Dodge =
 -- 5 up they fight by exactly the same rules as a person.
 Config.Strength = {
 	Default = 2,
+	Levels = { 2, 5, 8 }, -- the three quick choices; the ten steps below are for fine tuning
 	Names = { "Straw Dummy", "Recruit", "Squire", "Fighter", "Soldier", "Veteran", "Champion", "Master", "Warlord", "Oathbound" },
 	Notes = {
 		"Barely fights back. Hit it as much as you like.", "Slow swings and soft hits. Best place to start.", "Blocks now and then, still slow and gentle.",
@@ -178,9 +179,9 @@ Config.Arena = { Center = Vector3.new(0, 0, 0), Radius = 40, FloorY = 0, SpawnDi
 Config.Stage = Vector3.new(0, 0, 420) -- live main menu set
 
 Config.Quality = {
-	Low = { En = "LOW", note = "Phones", Particles = 0.35, CapeSegments = 1, Shadows = false, Segments = 8 },
-	High = { En = "HIGH", note = "Tablets, consoles", Particles = 0.8, CapeSegments = 3, Shadows = true, Segments = 12 },
-	Ultra = { En = "ULTRA", note = "PC only", Particles = 1.3, CapeSegments = 4, Shadows = true, Segments = 18 },
+	Low = { En = "LOW", note = "Mobile friendly", Particles = 0.35, CapeSegments = 1, Shadows = false, Segments = 8 },
+	High = { En = "HIGH", note = "Consoles, tablets", Particles = 0.8, CapeSegments = 3, Shadows = true, Segments = 12 },
+	Ultra = { En = "ULTRA", note = "Recommended for PC only", Particles = 1.3, CapeSegments = 4, Shadows = true, Segments = 18 },
 }
 
 return Config

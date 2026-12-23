@@ -14,8 +14,11 @@ Pause.Buttons = {
 	{ "guard", "GUARD SIDE", "Point it at the red side to block" },
 	{ "light", "LIGHT ATTACK", "Fast, little damage" },
 	{ "heavy", "HEAVY ATTACK", "Slow, strong. On a white flash it PARRIES" },
+	{ "zone", "ZONE ATTACK", "Hits everybody around you, costs much stamina" },
 	{ "gb", "GUARDBREAK", "Beats a guard. Press it again to throw, or to escape one" },
-	{ "dodge", "DODGE", "Push a side too. Beats orange attacks" },
+	{ "bash", "BASH", "A shove that stops them. No guard holds it" },
+	{ "dodge", "DODGE", "Push a side too. Into a blow it is a DEFLECT" },
+	{ "full", "FULL GUARD", "Hold it: covers every side while stamina lasts" },
 	{ "feint", "FEINT", "Cancels your own heavy" },
 	{ "special", "SKILL", "The special move of your hero" },
 	{ "wrath", "REVENGE", "When the gold shield is full: armour and strength" },
@@ -109,7 +112,7 @@ function Pause:draw()
 	root:ClearAllChildren()
 	local wide = L.w >= 980
 	new("TextButton", { Text = "", Position = UDim2.fromOffset(-20, -20), Size = UDim2.new(1, 40, 1, 40), BackgroundColor3 = C.black, BackgroundTransparency = 0.35, Active = true, Parent = root }).Selectable = false
-	local w, h = math.min(wide and 940 or 640, L.w - 24), math.min(wide and 500 or 640, L.h - 20)
+	local w, h = math.min(wide and 940 or 640, L.w - 24), math.min(wide and 580 or 640, L.h - 20)
 	local box = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(w, h), BackgroundColor3 = C.panel, BackgroundTransparency = 0.04, ZIndex = 2, Parent = root }, { Ui.corner(6), Ui.stroke(C.gold, 1.5, 0.3) })
 	-- on a small screen the box reaches the corner where Roblox keeps its own buttons
 	local x = math.max(22, (L.h - h) / 2 + 12 < L.top and L.left + 12 - (L.w - w) / 2 or 0)
