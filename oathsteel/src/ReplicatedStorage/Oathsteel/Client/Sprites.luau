@@ -1,10 +1,11 @@
 --!native
 -- OATHSTEEL pictures: turns the packed pictures of Shared/Pictures into images for the interface.
--- They are painted on the device itself, so nothing has to be uploaded. Where a device or a place does not
+-- They are painted on the device itself, unless the place has uploaded ones. Where a device or a place does not
 -- allow that, image() returns nil and the caller draws the same thing from plain frames.
 local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
-local Pictures = require(script.Parent.Parent.Shared.Pictures)
+local Root = script.Parent.Parent
+local Pictures = require(Root.Shared.Pictures)
 local Sprites = {}
 local made = {}
 local shown = {} -- [picture] = the labels that show it
@@ -26,6 +27,7 @@ local function unpack(p)
 	end
 	return out
 end
+Sprites.unpack = unpack -- for tools/upload.luau
 
 -- A device holds only a few editable pictures and meshes, so each of ours becomes fixed content soon after it was
 -- painted, and the labels that already show it change over. Where that is not possible the editable one stays.
@@ -42,6 +44,14 @@ end
 
 local function content(name)
 	if made[name] ~= nil then return made[name] end
+	-- uploaded ones need no painting
+	local own = Root:FindFirstChild("Models")
+	own = own and own:FindFirstChild("Pictures")
+	own = own and own:GetAttribute(name)
+	if own then
+		made[name] = Content.fromUri(own)
+		return made[name]
+	end
 	local image
 	local ok, c = pcall(function()
 		local p = Pictures[name]
@@ -61,7 +71,7 @@ function Sprites.warm()
 		local c = content(name)
 		if not c then return end
 		local stop = os.clock() + 2
-		repeat task.wait() until made[name] ~= c or os.clock() > stop
+		repeat task.wait() until made[name] ~= c or os.clock() > stop or c.SourceType == Enum.ContentSourceType.Uri
 	end
 end
 

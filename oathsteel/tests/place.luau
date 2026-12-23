@@ -25,8 +25,33 @@ local ws, light = place:GetService("Workspace"), place:GetService("Lighting")
 assert(ws.StreamingEnabled == false and place:GetService("Players").CharacterAutoLoads == false, "place settings")
 assert(#ws.OathWorld.Causeway:GetChildren() > 900 and #ws.OathWorld.OathHall:GetChildren() > 80 and not ws.OathWorld:GetAttribute("Land"), "the arena is not in the place")
 assert(light:FindFirstChildOfClass("Atmosphere") and light:FindFirstChildOfClass("BloomEffect") and light.ClockTime > 17 and ws.CurrentCamera, "the light is not in the place")
-local heroes = 0
+local heroes, owned = 0, 0
+local art, models = place:GetService("ServerStorage"):FindFirstChild("OathsteelArt"), root:FindFirstChild("Models")
+local ids = fs.isFile("../dist/models.json") and serde.decode("json", fs.readFile("../dist/models.json")) or {}
+for hero, m in ids do
+	-- an uploaded model: every mesh with its size, every look with its pictures
+	local f = assert(models:FindFirstChild(hero), hero .. " is not in the place")
+	if m.pictures then
+		for k, id in m.pictures do assert(f:GetAttribute(k) == "rbxassetid://" .. id, k) end
+		continue
+	end
+	local meshes, looks = 0, 0
+	for _, c in f:GetChildren() do
+		if c:IsA("MeshPart") then
+			meshes += 1
+			assert(c.MeshId:find("^rbxassetid://%d+$") and c.Size.Magnitude > 0.1 and c.InitialSize == c.Size and c:GetAttribute("Mid"), hero .. " " .. c.Name)
+			assert((c.Name == "Body") == c.HasSkinnedMesh and (c.Name ~= "Body" or #c:GetChildren() == 20), hero .. ": bones")
+		elseif c:IsA("SurfaceAppearance") then
+			looks += 1
+			for _, k in { "ColorMap", "NormalMap", "RoughnessMap" } do assert(c[k]:find("^rbxassetid://%d+$"), hero .. " " .. k) end
+		end
+	end
+	assert(meshes > 0 and looks >= 1 and (not m.bones or looks == 3), hero .. " is not complete")
+	assert(not (art and art:FindFirstChild(hero)), hero .. " is there twice")
+	owned += 1
+end
 for hero, about in pack.art do
+	if ids[hero] then heroes += 1 continue end
 	local set = place:GetService("ServerStorage").OathsteelArt[hero]
 	assert(#set:GetChildren() == about.pieces, hero .. ": pieces")
 	local text = {}
@@ -38,4 +63,4 @@ for hero, about in pack.art do
 	heroes += 1
 end
 assert(heroes == 22 and pack.art.Arena and pack.art.Grounds, "a model file is missing")
-print("place ok,", seen, "scripts", heroes, "model files")
+print("place ok,", seen, "scripts", heroes - owned, "model files", owned, "uploaded models")

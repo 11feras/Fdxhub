@@ -369,6 +369,7 @@ return function(o)
 			if k == "WaitForChild" then return function(_, s) return s == "Remotes" and remotes or ref(path .. "/" .. s) end end
 			if k == "FindFirstChild" then return function(_, s)
 				if s == "Remotes" then return remotes end
+				if s == "Models" and path == "ReplicatedStorage/Oathsteel" then return l.uploaded end
 				for p in sources do if p == path .. "/" .. s or p:sub(1, #path + #s + 2) == path .. "/" .. s .. "/" then return ref(path .. "/" .. s) end end
 				return nil
 			end end
@@ -378,6 +379,17 @@ return function(o)
 	end
 	function remotes.WaitForChild(_, k) return remotes[k] end
 	l.req = function(p) return req(ref(p)) end
+	-- a place whose models are uploaded: a table like dist/models.json
+	if o.uploads then
+		local e = table.clone(roblox)
+		local root = Inst.new("Folder")
+		luau.load(fs.readFile("../tools/models.luau"), { debugName = "models", environment = e })()(root, o.uploads, function(id, size, skinned)
+			local m = Inst.new("MeshPart")
+			m.MeshId, m.Size, m.InitialSize, m.HasSkinnedMesh = id, size, size, skinned
+			return m
+		end)
+		l.uploaded = root.Models
+	end
 	local playerGui = Inst.new("Folder")
 	local services = {
 		ReplicatedStorage = { WaitForChild = function(_, k) return ref("ReplicatedStorage/" .. k) end },
@@ -404,7 +416,7 @@ return function(o)
 			return { GetChildren = function() local c = {} for _, v in set do c[#c + 1] = v end return c end, FindFirstChild = function(_, i) return set[i] end }
 		end }
 	end }
-	env.Content = { fromObject = function(x) return { object = x } end }
+	env.Content = { fromObject = function(x) return { object = x } end, fromUri = function(x) return { opaque = x, SourceType = roblox.Enum.ContentSourceType.Uri } end }
 	env.Enum = setmetatable({ CreateContentResult = { Success = "Success" }, CompressionAlgorithm = { Zstd = "zstd" } }, { __index = function(_, k) return roblox.Enum[k] end })
 	l.services = services
 	env.game = setmetatable({}, { __index = function(_, k)

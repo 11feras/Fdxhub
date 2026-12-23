@@ -1,4 +1,5 @@
--- Run in Studio's edit mode: uploads the models of one file (a hero, Arena, Grounds) to the signed-in account and
+-- Run in Studio's edit mode: uploads the models of one file (a hero, Arena, Grounds, or Pictures: the signs of the
+-- interface) to the signed-in account and
 -- notes every new id in ServerStorage.OathsteelUpload.<Name>, so that nothing is uploaded twice.
 -- A place whose models are uploaded does not need the Mesh / Image APIs.
 -- It is a module: put it in a ModuleScript and call require(it)({ "Wukong" }); shared.oathUpload tells how far it is.
@@ -31,7 +32,28 @@ local function send(object, kind, name)
 	error(name .. ": " .. last, 0)
 end
 
+local function pictures()
+	local note = book:FindFirstChild("Pictures") or Instance.new("Configuration")
+	note.Name, note.Parent = "Pictures", book
+	local unpack = require(copy.Client.Sprites).unpack
+	for k, p in require(copy.Shared.Pictures) do
+		if not note:GetAttribute(k) then
+			S.now = "Pictures " .. k
+			local size = Vector2.new(p.w, p.h)
+			local image = AS:CreateEditableImage({ Size = size })
+			image:WritePixelsBuffer(Vector2.zero, size, unpack(p))
+			local ok, id = pcall(send, image, Enum.AssetType.Image, "Oathsteel sign " .. k)
+			image:Destroy()
+			if not ok then error(id, 0) end
+			note:SetAttribute(k, tostring(id))
+			S.new += 1
+		end
+	end
+	S.done += 1
+end
+
 local function file(name)
+	if name == "Pictures" then return pictures() end
 	local set, text = SS.OathsteelArt[name], {}
 	for i = 1, #set:GetChildren() do text[i] = set[tostring(i)].Value end
 	local data = ES:Base64Decode(buffer.fromstring(table.concat(text)))

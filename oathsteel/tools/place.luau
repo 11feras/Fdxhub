@@ -1,5 +1,6 @@
 -- Finishes the place file written by `rojo build`: runs the game's own arena builder on it, so the ring and its
--- light are there as soon as the place is opened. The terrain follows when the server starts.
+-- light are there as soon as the place is opened. The terrain follows when the server starts. Models that were
+-- uploaded (dist/models.json) are put in as mesh parts, and their files are left out.
 --   lune run tools/place.luau build/raw.rbxl build/Oathsteel.rbxl
 local fs, luau, roblox, process = require("@lune/fs"), require("@lune/luau"), require("@lune/roblox"), require("@lune/process")
 local place = roblox.deserializePlace(fs.readFile(process.args[1]))
@@ -30,6 +31,24 @@ local function req(m)
 end
 if ws:FindFirstChildOfClass("Terrain") == nil then roblox.Instance.new("Terrain").Parent = ws end
 req(place:GetService("ReplicatedStorage").Oathsteel.Client.World).build(true)
+
+-- the uploaded models
+if fs.isFile("dist/models.json") then
+	local all = require("@lune/serde").decode("json", fs.readFile("dist/models.json"))
+	local make = luau.load(fs.readFile("tools/models.luau"), { debugName = "models", environment = table.clone(roblox) })()
+	make(place:GetService("ReplicatedStorage").Oathsteel, all, function(id, size, skinned)
+		local m = roblox.Instance.new("MeshPart")
+		m.MeshId, m.Size, m.InitialSize, m.HasSkinnedMesh = id, size, size, skinned
+		m.RenderFidelity, m.CollisionFidelity = roblox.Enum.RenderFidelity.Precise, roblox.Enum.CollisionFidelity.Box
+		return m
+	end)
+	local art = place:GetService("ServerStorage"):FindFirstChild("OathsteelArt")
+	for name in all do
+		local f = art and art:FindFirstChild(name)
+		if f then f:Destroy() end
+	end
+	if art and not art:GetChildren()[1] then art:Destroy() end
+end
 
 -- the view on opening the place
 local eye = roblox.Instance.new("Camera")

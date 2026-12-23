@@ -8,6 +8,7 @@ local Heroes = require(script.Parent.Parent.Shared.Heroes)
 local Models = require(script.Parent.Models)
 local Tools = Models.Tools
 local Codec = require(script.Parent.Parent.Shared.ArtCodec)
+local HttpService = game:GetService("HttpService")
 local V3, CF, rad = Vector3.new, CFrame.new, math.rad
 local M = Enum.Material
 
@@ -41,8 +42,27 @@ local function finish(p, mat, c)
 	end
 end
 
+-- the same pieces, uploaded: they are in the place already (Oathsteel.Models.<file>)
+local function owned(file, kit)
+	local f = script.Parent.Parent:FindFirstChild("Models")
+	f = f and f:FindFirstChild(file)
+	local list = f and f:FindFirstChild("List")
+	if not list then return nil end
+	for _, c in f:GetChildren() do
+		if c:IsA("MeshPart") then
+			local p = Tools.plain(c:Clone())
+			p.Anchored, p.DoubleSided, p.CastShadow = true, false, not FLAT[c.Name]
+			kit[c.Name] = { p, c:GetAttribute("Mid"), c.Size }
+		elseif c:IsA("SurfaceAppearance") then
+			looks[c.Name] = c:Clone()
+		end
+	end
+	return HttpService:JSONDecode(list.Value)
+end
 -- fetches a file and unpacks its meshes into kit; yields. Returns the head of the file, or nil when there is none
 local function load(file, kit)
+	local own = owned(file, kit)
+	if own then return own end
 	local head = Tools.ask(file)
 	if not head then return nil end
 	local names, size = {}, 0

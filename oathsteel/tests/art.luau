@@ -1,10 +1,11 @@
 -- the hero models from the server's files to moving bones, through the real loader and the real remote
---   lune run art.luau [never|still|broken]
+--   lune run art.luau [never|still|broken|uploaded]
 -- never: an engine that bends no mesh; still: only editable copies bend; broken: no editable meshes at all
+-- uploaded: the place has every model as an uploaded one, and no editable meshes are allowed
 local rig = require("./rig")
 local how = require("@lune/process").args[1]
 local C = "ReplicatedStorage/Oathsteel/Client/"
-local l = rig({ art = true, lag = 0.04, jitter = 0.01, w = 1280, h = 720, limit = how == "broken" and 0 or 8, stiff = how, allow = how == "broken" and "using the simple ones" })
+local l = rig({ art = true, lag = 0.04, jitter = 0.01, w = 1280, h = 720, limit = (how == "broken" or how == "uploaded") and 0 or 8, stiff = how, uploads = how == "uploaded" and require("@lune/serde").decode("json", require("@lune/fs").readFile("shots/models.json")) or nil, allow = how == "broken" and "using the simple ones" })
 local V3 = l.roblox.Vector3.new
 local Models, Scenery = l.cache[C .. "Models"], l.cache[C .. "Scenery"]
 assert(l.run(30, function() return l.core.model ~= nil end), "no hero in the menu")
@@ -52,6 +53,16 @@ if how then
 	for _, e in l.core.rigs do check(e.rig) end
 	assert(#l.errors == 0, table.concat(l.errors, "\n"))
 	assert(Scenery.state == (how == "broken" and "none" or "shown"), "the arena is " .. Scenery.state)
+	if how == "uploaded" then
+		assert(l.workshop.parts == 0 and l.sent.Art == nil, "models are still made or fetched")
+		assert(l.run(20, function() return Scenery.yard ~= "loading" end) and Scenery.stocked(), "the other maps are " .. Scenery.yard)
+		assert(l.host:GetDescendants()[1], "no interface")
+		for _, h in { "PaperCrane", "Bellwarden" } do
+			l.core:display(h, 3)
+		end
+		local r = Models.build("PaperCrane", 3)
+		assert(r and r:FindFirstChild("canopy") and r.Body.Look3, "the umbrella or the look is not there")
+	end
 	print("art ok", how, "parts", l.workshop.parts, "open", l.workshop.open, "most", l.workshop.most, "after", l.clock)
 	return
 end

@@ -1,7 +1,8 @@
 -- Run once in Studio's command bar (HTTP requests must be allowed): fetches dist/oathsteel.json and the model files of
 -- dist/art, and puts the game in the open place. Run it again after a lost connection: it goes on where it stopped.
+-- Models that were uploaded (dist/models.json) come as mesh parts instead of files.
 -- A line at the top of the window shows how far it is.
-local URL = "https://raw.githubusercontent.com/11feras/Fdxhub/claude/charming-rubin-3jw0xq/oathsteel/dist/"
+local URL = "https://raw.githubusercontent.com/11feras/Fdxhub/claude/charming-rubin-3jw0xq/oathsteel/"
 local S = { state = "waiting" }
 shared.oathInstall = S
 
@@ -94,11 +95,13 @@ local function hero(home, name, about, body)
 	if old then old:Destroy() end
 	set.Parent = home
 end
-local function heroes(pack, get)
+local function heroes(pack, get, owned)
 	local home, done = find(game, { "ServerStorage", "OathsteelArt" }, true), 0
 	for name, about in pack.art do
 		local old = home:FindFirstChild(name)
-		if not (old and old:GetAttribute("Sum") == about.sum and #old:GetChildren() == about.pieces) then hero(home, name, about, get(name)) end
+		if owned and owned[name] then
+			if old then old:Destroy() end
+		elseif not (old and old:GetAttribute("Sum") == about.sum and #old:GetChildren() == about.pieces) then hero(home, name, about, get(name)) end
 		done += 1
 		S.heroes = done
 	end
@@ -137,18 +140,25 @@ local function say(text) if line then line.Text = text end end
 task.spawn(function()
 	local ok, err = pcall(function()
 		say("OATHSTEEL: downloading. Keep this window open")
-		local body = fetch("oathsteel.json?t=" .. os.time())
+		local body = fetch("dist/oathsteel.json?t=" .. os.time())
 		S.state, S.size = "downloaded", #body
 		local pack = http:JSONDecode(body)
 		S.scripts, S.version = install(pack), pack.version
 		S.state = "heroes"
+		local owned = http:JSONDecode(fetch("dist/models.json?t=" .. os.time()))
+		local make = Instance.new("ModuleScript")
+		make.Source = fetch("tools/models.luau?t=" .. os.time())
+		local AssetService, root = game:GetService("AssetService"), game:GetService("ReplicatedStorage").Oathsteel
+		require(make)(root, owned, function(id, _, _)
+			return AssetService:CreateMeshPartAsync(Content.fromUri(id), { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise })
+		end)
 		local n, all = 0, 0
 		for _ in pack.art do all += 1 end
 		heroes(pack, function(name)
 			n = math.max(n + 1, (S.heroes or 0) + 1)
 			say("OATHSTEEL: model " .. n .. " of " .. all .. ". Keep this window open")
-			return fetch("art/" .. name .. ".bin?t=" .. pack.art[name].sum, pack.art[name].size)
-		end)
+			return fetch("dist/art/" .. name .. ".bin?t=" .. pack.art[name].sum, pack.art[name].size)
+		end, owned)
 	end)
 	S.state, S.err = ok and "installed" or "failed", not ok and tostring(err) or nil
 	print("Oathsteel:", S.state, S.version or S.err)
