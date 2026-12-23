@@ -81,15 +81,16 @@ function Hud:layout()
 	self.drillBox.Size = UDim2.fromOffset(dw, 96)
 	self.drillBox.Position = UDim2.new(0.5, 0, 0, thumbs and 80 or 92)
 	if thumbs then
-		-- between the thumbs, under the advice; a square screen has no room there, so it goes over the stick
+		-- between the thumbs, under the advice; on a square screen that is the strip under the stick
 		local narrow = w < 780
-		self.sub.AnchorPoint, self.sub.Position, self.sub.TextYAlignment = Vector2.new(0.5, 1), narrow and UDim2.fromOffset(w * 0.34, h * 0.66 - 32) or UDim2.fromOffset(176 + (w - 500) / 2, h - 8), Enum.TextYAlignment.Bottom
+		self.sub.AnchorPoint, self.sub.Position, self.sub.TextYAlignment = Vector2.new(0.5, 1), narrow and UDim2.fromOffset((w - 266) / 2, h - 6) or UDim2.fromOffset(176 + (w - 500) / 2, h - 8), Enum.TextYAlignment.Bottom
 	else
 		self.sub.AnchorPoint, self.sub.Position, self.sub.TextYAlignment = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -50), Enum.TextYAlignment.Bottom
 	end
-	self.sub.Size = UDim2.fromOffset(thumbs and (w < 780 and w * 0.6 or w - 500) or math.min(620, w - 60), 52)
+	self.sub.Size = UDim2.fromOffset(thumbs and (w < 780 and w - 290 or w - 500) or math.min(620, w - 60), 52)
 	-- a small screen in the hands keeps the sign and the bars large enough to read
 	self.sign:resize(self.touch and 152 or 176)
+	self.sign.wall = thumbs and w - 276 or nil
 	self.wide = self.touch and 118 or 156
 	if self.plates then self.plates:resize(self.wide) end
 	if self.onLayout then self.onLayout() end
@@ -383,6 +384,7 @@ function Hud:update(dt, d)
 		s.grab = foe.st == S.Grab and foe.t < Config.Combat.GrabTime + 0.05
 	end
 	s.threat = self.threat
+	s.floor = self.cueBox.Visible and self.cueBox.Position.Y.Offset - 24 or nil
 	self.sign:update(dt, s)
 end
 

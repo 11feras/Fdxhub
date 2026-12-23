@@ -227,6 +227,7 @@ function Front:update(dt, d)
 	end
 	-- the zones, at the top and in the field
 	local here
+	local aside = { [1] = 0, [-1] = 0 } -- how many signs already wait at each edge
 	for i, z in q.zones do
 		local spot = self.o.zones[i]
 		local fill = z.cap == 0 and NONE or (z.cap > 0 and 1 or 2) == mine and OURS or THEIRS
@@ -239,11 +240,12 @@ function Front:update(dt, d)
 		local far = math.sqrt(dx * dx + dz * dz)
 		if far <= spot.r then here = { z = z, spot = spot, fill = fill, up = up } end
 		local at = d.project(s.at)
-		local lo, hi = 46, self.w - 46
+		local lo, hi = 46, self.w - (self.device == "touch" and 92 or 46) -- the lock button stands at that edge
 		if not at or at.X < lo or at.X > hi then
-			-- out of sight: the sign waits at the edge on the side where the zone lies
-			local side = d.eye.RightVector:Dot(s.at - d.eye.Position)
-			at = Vector2.new(side > 0 and hi or lo, self.h * 0.3)
+			-- out of sight: the sign waits at the edge on the side where the zone lies, next to the others there
+			local side = d.eye.RightVector:Dot(s.at - d.eye.Position) > 0 and 1 or -1
+			at = Vector2.new((side > 0 and hi or lo) - side * 56 * aside[side], self.h * 0.3)
+			if far > spot.r then aside[side] += 1 end
 		end
 		local tx = math.clamp(at.X, lo, hi)
 		-- not over the names of the team, nor over the feats on a touch screen

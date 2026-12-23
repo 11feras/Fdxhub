@@ -102,6 +102,12 @@ function Sign:update(dt, s)
 	self.t = self.t + dt
 	self.noteLeft = self.noteLeft - dt
 	if self.noteLeft <= 0 and self.note.Text ~= "" then self.note.Text = "" end
+	if s.at and self.note.Text ~= "" then
+		-- the word stays clear of the buttons on a touch screen (wall) and above the line of advice (floor)
+		local dx = self.wall and math.min(0, self.wall - s.at.X - #self.note.Text * 5.2) or 0
+		local dy = s.floor and math.min(0, s.floor - 26 - s.at.Y - self.size / 2) or 0
+		self.note.Position = UDim2.new(0.5, dx, 1, math.max(dy, -self.size * 0.3))
+	end
 	self.white = math.max(0, self.white - dt * 3.2)
 	self.frame.Visible = s.at ~= nil
 	if not s.at then return end

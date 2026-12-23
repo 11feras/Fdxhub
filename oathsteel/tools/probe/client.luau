@@ -87,7 +87,20 @@ local function fly(seconds, block)
 					input:act(math.random() < 0.6 and "light" or "heavy")
 				end
 			else
-				input.stick1 = Vector2.new(0, -1)
+				-- nobody near: look along the way to the zone that is not ours yet and walk
+				local goal, best
+				for i, z in core.front and core.front.o.zones or {} do
+					local d = (z.x - f.x) ^ 2 + (z.z - f.z) ^ 2 + (i == core.pilotSkip and 1e6 or 0)
+					if not best or d < best then goal, best = z, d end
+				end
+				if goal and best > 30 then
+					local x, z = core.field:way(f.x, f.z, goal.x, goal.z)
+					core.cam.yaw = math.atan2(-(x - f.x), -(z - f.z))
+					input.stick1 = Vector2.new(0, -1)
+				else input.stick1 = goal and Vector2.zero or Vector2.new(0, -1) end
+				local n = 0
+				for i, r in core.rigs do if r.team ~= core.team and (r.pos - Vector3.new(f.x, r.pos.Y, f.z)).Magnitude < 24 then n += 1 end end
+				if n > 0 then input:wish(true) end
 			end
 		end
 	end
@@ -98,8 +111,16 @@ ev.OnClientEvent:Connect(function(id, what, ...)
 		if what == "shot" then
 			local wide, when, patience = ...
 			local stop = os.clock() + (patience or 20)
-			while when and not WHEN[when](shared.oath) do
+			local core = shared.oath
+			while when and not WHEN[when](core) do
 				if os.clock() > stop then return say(id, "it never came to " .. when) end
+				task.wait()
+			end
+			if when then
+				-- the picture is taken a little later, so the screen stands still until then
+				local step = core.step
+				core.step = function() end
+				task.delay(0.7, function() core.step = nil assert(core.step == step) end)
 				task.wait()
 			end
 			shot(id, wide)
@@ -114,6 +135,13 @@ ev.OnClientEvent:Connect(function(id, what, ...)
 			local path, name, args = ...
 			local o = walk(path)
 			say(id, show(table.pack(o[name](o, table.unpack(args or {}))), 2))
+		elseif what == "light" then
+			local L, set = game:GetService("Lighting"), ...
+			for k, v in set do
+				local class, prop = k:match("(%w+)%.(%w+)")
+				if class then L:FindFirstChildOfClass(class)[prop] = v else L[k] = v end
+			end
+			say(id, "lit")
 		elseif what == "fly" then
 			task.spawn(fly, ...)
 			say(id, "flying")
