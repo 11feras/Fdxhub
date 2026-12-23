@@ -83,7 +83,7 @@ function Ui.layer(name, order)
 		layer.top = math.max(0, GuiService:GetGuiInset().Y) / s
 		-- and how far the Roblox buttons reach in from the left there
 		local ok, free = pcall(function() return GuiService.TopbarInset.Min.X end)
-		layer.left = layer.top > 0 and math.max(64, ok and free or 0) / s or 0
+		layer.left = layer.top > 0 and (ok and free > 0 and free or 116) / s or 0
 		if layer.onFit then layer.onFit(layer) end
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
