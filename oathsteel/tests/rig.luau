@@ -1,5 +1,6 @@
 -- Local rehearsal: the real server script and the real client scripts in one Lua process, joined by
 -- stand-in remotes with lag and loss, on a simulated clock. Real layout maths and real input events.
+local b64 = require("./b64")
 local fs, luau, roblox, serde = require("@lune/fs"), require("@lune/luau"), require("@lune/roblox"), require("@lune/serde")
 local workshop = require("./workshop")
 local ROOT = "../src/"
@@ -376,22 +377,21 @@ return function(o)
 		UserInputService = U, GuiService = G, TweenService = TweenService,
 		HapticService = { SetMotor = function(_, _, m, v) motors[m.Name] = v l.rumble = math.max(l.rumble or 0, v) end },
 		AssetService = o.art and workshop(l, roblox) or {}, -- without: no mesh API, like a phone that has run out of its eight meshes
-		EncodingService = { DecompressBuffer = function(_, b) return buffer.fromstring(serde.decompress("zstd", buffer.tostring(b))) end, Base64Decode = function(_, b) return b end },
+		EncodingService = { DecompressBuffer = function(_, b) return buffer.fromstring(serde.decompress("zstd", buffer.tostring(b))) end, Base64Decode = function(_, b) return b64.decode(b) end },
 		HttpService = { JSONDecode = function(_, t) return serde.decode("json", t) end },
 		ContentProvider = { PreloadAsync = function() end },
 		DataStoreService = { GetDataStore = function() error("no store here") end },
 		Debris = { AddItem = function() end },
 		ReplicatedFirst = { RemoveDefaultLoadingScreen = function() end },
 	}
-	-- the hero files as the installer leaves them in the place (without the base64 step)
+	-- the hero files as they lie in the finished place: text pieces written by tools/pack.py
 	services.ServerStorage = { FindFirstChild = function(_, n)
 		if n ~= "OathsteelArt" or not o.art then return nil end
 		return { FindFirstChild = function(_, hero)
-			local path = "../dist/art/" .. hero .. ".bin"
-			if not fs.isFile(path) then return nil end
-			local all, set = fs.readFile(path), {}
-			for i = 1, #all, 200000 do set[tostring(#set + 1)] = 0 table.insert(set, { Value = all:sub(i, i + 199999) }) end
-			return { GetChildren = function() local c = {} for i, v in ipairs(set) do c[i] = v end return c end, FindFirstChild = function(_, i) return set[tonumber(i)] end }
+			local home, set = "../build/art/" .. hero, {}
+			if not fs.isDir(home) then return nil end
+			for _, f in fs.readDir(home) do set[f:match("^(%d+)%.txt$")] = { Value = fs.readFile(home .. "/" .. f) } end
+			return { GetChildren = function() local c = {} for _, v in set do c[#c + 1] = v end return c end, FindFirstChild = function(_, i) return set[i] end }
 		end }
 	end }
 	env.Content = { fromObject = function(x) return { object = x } end }

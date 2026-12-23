@@ -149,18 +149,21 @@ function Animator:attackKeys(m, dir, t, r)
 		add(t + 0.11, fol, "out")
 		add(t + r * 0.5, fol, "lin")
 		add(t + r, g, "io")
+		self.through = fol
+		self.back = pose(hit, { w = hit.w:Lerp(cock.w, 0.42), l = hit.l:Lerp(cock.l, 0.3), c = hit.c:Lerp(cock.c, 0.5), h = hit.h:Lerp(cock.h, 0.4), z = hit.z * 0.4, arc = hit.arc })
 	end
 	local useLeft = cl == "dual" and dir == 2
 
 	if a == "swing" or a == "hook" or a == "cross" or a == "spin" or a == "sweep" then
 		if dir == 1 and a == "swing" then
-			cock = pose(g, { w = W(0.2, 5.3, 0.1 * k, 0.05, 0.4, 0.9, 0, 1, -0.3), c = V3(13 * pw, -10, 0), h = V3(4, -26, 0), y = -0.2, n = V3(-6, 14, 0) })
+			cock = pose(g, { w = W(0.2, 5.3, (heavy and 0.3 or 0.1) * k, 0.05, heavy and 0.12 or 0.4, 0.9, 0, 1, -0.3), c = V3(17 * pw, -12, 0), h = V3(5, -28, 0), y = heavy and -0.12 or -0.2, n = V3(-10 * pw, 16, 0) })
 			hit = pose(g, { w = W(0.05, 4.0, -1.75 * k, 0, 0.12, -1, 0, -1, 0), c = V3(-20 * pw, 10, 0), h = V3(-8, -4, 0), y = -0.5, fl = stepL, fr = stepR, z = -0.25 })
 			fol = pose(g, { w = W(-0.2, 2.9, -1.3 * k, -0.12, -0.72, -0.68, 0, -0.7, 0.7), c = V3(-32 * pw, 16, 0), h = V3(-10, 0, 0), y = -0.72, fl = stepL, fr = stepR, z = -0.3 })
 		else
 			local s = dir == 2 and -1 or 1
-			cock = pose(g, { w = s > 0 and W(1.0, 4.35, 0.15 * k, 0.72, 0.55, 0.62, -0.5, 0, -1) or W(-0.35, 4.3, -0.55 * k, -0.78, 0.5, 0.55, 0.5, 0, -1),
-				c = V3(-2, -34 * s * pw, -4 * s), h = V3(-2, -24 - 12 * s, 0), n = V3(2, 16 + 30 * s * pw, 0), y = -0.36 })
+			local b = heavy and 0.3 or 0.55 -- a heavy blow starts with the blade far behind the shoulder
+			cock = pose(g, { w = s > 0 and W(1.05, 4.4, (heavy and 0.4 or 0.15) * k, 0.72, b, heavy and 0.85 or 0.62, -0.5, 0, -1) or W(-0.45, 4.35, (heavy and -0.35 or -0.55) * k, -0.78, b, heavy and 0.8 or 0.55, 0.5, 0, -1),
+				c = V3(-2, -44 * s * pw, -6 * s), h = V3(-2, -24 - 16 * s * pw, 0), n = V3(2, 16 + 40 * s * pw, 0), y = heavy and -0.46 or -0.36, z = heavy and 0.12 or 0 })
 			hit = pose(g, { w = W(0.12, 3.95, -1.72 * k, 0.05 * s, 0.08, -1, -s, -0.15, 0), c = V3(-10, 22 * s * pw, 3 * s), h = V3(-6, 8 * s, 0), n = V3(2, -14 * s, 0), y = -0.48, fl = stepL, fr = stepR, z = -0.25 })
 			fol = pose(g, { w = s > 0 and W(-0.75, 3.3, -0.95 * k, -0.9, -0.32, -0.3, -0.2, -0.3, 1) or W(1.15, 3.35, -0.75 * k, 0.9, -0.3, -0.3, 0.2, -0.3, 1),
 				c = V3(-13, 46 * s * pw, 6 * s), h = V3(-6, 20 * s, 0), n = V3(4, -34 * s * pw, 0), y = -0.58, fl = stepL, fr = stepR, z = -0.2 })
@@ -439,9 +442,22 @@ end
 function Animator:shove(to, power, dir, guarded)
 	Motion.shove(self.m, self.root.CFrame:VectorToObjectSpace(to), power, dir == 2 and 1 or dir == 3 and -1 or 0, guarded)
 end
--- the blow that ends this fighter; the body falls with it
+-- the guard catches a blow; hard: it is thrown back
+function Animator:meet(dir, hard)
+	Motion.meet(self.m, dir == 2 and -1 or dir == 3 and 1 or 0, hard and 1 or 0.55, self.class == "shield")
+end
+-- the swing under way struck a guard: the weapon springs back where it came from instead of passing through
+function Animator:bounce()
+	if self.st ~= S.Attack or not self.keys then return end
+	for _, k in self.keys do
+		if k[2] == self.through then k[2] = self.back end
+	end
+end
+-- the blow that ends this fighter; the body falls with it, also when the news comes a moment after the fall began
 function Animator:slain(to, power)
 	self.blow, self.force = to, power
+	local d = self.m.doll
+	if d and d.age < 0.2 then Motion.knock(d, to, power * 0.6) end
 end
 
 -- s: st, t, len, wind, seq, move (hero move table), dir, guard, stance (id), running, winded, fell
@@ -464,6 +480,7 @@ function Animator:update(dt, s, cf)
 		self.seq, self.st = s.seq, s.st
 		self.cur.tw = (self.cur.tw + 180) % 360 - 180
 		local keys
+		self.through = nil
 		if s.st == S.Attack and s.move then
 			keys = self:attackKeys(s.move, s.dir, s.wind, math.max(0.15, s.len - s.wind))
 		elseif s.st == S.Execute then
@@ -489,11 +506,7 @@ function Animator:update(dt, s, cf)
 	elseif not over and m.doll then
 		m.doll, m.R, m.L = nil, {}, {}
 	end
-	if m.doll and m.doll.age > 0.3 then
-		Motion.limp(m, self, cf, dt, not s.fell and cf.Y or nil)
-		if self.apply then self.apply() end
-		return
-	end
+	if m.doll and m.doll.age > 0.3 then return self:lie(dt, cf, s.fell) end
 
 	local target
 	if self.keys then
@@ -536,10 +549,8 @@ function Animator:update(dt, s, cf)
 	local out = table.clone(self.cur)
 	local free = s.st == S.Idle or s.st == S.Feint
 	if m.doll then
-		self:solve(out)
-		Motion.limp(m, self, cf, dt, not s.fell and cf.Y or nil)
-		if self.apply then self.apply() end
-		return
+		Ik.solve(self, out)
+		return self:lie(dt, cf, s.fell)
 	end
 	if dt > 0 then
 		local zr, zl = out.fr.Z, out.fl.Z
@@ -578,6 +589,21 @@ function Animator:update(dt, s, cf)
 	end
 	self:solve(out)
 	if dt > 0 then Motion.note(m, self, cf, dt) end
+end
+
+-- a body without life
+function Animator:lie(dt, cf, fell)
+	local d = self.m.doll
+	Motion.limp(self.m, self, cf, dt, not fell and cf.Y or nil)
+	if self.apply then self.apply() end
+	if d.hit and not d.told then
+		d.told = true
+		if self.onFall then self.onFall(self:bone("Chest").Position) end
+	end
+	if d.clang and not d.rang then
+		d.rang = true
+		if self.onDrop then self.onDrop(self:bone("WeapR").Position) end
+	end
 end
 
 -- display poses for the menu and the victory screen

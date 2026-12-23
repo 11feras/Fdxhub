@@ -303,6 +303,11 @@ function on.match(self, m)
 			Audio.step(entry.pos, run)
 			if run then self.fx:burst("dust", entry.pos, V3(0, 1, 0), 2) end
 		end
+		rig.onFall = function(at)
+			Audio.one("fall", at)
+			self.fx:burst("dust", at, V3(0, 1, 0), 12)
+		end
+		rig.onDrop = function(at) Audio.one("clatter", at) end
 		self.fx:attachTrail(rig)
 		entry.aura = self.fx:aura(rig)
 		entry.shade = self.fx:shadow(rig)
@@ -341,7 +346,7 @@ function Core:intro(round, time)
 		self.hud:banner("ROUND " .. round, round == 1 and "First to two rounds" or nil, nil, time - 1.4)
 	end
 	Audio.drum(true)
-	for _, r in self.rigs do r.fall, r.last, r.rig.wasExecuted = 0, {}, false end
+	for _, r in self.rigs do r.fall, r.last, r.struck, r.gone, r.rig.wasExecuted = 0, {}, nil, nil, false end
 	if round == 1 and self.mode ~= "Training" then
 		-- both sides speak before the first round
 		local foe
@@ -586,6 +591,12 @@ function fxOn.swing(self, e, r)
 		if mine(self, e) then self.cam:shake(0.3) end
 	end
 end
+-- the way a blow travels: forward with the weight behind it, sideways or down with the blade
+local function blow(e, v, by)
+	local d = v.pos - by.pos
+	local along = d.Magnitude > 0.1 and d.Unit or V3()
+	return along, V3(-along.Z, 0, along.X) * (e.dir == 2 and 1 or e.dir == 3 and -1 or 0) + V3(0, e.dir == 1 and -0.7 or 0, 0)
+end
 function fxOn.hit(self, e, v, by)
 	if not by then return end
 	local heavy = e.kind ~= "light"
@@ -610,9 +621,13 @@ function fxOn.hit(self, e, v, by)
 	local stop = heavy and 0.09 or 0.045
 	v.rig:hitstop(stop)
 	by.rig:hitstop(stop)
-	-- the blow travels sideways with the blade and forward with the weight behind it
-	local along = dir.Magnitude > 0.1 and dir.Unit or V3()
-	local across = V3(-along.Z, 0, along.X) * (e.dir == 2 and 1 or e.dir == 3 and -1 or 0) + V3(0, e.dir == 1 and -0.7 or 0, 0)
+	-- the body gives way to the blow, and the blade is held up by what it cuts
+	local along, across = blow(e, v, by)
+	local to = along + across * 0.8
+	v.struck = { to, e.kind == "bash" and 1.15 or heavy and 1 or 0.6 }
+	v.rig:shove(to, e.armored and 0.3 or v.struck[2], e.kind ~= "bash" and e.dir or 1)
+	if e.kind ~= "bash" then by.rig:shove(-to, heavy and 0.4 or 0.2, 1, true) end
+	if v.gone then v.rig:slain(to, v.struck[2]) end
 	if e.id == self.you then
 		self.cam:jolt(along + across, heavy and 1 or 0.55)
 		self.cam:shake(heavy and 0.5 or 0.26)
@@ -635,6 +650,11 @@ function fxOn.block(self, e, v, by)
 	Audio.block(e.heavy, at)
 	by.rig:hitstop(0.04)
 	v.rig:hitstop(0.04)
+	local along, across = blow(e, v, by)
+	v.rig:meet(v.rig.st == S.Idle and v.last.guard or 1)
+	by.rig:bounce()
+	v.rig:shove(along + across * 0.7, e.heavy and 1.1 or 0.6, e.dir, true)
+	by.rig:shove(-along - across * 0.7, e.heavy and 1 or 0.7, 1, true)
 	if mine(self, e) then
 		self.cam:shake(e.heavy and 0.2 or 0.1)
 		self.cam:jolt(e.id == self.you and chest(v) - chest(by) or chest(by) - chest(v), e.heavy and 0.6 or 0.3)
@@ -657,6 +677,10 @@ function fxOn.parry(self, e, v, by)
 	Audio.parry(at)
 	v.rig:hitstop(0.14)
 	by.rig:hitstop(0.14)
+	local along, across = blow(e, v, by)
+	v.rig:meet(v.last.guard or 1, true)
+	v.rig:shove(along, 0.35, 1, true)
+	by.rig:shove(-along - across, 0.9, e.dir == 2 and 3 or e.dir == 3 and 2 or 1)
 	if mine(self, e) then
 		self.cam:shake(0.36)
 		self.cam:punch(0.8)
@@ -673,12 +697,14 @@ function fxOn.deflect(self, e, v, by)
 	self.fx:clash(at, ICE, 3.4)
 	if mine(self, e) then self.cam:punch(0.5) Haptics.play("parry") end
 	Audio.parry(at)
+	by.rig:shove(chest(v) - chest(by), 0.5, e.dir)
 	if e.id == self.you then self.hud:note("DEFLECT! STRIKE NOW", Ui.C.blue) end
 end
 function fxOn.superior(self, e, v, by)
 	if not by then return end
 	self.fx:burst("spark", between(v, by), V3(0, 1, 0), 18)
 	Audio.block(true, between(v, by))
+	by.rig:shove(chest(by) - chest(v), 0.8, 1, true)
 	if e.id == self.you then self.hud:note("STRONG BLOCK", Ui.C.gold) end
 end
 function fxOn.miss(self, e)
@@ -703,7 +729,10 @@ function fxOn.held(self, e, v)
 end
 fxOn["throw"] = function(self, e, r, by, v)
 	Audio.one("throw", chest(r))
-	if v then self.fx:burst("dust", v.pos, V3(0, 1, 0), 10) end
+	if v then
+		self.fx:burst("dust", v.pos, V3(0, 1, 0), 10)
+		v.rig:shove(chest(v) - chest(r), 1.1, 1)
+	end
 end
 function fxOn.stance(self, e, r) Audio.one("stance", chest(r)) end
 function fxOn.wrath(self, e, r)
@@ -719,6 +748,7 @@ end
 function fxOn.wall(self, e, r)
 	Audio.one("wall", r.pos)
 	self.fx:burst("dust", chest(r), V3(0, 1, 0), 14)
+	r.rig:shove(CFrame.Angles(0, r.yaw, 0).LookVector, 1.3, 1)
 	if mine(self, e) then self.cam:shake(0.45) end
 end
 function fxOn.death(self, e, r, by)
@@ -728,18 +758,19 @@ function fxOn.death(self, e, r, by)
 		Haptics.play("big")
 	end
 	if by and e.kind ~= "fall" then
-		r.rig:hitstop(0.2)
+		r.rig:hitstop(0.16)
 		by.rig:hitstop(0.2)
+		r.rig:slain(chest(r) - chest(by), 0.6) -- the hit itself is told next and says more
 	end
+	r.gone = true
 	if e.kind == "fall" then
 		if mine(self, e) then self.hud:note(e.id == self.you and "YOU FELL" or "THROWN OFF THE EDGE", e.id == self.you and Ui.C.red or Ui.C.gold) end
-	else
-		self:after(0.9, function() Audio.one("fall", r.pos) self.fx:burst("dust", r.pos, V3(0, 1, 0), 12) end)
 	end
 end
 function fxOn.execute(self, e, r, _, v)
 	if not v then return end
 	v.exec = r.hero.exec
+	v.rig:slain(chest(v) - chest(r), 0.55)
 	self.cine = { a = e.id, b = e.on, till = self.clock + Config.Combat.ExecuteTime }
 	self.cam.side = math.random() < 0.5 and 1 or -1
 	self.cam.mode, self.cam.t = "execute", 0
@@ -890,9 +921,13 @@ end
 
 -- one fighter on the screen. s: what the animation needs; row: health, marks and other shared facts
 function Core:draw(dt, i, r, s, row)
+	-- eyes stay on the enemy
+	local foe = self.rigs[i == self.you and self.foe or row.target or 0]
+	r.rig.eye = foe and (foe.last.hp or 0) > 0 and foe.pos + V3(0, 5 * foe.rig.scale, 0) or nil
+	s.fell = row.fell
 	r.rig:update(dt, s, CF(r.pos) * CFrame.Angles(0, r.yaw, 0))
 	self.fx:auraStep(r.aura, row)
-	self.fx:shadowStep(r.shade, r.pos, self.low)
+	self.fx:shadowStep(r.shade, r.rig.m.doll and V3(1, 0, 1) * r.rig:bone("Hips").Position + V3(0, r.pos.Y, 0) or r.pos, self.low)
 	-- a rim of light marks hyper armour so it can be read at a glance
 	if row.armored and not self.low then
 		if not r.rim then
@@ -1070,6 +1105,7 @@ function Core:step(dt)
 	if self.state == "menu" then
 		self.input:step(dt)
 		if self.model then
+			self.model.eye = self.env.camera and self.env.camera.CFrame.Position or nil
 			self.model:update(dt, { st = S.Idle, t = 0, len = 0, wind = 0, seq = 0, dir = 1, guard = 1, show = "hero" }, CF(Config.Stage + V3(0, 0.95, 0)) * CFrame.Angles(0, math.pi + 0.28 + math.sin(self.clock * 0.25) * 0.1, 0))
 		end
 		self.cam:step(dt, { centre = self.menu.page.Visible and self.menu.centre or 0.5 })

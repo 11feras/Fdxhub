@@ -1,0 +1,84 @@
+{
+ "heroes": {
+  "Anchorman": {
+   "sha": "fba4cb2ba24926318ce1b941a2ab9a2217aa55d6617f02fec0e19da783b97ba0",
+   "size": 1361732
+  },
+  "Bellwarden": {
+   "sha": "f11aa0a28c5bdb153d83f8ca9c9eb5cc4b6c85f2e6b1770562f973dbabf51553",
+   "size": 1449836
+  },
+  "BullKing": {
+   "sha": "82b272b3eaed576b6b8df61fb13aa5f54508c73c9f8fdeb0e9fe6bba395f244c",
+   "size": 1491404
+  },
+  "Candlebearer": {
+   "sha": "78013359aea884239c4fadcf94c39a7534b2e874872f251557621e59610e2c38",
+   "size": 1337129
+  },
+  "EmberLantern": {
+   "sha": "6ebcd81b5bb130ac436caf6a6f4e11e2a128682e7a0a93e6ed983a2b804efa47",
+   "size": 1372104
+  },
+  "Floebreaker": {
+   "sha": "d487040cb4034fd68d4dd7ceaeccdfde7633b67faa35a1b9f0258cb153a28bb6",
+   "size": 1422294
+  },
+  "GaleReaper": {
+   "sha": "c88ed454045498ddd9c1afce4fdd56ba1d3e27ddcad9f7c84eac9e5a72611ea7",
+   "size": 1582449
+  },
+  "Harpooner": {
+   "sha": "6c2a42d42cc9dae42af6d99c8d11e6b05b86c63f7d941739be50c5e96d5e07dd",
+   "size": 1237417
+  },
+  "IronFan": {
+   "sha": "707e1366ea1b2934d762b634bed8f57ad4cac1203f4b8821819622c78cb8d24a",
+   "size": 1492509
+  },
+  "IronJailer": {
+   "sha": "430140be94dc0b918139c4b11d4421cbd8dbf2de233763e948ba813de950a0ad",
+   "size": 1537144
+  },
+  "Nezha": {
+   "sha": "d44dae468311cc4000866de0de60f983ff3ac7e4ff520b1f64f722835574db40",
+   "size": 1533941
+  },
+  "NightJasmine": {
+   "sha": "290d304aee6ce32bb23984e91093a91f751aadf804ee99df35164e47b7f08424",
+   "size": 1258805
+  },
+  "PaperCrane": {
+   "sha": "b08fcf6c67f339f51f0696a9184e875478f977ce82db40f7cd291460c8137341",
+   "size": 1357733
+  },
+  "Portcullis": {
+   "sha": "4bf9ef9cd2e15fd04120f95e5a8e60f1d358701d91e6d0032ceae513ef82da93",
+   "size": 1430119
+  },
+  "Quillon": {
+   "sha": "c294df2b471fa1abf6d9a71cc42de4b1d34cdfa874ce490746d117a5fa4e73b3",
+   "size": 1372947
+  },
+  "Runewife": {
+   "sha": "6e78e85014c7f86b685df3f327191eb7b33d0bdd042fd89f07dcd60e33f58065",
+   "size": 1232039
+  },
+  "Saltcrow": {
+   "sha": "dd31141609f4bb361d18158b54da9d820da488c3c34092c8f0bee7d11f34880a",
+   "size": 1346932
+  },
+  "SamoomFaris": {
+   "sha": "cc7547c59069709c619f7e6bc0cccdaaa9e3dc77f9cc3e87261984d08cf8bc24",
+   "size": 1609181
+  },
+  "Sealhunter": {
+   "sha": "746abcb18890985bfb5a6e9e072e62a53dbc4a6db3c752818bff79a98ab9e772",
+   "size": 1192126
+  },
+  "Wukong": {
+   "sha": "f1f3e96fe77a39cd694978a76e2dbf7095a3113d69878990726111caeaa92b25",
+   "size": 1501464
+  }
+ }
+}

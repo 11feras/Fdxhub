@@ -1,5 +1,6 @@
 -- The installer against a pretend place: replaces old scripts, keeps strangers, refuses broken packages.
 local fs, roblox, luau, serde = require("@lune/fs"), require("@lune/roblox"), require("@lune/luau"), require("@lune/serde")
+local b64 = require("./b64")
 local pack = serde.decode("json", fs.readFile("../dist/oathsteel.json"))
 local place = roblox.Instance.new("Folder")
 local function svc(n)
@@ -27,13 +28,13 @@ put({ "ServerScriptService", "Other" }, "Script", "mine")
 local built = 0
 local players = {}
 local game_ = setmetatable({}, { __index = function(_, k)
-	if k == "GetService" then return function(_, n) return n == "Players" and players or svc(n) end end
+	if k == "GetService" then return function(_, n) return n == "Players" and players or n == "EncodingService" and { Base64Encode = function(_, b) return b64.encode(b) end } or svc(n) end end
 	return nil
 end })
 local ws = roblox.Instance.new("Folder")
 local env = setmetatable({ URL_ONLY_TEST = true, shared = {}, game = game_, workspace = ws, Instance = roblox.Instance,
-	require = function(m) return { build = function() built += 1 end, quality = function() end, mood = function() end } end }, { __index = getfenv() })
-local install = luau.load(fs.readFile("../tools/install.luau"), { environment = env })()
+	S = {}, require = function(m) return { build = function() built += 1 end, quality = function() end, mood = function() end } end }, { __index = getfenv() })
+local install, heroes = luau.load(fs.readFile("../tools/install.luau"), { environment = env })()
 local bad = table.clone(pack)
 bad.bytes = pack.bytes - 5
 assert(not pcall(install, bad), "a damaged package was accepted")
@@ -51,4 +52,16 @@ install(pack)
 count = 0
 for _, d in place:GetDescendants() do if d:IsA("LuaSourceContainer") then count += 1 end end
 assert(count == pack.count + 2, "installing twice doubled scripts")
+-- the hero files: whole, in pieces Studio can hold, and only what is missing the second time
+local asked = 0
+local function get(name) asked += 1 return fs.readFile("../dist/art/" .. name .. ".bin") end
+assert(not pcall(heroes, pack, function(name) return get(name):sub(2) end), "half a hero was accepted")
+asked = 0
+local two = { art = { Wukong = pack.art.Wukong, Quillon = pack.art.Quillon } }
+heroes(two, get)
+local text = {}
+for i = 1, pack.art.Wukong.pieces do text[i] = place.ServerStorage.OathsteelArt.Wukong[tostring(i)].Value end
+assert(buffer.tostring(b64.decode(buffer.fromstring(table.concat(text)))) == fs.readFile("../dist/art/Wukong.bin"), "a hero changed on the way")
+heroes(two, get)
+assert(asked == 2, "heroes were fetched twice")
 print("installer ok,", n, "scripts")

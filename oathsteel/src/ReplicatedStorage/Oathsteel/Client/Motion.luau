@@ -30,15 +30,34 @@ end
 -- shoulder back, -1 the right one. guarded: the weapon takes it, the body only gives a little
 function Motion.shove(m, to, power, side, guarded)
 	to = to.Magnitude > 0.01 and to.Unit or V3(0, 0, 1)
-	local b = guarded and 0.4 or 1
+	local b = guarded and 0.5 or 1
 	local bend = V3(to.Z * 250, (side or 0) * 210, -to.X * 230) * (power * b)
 	m.bend.v = m.bend.v + bend
 	m.nod.v = m.nod.v - bend * 0.8
 	m.push.v = m.push.v + (to * 5 - V3(0, 2.4, 0)) * (power * b)
 	if guarded then
-		m.drag.v = m.drag.v + to * (6.5 * power)
-		m.tip.v = m.tip.v + V3(to.Z * 7, 0, -(side or 0) * 6) * power
+		m.drag.v = m.drag.v + to * (9 * power)
+		m.tip.v = m.tip.v + V3(to.Z * 9, 0, -(side or 0) * 7) * power
 	end
+end
+-- the guard goes to meet a blow. side: -1 left, 0 above, 1 right; power 1 is a parry
+function Motion.meet(m, side, power, shield)
+	m.catch = { t = 0, side = side, power = power, shield = shield }
+end
+local function met(m, p, dt)
+	local c = m.catch
+	c.t = c.t + dt
+	if c.t > 0.5 then m.catch = nil return end
+	local u = clamp((c.t - 0.1) / 0.4, 0, 1)
+	local e, s = math.min(c.t / 0.045, 1) * (1 - u * u * (3 - 2 * u)) * c.power, c.side
+	local to, turn = V3(s * 0.4, s == 0 and 0.42 or 0.18, -0.5) * e, A(rad(s == 0 and 14 or -14) * e, 0, rad(-s * 30) * e)
+	if c.shield then
+		p.l = p.l + to
+		p.w = p.w - to * 0.3
+	else
+		p.w = CF(p.w.Position + to) * turn * p.w.Rotation
+	end
+	p.c, p.z = p.c + V3(-7, -s * 16, 0) * e, p.z - 0.16 * e
 end
 
 ---------------------------------------------------------------- feet
@@ -143,7 +162,8 @@ function Motion.weigh(m, p, v, dt, busy)
 		m.wv, m.wt = wv, wt
 	end
 	m.at, m.up = at, up
-	swing(m.drag, h, 17, 0.5, 0.34)
+	if m.catch then met(m, p, dt) at = p.w.Position end
+	swing(m.drag, h, 17, 0.5, 0.42)
 	swing(m.tip, h, 15, 0.42, 0.4)
 	swing(m.bend, h, 11.5, 0.42, 34)
 	swing(m.nod, h, 14, 0.4, 30)
@@ -225,6 +245,15 @@ function Motion.drop(m, rig, cf, to, power)
 	return d
 end
 
+-- another push for a body that is already falling
+function Motion.knock(d, to, power)
+	to = to.Magnitude > 0.01 and to.Unit or ZERO
+	for n, x in d.o do
+		local c = n:sub(1, 1)
+		if c == "S" or c == "N" or c == "B" or c == "W" or n == "HD" then d.o[n] = x - (to * 13 + V3(0, 2, 0)) * (power * STEP) end
+	end
+end
+
 -- arms and legs give way to the heavier trunk
 local LIGHT = { W = 0.4, HL = 0.4, HR = 0.4, PB = 0.4, SL = 0.45, SR = 0.45, BK = 0.45, N = 0.45, HD = 0.8 }
 local function pull(p, a, b, want, u)
@@ -280,6 +309,7 @@ local function step(d, floor, aim, hold)
 					-- the ground takes the speed out of what hits it and holds what lies on it
 					local steel = n == "G1" or n == "T1" or n == "G2" or n == "T2"
 					local slide = (x - o[n]) * FLAT * (steel and 0.05 or 0.11)
+					if steel then d.clang = true elseif n == "W" or n == "BK" or n == "SL" or n == "SR" or n == "N" then d.hit = true end
 					p[n] = V3(x.X, y, x.Z)
 					o[n] = V3(o[n].X + slide.X, y + math.min(0, y - o[n].Y) * (steel and 0.3 or 0.06), o[n].Z + slide.Z)
 				end
