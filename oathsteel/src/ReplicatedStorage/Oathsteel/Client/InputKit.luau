@@ -1,9 +1,9 @@
 -- OATHSTEEL input: PlayStation and Xbox pads, mouse and keyboard, and a two-thumb touch layout.
 -- It follows whatever the player used last and speaks to the game in actions, never in buttons.
 --
--- Pad:      hold L2 guard mode, right stick guard side, R1 light, R2 heavy, Square guardbreak, Cross dodge,
---           Circle feint, Triangle skill, L1 wrath, L3 sprint, R3 next enemy, Share pause
--- Keyboard: mouse guard side, left and right click, E guardbreak, Space dodge, Q feint, F skill, R wrath,
+-- Pad:      L2 lock on, right stick guard side, R1 light, R2 heavy and parry, Square guardbreak, Cross dodge,
+--           Circle feint, Triangle revenge, L1 skill, L3 sprint, R3 next enemy, Share pause
+-- Keyboard: mouse guard side, left and right click, E guardbreak, Space dodge, Q feint, F skill, R revenge,
 --           Tab lock, T next enemy, Shift sprint, M pause
 local UserInputService = game:GetService("UserInputService")
 local Ui = require(script.Parent.UiKit)
@@ -17,7 +17,7 @@ Input.__index = Input
 local K, T = Enum.KeyCode, Enum.UserInputType
 local KEYS = { [K.E] = "gb", [K.Space] = "dodge", [K.Q] = "feint", [K.X] = "feint", [K.F] = "special", [K.R] = "wrath" }
 local SIDES = { [K.Up] = 1, [K.Left] = 2, [K.Right] = 3 }
-local PAD = { [K.ButtonR1] = "light", [K.ButtonR2] = "heavy", [K.ButtonX] = "gb", [K.ButtonA] = "dodge", [K.ButtonB] = "feint", [K.ButtonY] = "special", [K.ButtonL1] = "wrath" }
+local PAD = { [K.ButtonR1] = "light", [K.ButtonR2] = "heavy", [K.ButtonX] = "gb", [K.ButtonA] = "dodge", [K.ButtonB] = "feint", [K.ButtonY] = "wrath", [K.ButtonL1] = "special" }
 local MENU = { [K.ButtonA] = "pick", [K.Return] = "pick", [K.KeypadEnter] = "pick", [K.ButtonB] = "back", [K.Backspace] = "back", [K.ButtonL1] = "prev", [K.ButtonR1] = "next", [K.Z] = "prev", [K.C] = "next" }
 local WAY = { [K.DPadUp] = "up", [K.DPadDown] = "down", [K.DPadLeft] = "left", [K.DPadRight] = "right", [K.Up] = "up", [K.Down] = "down", [K.Left] = "left", [K.Right] = "right" }
 local PAUSE = { [K.ButtonSelect] = true, [K.M] = true, [K.P] = true }
@@ -32,12 +32,14 @@ local function sector(v, now)
 end
 Input.sector = sector
 
--- hooks: act(action), guard(side), lock(on), target(), pause(), ui(what, value), device(name)
+-- hooks: act(action), guard(side), lock(on), target(), pause(), ui(what, value), device(name),
+-- pad(connected): a controller was connected or lost
 function Input.new(hooks, touch)
 	local self = setmetatable({
 		hooks = hooks, touch = touch, on = false, held = false, quiet = false,
 		free = false, -- true while nobody is locked on: the right hand looks around instead of guarding
 		want = true, lockMode = "Hold", guard = 1, sens = 1,
+		dead = 0.2, swift = 1, -- the right stick: how far it may rest from the middle, and how quickly it answers
 		move = Vector2.zero, look = Vector2.zero, cursor = Vector2.zero, stick1 = Vector2.zero, stick2 = Vector2.zero,
 		sprint = false, keys = {}, conns = {}, buttons = {}, navT = 0,
 	}, Input)
@@ -47,6 +49,8 @@ function Input.new(hooks, touch)
 	end)
 	self:use(start)
 	self:listen()
+	-- a pad that was there before the game started is greeted like one that has just been plugged in
+	if start == "pad" then task.defer(function() self:greet(true) end) end
 	return self
 end
 
@@ -61,6 +65,12 @@ function Input:use(device)
 	self.nav = device == "pad"
 	self:dress()
 	self.hooks.device(device)
+end
+-- tells the player once that the controller was found, and once when it is gone
+function Input:greet(on)
+	if (self.greeted or false) == on then return end
+	self.greeted = on
+	self.hooks.pad(on)
 end
 function Input:fighting() return self.on and not self.held end
 
@@ -174,8 +184,20 @@ function Input:stick(n, v)
 		if v.Magnitude < 0.3 then self.padSprint = false end
 	else
 		self.stick2 = v
-		if self:fighting() and not self.free and v.Magnitude > 0.38 then self:setGuard(sector(v, self.guard)) end
+		-- inside the dead zone nothing happens; past it a push counts sooner the higher the sensitivity
+		if self:fighting() and not self.free and v.Magnitude > self:reach() then self:setGuard(sector(v, self.guard)) end
 	end
+end
+
+-- how far the right stick must be pushed to choose a side
+function Input:reach()
+	return math.clamp(self.dead + 0.18 / self.swift, 0.08, 0.92)
+end
+-- the right stick without its dead zone, 0 to 1, for looking around
+function Input:swing()
+	local s, dead = self.stick2, self.dead
+	if s.Magnitude <= dead then return Vector2.zero end
+	return s.Unit * math.min(1, (s.Magnitude - dead) / (1 - dead)) * self.swift
 end
 
 function Input:listen()
@@ -189,6 +211,7 @@ function Input:listen()
 		if t == T.Touch then self:use("touch")
 		elseif isPad(i) then
 			self:use("pad")
+			self:greet(true)
 			self:key(i.KeyCode, true)
 		elseif t == T.Keyboard then
 			self:use("keys")
@@ -209,13 +232,20 @@ function Input:listen()
 			self:mouse(Vector2.new(i.Delta.X, i.Delta.Y))
 		elseif i.KeyCode == K.Thumbstick1 or i.KeyCode == K.Thumbstick2 then
 			local v = Vector2.new(i.Position.X, -i.Position.Y)
-			if v.Magnitude > 0.35 then self:use("pad") end
+			if v.Magnitude > 0.35 then self:use("pad") self:greet(true) end
 			if self.device == "pad" then self:stick(i.KeyCode == K.Thumbstick1 and 1 or 2, v) end
 		end
 	end)
 	on(U.WindowFocusReleased, function() table.clear(self.keys) end)
-	on(U.GamepadConnected, function() self:use("pad") end)
+	on(U.GamepadConnected, function()
+		self:use("pad")
+		self.greeted = false
+		self:greet(true)
+	end)
 	on(U.GamepadDisconnected, function()
+		local ok, left = pcall(function() return #U:GetConnectedGamepads() end)
+		if ok and left > 0 then return end -- another one is still there
+		self:greet(false)
 		if self.device ~= "pad" then return end
 		self:use(self.touch and "touch" or "keys")
 		if self:fighting() then self.hooks.pause(true) end
@@ -256,7 +286,7 @@ function Input:step(dt)
 	if v.Magnitude > 1 then v = v.Unit end
 	self.move = v
 	self.sprint = k[K.LeftShift] == true or self.padSprint == true or self.touchSprint == true
-	if self.free and self.stick2.Magnitude > 0.2 then self.look = self.look + self.stick2 * dt * 2.8 end
+	if self.free then self.look = self.look + self:swing() * dt * 2.8 end
 end
 function Input:takeLook()
 	local l = self.look
@@ -374,10 +404,10 @@ function Input:buildTouch()
 	button("heavy", "HEAVY", -234, -80, 36, C.red)
 	button("light", "LIGHT", -229, -160, 36, C.text)
 	button("dodge", "DODGE", -178, -219, 33, C.blue)
-	button("gb", "GRAB", -103, -241, 33, C.orange)
+	button("gb", "BREAK", -103, -241, 33, C.orange)
 	button("special", "SKILL", -262, -236, 31, C.gold)
 	button("feint", "FEINT", -311, -122, 31, C.dim).Visible = false
-	button("wrath", "WRATH", -34, -216, 29, C.gold).Visible = false
+	button("wrath", "REVENGE", -34, -216, 29, C.gold).Visible = false
 	button("lock", "LOCK", -34, -284, 25, C.green)
 	self:paint()
 end

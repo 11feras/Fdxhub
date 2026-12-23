@@ -27,6 +27,7 @@ local Glyph = require(script.Parent.Glyph)
 local Focus = require(script.Parent.Focus)
 local Curtain = require(script.Parent.Curtain)
 local Haptics = require(script.Parent.Haptics)
+local Toast = require(script.Parent.Toast)
 local V3, CF, S = Vector3.new, CFrame.new, Config.State
 local FloorY = Config.Arena.FloorY + 0.12
 local DELAY = 0.075 -- others are shown this far in the past so motion stays smooth
@@ -55,6 +56,7 @@ function Core.start(env)
 	self.folder.Parent = env.parent
 	self.fx = Effects.new(env.parent)
 	self.cam = CameraRig.new(env.camera)
+	self.toast = Toast.new()
 	self.input = InputKit.new({
 		act = function(a) self:press(a) end,
 		guard = function(d)
@@ -68,6 +70,7 @@ function Core.start(env)
 		pause = function(force) self:pause(force) end,
 		ui = function(what, v) self:navigate(what, v) end,
 		device = function(d) self:device(d) end,
+		pad = function(on) self:pad(on) end,
 	}, env.touch)
 	self.hud = Hud.new(env.touch)
 	self.hud.onPause = function() self:pause() end
@@ -85,6 +88,7 @@ function Core.start(env)
 		leave = function() Audio.ui("click") env.send.lobby("leave") end,
 		get = function() return self.menu.set end,
 		hints = function(on) Audio.ui("click") self.menu:change("hints", on) end,
+		change = function(name, v) self.menu:change(name, v) end,
 		-- sent once the dial settles, or when the menu closes
 		strength = function(n) Audio.ui("click") self.menu:change("strength", n) self.dialAt = self.wall + 0.25 end,
 	})
@@ -111,13 +115,30 @@ function Core:device(d)
 	self.menu:use(d)
 	if self.panel.on then self.panel:draw() end
 end
+-- a controller was connected or lost: a card says so and shows which kind it is
+function Core:pad(on)
+	-- the engine names the buttons a moment after the pad appears
+	task.delay(on and 0.25 or 0, function()
+		if on then
+			self.padKind = Glyph.pad()
+			self:device(self.input.device)
+			Haptics.play("cue")
+		end
+		Audio.ui(on and "ready" or "page")
+		self.toast:pad(self.padKind or Glyph.pad(), on)
+	end)
+end
 -- one setting changed or was loaded
 function Core:apply(name, v)
 	if name == "Music" then Audio.musicLevel(v)
 	elseif name == "Sfx" or name == "Voice" then Audio.volume(name, v)
 	elseif name == "sens" then self.input.sens = v
 	elseif name == "lock" then self.input.lockMode = v
-	elseif name == "rumble" then Haptics.level = v
+	elseif name == "rumble" then
+		Haptics.level = v
+		if v <= 0 then Haptics.stop() end
+	elseif name == "dead" then self.input.dead = v
+	elseif name == "swift" then self.input.swift = v
 	elseif name == "hints" then self.hud.hints = v
 	elseif name == "models" then
 		if Models.Kind == v then return end
@@ -704,13 +725,17 @@ end
 function fxOn.parry(self, e, v, by)
 	if not by then return end
 	local at = between(v, by, 0.45) + V3(0, 0.8, 0)
-	self.fx:burst("spark", at, V3(0, 1, 0), 46)
+	-- time holds its breath: both stand still, the sparks hang in the air, then everything flies apart
+	local hold = mine(self, e) and (e.heavy and 0.17 or 0.21) or 0.1
+	self.fx:burst("ember", at, V3(0, 1, 0), 64, hold)
+	self.fx:burst("spark", at, chest(by) - chest(v) + V3(0, 1, 0), 30, hold)
 	self.fx:burst("star", at, V3(0, 1, 0), 3)
-	self.fx:flash(at, Color3.fromRGB(255, 226, 170), 10, 0.28)
-	self.fx:clash(at, Color3.fromRGB(255, 226, 170), 4.5)
+	self.fx:shine(at, 8.5, 0.3)
+	self.fx:flash(at, Color3.fromRGB(255, 226, 170), 14, 0.4)
+	self.fx:clash(at, Color3.fromRGB(255, 240, 206), 3)
 	Audio.parry(at)
-	v.rig:hitstop(0.14)
-	by.rig:hitstop(0.14)
+	v.rig:hitstop(hold)
+	by.rig:hitstop(hold)
 	local along, across = blow(e, v, by)
 	v.rig:meet(v.last.guard or 1, true)
 	v.rig:shove(along, 0.35, 1, true)
@@ -721,7 +746,8 @@ function fxOn.parry(self, e, v, by)
 		self.cam:jolt(chest(by) - chest(v), e.id == self.you and 0.7 or -0.8)
 		Haptics.play("parry")
 	end
-	if e.id == self.you then self.hud:note("PARRY!", Ui.C.gold) elseif e.by == self.you then self.hud:note("YOU WERE PARRIED", Ui.C.red) end
+	if e.id == self.you and e.by == self.foe then self.hud.sign:flash(Config.Mirror[e.dir]) end
+	if e.id == self.you then self.hud:note(e.heavy and "PARRY!" or "PARRY! HEAVY IS FREE", Ui.C.gold) elseif e.by == self.you then self.hud:note("YOU WERE PARRIED", Ui.C.red) end
 end
 function fxOn.deflect(self, e, v, by)
 	if not by then return end
@@ -732,7 +758,10 @@ function fxOn.deflect(self, e, v, by)
 	if mine(self, e) then self.cam:punch(0.5) Haptics.play("parry") end
 	Audio.parry(at)
 	by.rig:shove(chest(v) - chest(by), 0.5, e.dir)
-	if e.id == self.you then self.hud:note("DEFLECT! STRIKE NOW", Ui.C.blue) end
+	if e.id == self.you then
+		if e.by == self.foe then self.hud.sign:flash(Config.Mirror[math.max(1, by.last.dir or 1)]) end
+		self.hud:note("DEFLECT! STRIKE NOW", Ui.C.blue)
+	end
 end
 function fxOn.superior(self, e, v, by)
 	if not by then return end
@@ -755,11 +784,29 @@ fxOn["break"] = function(self, e, v, by)
 	Audio.one("break", chest(v))
 	if e.id == self.you then self.hud:note("YOU BROKE FREE", Ui.C.green) elseif e.by == self.you then self.hud:note("THEY BROKE FREE", Ui.C.dim) end
 end
-function fxOn.held(self, e, v)
-	Audio.one("grab", chest(v))
+-- the guard is broken: the shove lands in the middle of the chest
+function fxOn.held(self, e, v, by)
+	local at = by and between(v, by, 0.18) or chest(v)
+	local to = by and chest(v) - chest(by) or V3(0, 1, 0)
+	Audio.one("grab", at)
 	Audio.grunt(v.hero.id, "effort", chest(v))
-	if e.by == self.you then self.hud:note("GRABBED!", Ui.C.gold) end
-	if e.id == self.you then Haptics.play("hit") end
+	self.fx:burst("dust", at - V3(0, 0.6, 0), to, 10)
+	self.fx:burst("red", at, to + V3(0, 1, 0), 26)
+	self.fx:flash(at, Color3.fromRGB(255, 60, 40), 7, 0.4)
+	v.rig:hitstop(0.05)
+	v.rig:shove(to, 1.2, 1)
+	if by then by.rig:hitstop(0.05) end
+	if mine(self, e) then
+		self.cam:shake(0.3)
+		self.cam:jolt(e.by == self.you and to or -to, 0.7)
+	end
+	if e.by == self.you then
+		self.hud:note("GUARD BROKEN", Ui.C.red)
+		Haptics.play("block")
+	elseif e.id == self.you then
+		self.hud:note("YOUR GUARD IS BROKEN", Ui.C.red)
+		Haptics.play("big")
+	end
 end
 fxOn["throw"] = function(self, e, r, by, v)
 	Audio.one("throw", chest(r))
@@ -1061,7 +1108,7 @@ function Core:stepMatch(dt)
 	end
 	local ex = self.cine and self.rigs[self.cine.a] and { a = self.rigs[self.cine.a].pos, b = self.rigs[self.cine.b].pos } or nil
 	local flat = V3(1, 0, 1)
-	self.cam:step(dt, { me = r.pos * flat + V3(0, FloorY, 0), foe = foeR and foeR.pos * flat + V3(0, FloorY, 0), look = input:takeLook(), ex = ex, hero = self.victor and self.rigs[self.victor].pos, heroYaw = self.victor and self.rigs[self.victor].yaw, wide = #self.roster > 2 })
+	self.cam:step(dt, { me = r.pos * flat + V3(0, FloorY, 0), foe = foeR and foeR.pos * flat + V3(0, FloorY, 0), look = input:takeLook(), ex = ex, hero = self.victor and self.rigs[self.victor].pos, heroYaw = self.victor and self.rigs[self.victor].yaw, wide = #self.roster > 2, touch = self.input.device == "touch" })
 	self:tell(dt, me, rows, low)
 end
 

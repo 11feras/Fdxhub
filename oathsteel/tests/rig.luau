@@ -258,7 +258,9 @@ return function(o)
 		TouchEnabled = o.touch == true, MouseEnabled = not o.touch and not o.console, KeyboardEnabled = not o.touch, GamepadEnabled = o.pad == true, MouseBehavior = Enum.MouseBehavior.Default, MouseIconEnabled = true,
 		PreferredInput = o.pad and Enum.PreferredInput.Gamepad or o.touch and Enum.PreferredInput.Touch or Enum.PreferredInput.KeyboardAndMouse }
 	function U.GetConnectedGamepads() return o.pad and { Enum.UserInputType.Gamepad1 } or {} end
-	function U.GetStringForKeyCode(_, k) if k == Enum.KeyCode.ButtonA then return o.xbox and "ButtonA" or "ButtonCross" end return k.Name end
+	-- the names the engine gives for each kind of pad; o.nopad: one it does not know
+	local PS, XB = { ButtonA = "ButtonCross", ButtonB = "ButtonCircle", ButtonX = "ButtonSquare", ButtonY = "ButtonTriangle" }, { ButtonL1 = "ButtonLB", ButtonR1 = "ButtonRB", ButtonL2 = "ButtonLT", ButtonR2 = "ButtonRT" }
+	function U.GetStringForKeyCode(_, k) return not o.nopad and (o.xbox and XB or PS)[k.Name] or k.Name end
 	l.U = U
 	local G = { MenuOpened = signal(), MenuClosed = signal(), IsTenFootInterface = function() return o.console == true end, GetGuiInset = function() return V2.new(0, o.inset or 0) end, AutoSelectGuiEnabled = true, GuiNavigationEnabled = true }
 	l.G = G
@@ -338,7 +340,7 @@ return function(o)
 		for _, n in fs.readDir(ROOT .. dir) do
 			local p = dir .. "/" .. n
 			if fs.isDir(ROOT .. p) then scan(p)
-			elseif n:match("%.luau$") then sources[p:gsub("%.luau$", "")] = fs.readFile(ROOT .. p):gsub("AbsoluteSize", "RigSize"):gsub("AbsolutePosition", "RigPosition"):gsub("CurrentCamera", "RigCamera"):gsub("WorldCFrame", "RigWorld") end
+			elseif n:match("%.luau$") then sources[p:gsub("%.luau$", "")] = fs.readFile(ROOT .. p):gsub("AbsoluteSize", "RigSize"):gsub("AbsolutePosition", "RigPosition"):gsub("CurrentCamera", "RigCamera"):gsub("WorldCFrame", "RigWorld"):gsub("l%.ImageContent = content", "l.Name = l.Name") end
 		end
 	end
 	for _, d in { "ReplicatedStorage", "ServerScriptService", "StarterPlayer", "ReplicatedFirst" } do scan(d) end
@@ -377,7 +379,7 @@ return function(o)
 		StarterGui = { SetCoreGuiEnabled = function() end, SetCore = function() end },
 		UserInputService = U, GuiService = G, TweenService = TweenService,
 		HapticService = { SetMotor = function(_, _, m, v) motors[m.Name] = v l.rumble = math.max(l.rumble or 0, v) end },
-		AssetService = o.art and workshop(l, roblox) or {}, -- without: no mesh API, like a phone that has run out of its eight meshes
+		AssetService = o.art and workshop(l, roblox) or o.plain and {} or { CreateEditableImage = function(_, s) return { WritePixelsBuffer = function(_, _, size, b) assert(size == s.Size and buffer.len(b) == size.X * size.Y * 4) end } end }, -- without: no mesh API, like a phone that has run out of its eight meshes
 		EncodingService = { DecompressBuffer = function(_, b) return buffer.fromstring(serde.decompress("zstd", buffer.tostring(b))) end, Base64Decode = function(_, b) return b64.decode(b) end },
 		HttpService = { JSONDecode = function(_, t) return serde.decode("json", t) end },
 		ContentProvider = { PreloadAsync = function() end },

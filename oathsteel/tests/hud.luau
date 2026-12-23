@@ -17,6 +17,7 @@ local function shot(what)
 	for _, b in dump(l, ("shots/hud_%s_%02d_%s.json"):format(name, n, what)) do print(name, what, b) end
 end
 l.run(3)
+if o.pad then shot("toast") end
 l.core.menu.set.strength = tonumber(process.args[3] or "5")
 l.press("FIGHT")
 l.run(1.6)

@@ -81,7 +81,7 @@ hero({
 	id = "Portcullis", faction = "Crown", En = "PORTCULLIS", person = "Rourke Hale", level = 1,
 	role = "Tank. Carries a castle gate as a shield and can block every side.", hp = 145, power = 0.851, st = 130, speed = 0.88, weapon = "gateshield",
 	open = { light = "L1", heavy = "H1", special = { stance = "Gate" } }, dodge = { special = "Ram" }, sprint = "Siege",
-	riposte = { light = "Hinge", heavy = "Hinge" },
+	riposte = { light = "Hinge" },
 	stances = { Gate = { full = true, drain = 9, speed = 0.45, En = "SHUT GATE", open = { light = "Hinge", heavy = "Drop", special = { stance = false } } } },
 	moves = {
 		L1 = L(0.52, 12, { a = "thrust", nxt = { light = "L2", heavy = "H2", special = "Ram" } }),

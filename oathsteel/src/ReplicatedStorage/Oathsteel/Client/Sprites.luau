@@ -1,0 +1,61 @@
+--!native
+-- OATHSTEEL pictures: turns the packed pictures of Shared/Pictures into images for the interface.
+-- They are painted on the device itself, so nothing has to be uploaded. Where a device or a place does not
+-- allow that, image() returns nil and the caller draws the same thing from plain frames.
+local AssetService = game:GetService("AssetService")
+local EncodingService = game:GetService("EncodingService")
+local Pictures = require(script.Parent.Parent.Shared.Pictures)
+local Sprites = {}
+local made = {}
+
+local function unpack(p)
+	local raw = EncodingService:DecompressBuffer(EncodingService:Base64Decode(buffer.fromstring(p.data)), Enum.CompressionAlgorithm.Zstd)
+	local n = p.w * p.h
+	local out = buffer.create(n * 4)
+	for c = 0, 3 do
+		-- grey pictures keep one plane for all three colours and one for alpha
+		local at = (p.planes == 4 and c or c == 3 and 1 or 0) * n
+		for y = 0, p.h - 1 do
+			local v = 0
+			for i = y * p.w, (y + 1) * p.w - 1 do
+				v = (v + buffer.readu8(raw, at + i)) % 256
+				buffer.writeu8(out, i * 4 + c, v)
+			end
+		end
+	end
+	return out
+end
+
+local function content(name)
+	if made[name] ~= nil then return made[name] end
+	local ok, c = pcall(function()
+		local p = Pictures[name]
+		local size = Vector2.new(p.w, p.h)
+		local image = AssetService:CreateEditableImage({ Size = size })
+		image:WritePixelsBuffer(Vector2.zero, size, unpack(p))
+		return Content.fromObject(image)
+	end)
+	made[name] = ok and c or false
+	return made[name]
+end
+
+-- an ImageLabel with one of our pictures, or nil when pictures cannot be made here
+function Sprites.image(name, props)
+	local content = content(name)
+	if not content then return nil end
+	local l = Instance.new("ImageLabel")
+	l.BackgroundTransparency, l.BorderSizePixel = 1, 0
+	local ok = pcall(function() l.ImageContent = content end)
+	if not ok then
+		made[name] = false
+		l:Destroy()
+		return nil
+	end
+	l:SetAttribute("Pic", name)
+	local parent = props.Parent
+	for k, v in props do if k ~= "Parent" then l[k] = v end end
+	l.Parent = parent
+	return l
+end
+
+return Sprites

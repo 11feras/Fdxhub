@@ -9,7 +9,8 @@ local Ik = require(Client.Ik)
 local Motion = require(Client.Motion)
 local Shared = Client.Parent.Shared
 local Heroes = require(Shared.Heroes)
-local S = require(Shared.Config).State
+local Config = require(Shared.Config)
+local S, GRAB = Config.State, Config.Combat.GrabTime
 
 local V3, CF, A, rad = Vector3.new, CFrame.new, CFrame.Angles, math.rad
 local sin, cos, exp, clamp, pi = math.sin, math.cos, math.exp, math.clamp, math.pi
@@ -311,15 +312,26 @@ function Animator:reactionKeys(st, s)
 		local r = pose(g, { w = CF(0.25, 0.65, 0.55) * g.w.Rotation + g.w.Position, c = g.c + V3(12, -12, 0), y = -0.3, z = 0.18 })
 		return { { 0.06, r, "out" }, { L * 0.5, r, "lin" }, { L, g, "io" } }
 	elseif st == S.Parried then
-		local r = pose(g, { w = W(1.35, 4.9, 0.1, 0.75, 0.6, 0.5), off = 0, l = lh(-1.2, 3.8, -0.2), c = V3(14, -42, -8), h = V3(8, -40, 0), n = V3(-8, 40, 0), y = -0.4, z = 0.35, fr = V3(0.7, 0, 1.35) })
-		return { { 0.08, r, "out" }, { L * 0.55, pose(r, { y = -0.7, c = V3(2, -34, -6) }), "io" }, { L, g, "io" } }
+		-- the weapon is beaten away, the body follows it, then sags before it finds its feet again
+		local r = pose(g, { w = W(1.4, 5.0, 0.2, 0.75, 0.55, 0.6), off = 0, l = lh(-1.35, 4.0, 0), c = V3(20, -46, -10), h = V3(12, -42, 0), n = V3(-10, 42, 0), y = -0.45, z = 0.5, fr = V3(0.75, 0, 1.5) })
+		local sag = pose(g, { w = W(1.3, 2.7, -0.5, 0.5, -0.45, -0.75), off = 0, l = lh(-1.1, 3.1, -0.3), c = V3(-20, -14, 6), h = V3(-6, -30, 0), n = V3(-6, 24, 0), y = -0.85, z = 0.3, fr = V3(0.7, 0, 1.2) })
+		return { { 0.08, r, "out" }, { L * 0.34, pose(r, { y = -0.6, c = V3(10, -40, -8) }), "io" }, { L * 0.68, sag, "io" }, { L, g, "io" } }
 	elseif st == S.Grab or st == S.Holding then
-		local reach = pose(g, { l = lh(-0.1, 4.7, -2.0, 0, 60), off = 0, w = W(1.0, 3.5, 0.1, 0.45, 0.85, 0.25), c = V3(-16, -26, 0), h = V3(-10, -26, 0), n = V3(10, 46, 0), y = -0.45, z = -0.4, fl = V3(-0.45, 0, -1.4) })
-		if st == S.Holding then return { { 0.1, reach, "out" }, { L, pose(reach, { y = -0.5 }), "lin" } } end
-		return { { 0.16, pose(g, { l = lh(-0.8, 4.4, -0.3), off = 0, c = V3(0, 16, 0), y = -0.4 }), "out" }, { 0.38, reach, "in" }, { L * 0.7, reach, "lin" }, { L, g, "io" } }
+		-- the left arm, or the shield on it, is driven into the enemy's chest with the whole body behind it;
+		-- the weapon hangs back
+		local wall = self.class == "shield"
+		local reach = pose(g, { l = wall and lh(-0.15, 4.15, -2.05, 4, -6) or lh(-0.1, 4.6, -2.05, 0, 60), off = 0, w = W(1.15, 3.0, 0.45, 0.45, 0.35, 0.8), c = V3(-20, -34, 0), h = V3(-14, -30, 0), n = V3(12, 56, 0), y = -0.62, z = -0.75, fl = V3(-0.4, 0, -1.75), fr = V3(0.5, 0, 1.25) })
+		if st == S.Holding then
+			local hold = pose(reach, { l = reach.l + V3(0, 0, 0.35), c = V3(-12, -28, 0), y = -0.52, z = -0.5 })
+			return { { 0.07, reach, "out" }, { 0.3, hold, "io" }, { L, pose(hold, { y = -0.56 }), "lin" } }
+		end
+		local coil = pose(g, { l = wall and lh(-0.7, 4.1, -0.65, 26) or lh(-0.75, 4.3, -0.2), off = 0, w = W(1.05, 3.1, 0.3, 0.45, 0.6, 0.6), c = V3(-6, 24, 0), h = V3(-6, 4, 0), n = V3(4, -10, 0), y = -0.55, z = 0.1 })
+		return { { GRAB * 0.42, coil, "out" }, { GRAB, reach, "in" }, { GRAB + 0.16, pose(reach, { y = -0.7 }), "out" }, { L * 0.86, pose(reach, { l = lh(-0.6, 4.0, -1.2), c = V3(-12, -10, 0), z = -0.3 }), "io" }, { L, g, "io" } }
 	elseif st == S.Held then
-		local r = pose(g, { c = V3(14, 10, 0), n = V3(18, 0, 0), w = W(1.1, 2.9, 0.1, 0.4, -0.5, -0.6), l = lh(-1.1, 3.2, 0.1), off = 0, y = -0.35 })
-		return { { 0.08, r, "out" }, { L, r, "lin" } }
+		-- the shove throws both arms open and the head back; then the fighter fights for balance
+		local open = pose(g, { c = V3(32, 14, -6), h = V3(12, -10, 0), n = V3(26, -6, 0), w = W(1.6, 4.7, 0.35, 0.55, 0.8, 0.3), l = lh(-1.65, 4.3, 0.1), off = 0, y = -0.42, z = 0.55, fl = V3(-0.55, 0, -0.45), fr = V3(0.65, 0, 1.35) })
+		local sway = pose(open, { c = V3(16, 4, 7), h = V3(6, -16, 0), n = V3(10, 6, 0), w = W(1.45, 3.7, 0.2, 0.7, 0.35, 0.35), l = lh(-1.5, 3.6, 0.1), y = -0.6, z = 0.4 })
+		return { { 0.09, open, "out" }, { 0.34, pose(open, { c = V3(24, 10, -3), y = -0.5 }), "io" }, { 0.62, sway, "io" }, { L, pose(sway, { c = V3(10, 2, -5) }), "io" } }
 	elseif st == S.Thrown then
 		local r = pose(g, { c = V3(26, 0, 0), h = V3(18, 0, 0), n = V3(-14, 0, 0), w = W(1.4, 4.2, 0.4, 0.8, 0.3, 0.2), l = lh(-1.4, 4.2, 0.3), off = 0, y = -0.6, fl = V3(-0.4, 0.2, -1.1), fr = V3(0.5, 0, 0.9) })
 		return { { 0.1, r, "out" }, { L * 0.5, pose(r, { fl = V3(-0.4, 0, 1.0), fr = V3(0.5, 0.2, -1.0) }), "io" }, { L * 0.85, r, "io" }, { L, g, "io" } }
@@ -422,7 +434,7 @@ function Animator.new(heroId, skin, parent)
 	end
 	local self = setmetatable({
 		model = model, root = model.PrimaryPart, hero = hero, grip = grip, class = grip.class, m = Motion.new(grip.class), scale = model:GetAttribute("Scale"), D = dim, w = w, apply = apply, extra = extra,
-		pistol = hero.weapon == "cutlasspistol", seq = -1, phase = 0, cape = { 0, 0, 0 }, capeV = { 0, 0, 0 }, twists = {}, vel = V3(), freeze = 0, bulk = (Builder.Looks[heroId].bulk or 1),
+		pistol = hero.weapon == "cutlasspistol", seq = -1, phase = 0, cape = { 0, 0, 0 }, capeV = { 0, 0, 0 }, twists = {}, vel = V3(), freeze = 0, late = 0, bulk = (Builder.Looks[heroId].bulk or 1),
 	}, Animator)
 	self.cur = self:guardPose(1)
 	model.Parent = parent
@@ -469,9 +481,15 @@ function Animator:update(dt, s, cf)
 		if v.Magnitude > 60 then v = V3() end
 		self.vel = self.vel:Lerp(v, 1 - exp(-10 * dt))
 	end
+	-- a stop on contact: the picture stands still, then catches up with the fight instead of jumping
 	if self.freeze > 0 then
-		self.freeze = self.freeze - dt
+		self.freeze, self.late = self.freeze - dt, math.min(self.late + dt, 0.3)
 		return
+	end
+	if self.late > 0 then
+		if s.seq ~= self.seq then self.late = math.min(self.late, 0.06) end
+		s = setmetatable({ t = math.max(0, s.t - self.late) }, { __index = s })
+		self.late = self.late * exp(-9 * dt) - 0.002
 	end
 	local v = self.vel
 	local speed = V3(v.X, 0, v.Z).Magnitude

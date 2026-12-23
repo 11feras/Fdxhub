@@ -22,6 +22,10 @@ function node(n, px, py) {
     } else st += `background:${c(n.bg, n.ba)};`;
   }
   if (n.stroke && n.stroke[2] > 0.01) st += `box-shadow:0 0 0 ${n.stroke[1]}px ${c(n.stroke[0], n.stroke[2])};`;
+  if (n.pic) {
+    const u = `url(data:image/png;base64,${fs.readFileSync(path.join(__dirname, 'shots/pics', n.pic + '.png')).toString('base64')})`;
+    st += `background:${u} 0 0/100% 100%,${c(n.tint, 1)};background-blend-mode:multiply;-webkit-mask:${u} 0 0/100% 100%;opacity:${n.pa.toFixed(3)};`;
+  }
   let t = '';
   if (n.text) {
     const x = n.text, jc = { Left: 'flex-start', Center: 'center', Right: 'flex-end' }[x.x], ai = { Top: 'flex-start', Center: 'center', Bottom: 'flex-end' }[x.y];

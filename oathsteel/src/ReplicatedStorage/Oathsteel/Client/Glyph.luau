@@ -1,7 +1,6 @@
 -- OATHSTEEL button prompts. The game talks about actions ("heavy", "guard"...); this module turns an
 -- action into the button of whatever the player is holding: PlayStation, Xbox, keyboard or touch.
 local UserInputService = game:GetService("UserInputService")
-local GuiService = game:GetService("GuiService")
 local Ui = require(script.Parent.UiKit)
 local new, C = Ui.new, Ui.C
 local Glyph = { device = "keys", style = "Auto" }
@@ -12,14 +11,14 @@ local PINK, SKY, ROSE, MINT, GREY = rgb(226, 148, 208), rgb(132, 178, 240), rgb(
 local PS = {
 	move = { "stick", "LEFT STICK", GREY, "L" }, guard = { "stick", "RIGHT STICK", GREY, "R" }, look = { "stick", "RIGHT STICK", GREY, "R" },
 	light = { "pill", "R1", GREY }, heavy = { "pill", "R2", GREY }, gb = { "box", "SQUARE", PINK }, dodge = { "cross", "CROSS", SKY },
-	feint = { "ring", "CIRCLE", ROSE }, special = { "tri", "TRIANGLE", MINT }, wrath = { "pill", "L1", GREY }, lock = { "pill", "L2", GREY },
+	feint = { "ring", "CIRCLE", ROSE }, special = { "pill", "L1", GREY }, wrath = { "tri", "TRIANGLE", MINT }, lock = { "pill", "L2", GREY },
 	sprint = { "stick", "L3", GREY, "L3" }, target = { "stick", "R3", GREY, "R3" }, menu = { "pill", "SHARE", GREY },
 	pick = { "cross", "CROSS", SKY }, back = { "ring", "CIRCLE", ROSE }, prev = { "pill", "L1", GREY }, next = { "pill", "R1", GREY },
 }
 local XBOX = {
 	move = PS.move, guard = PS.guard, look = PS.look, sprint = { "stick", "LEFT STICK CLICK", GREY, "LS" }, target = { "stick", "RIGHT STICK CLICK", GREY, "RS" },
 	light = { "pill", "RB", GREY }, heavy = { "pill", "RT", GREY }, gb = { "letter", "X", SKY }, dodge = { "letter", "A", MINT },
-	feint = { "letter", "B", ROSE }, special = { "letter", "Y", rgb(240, 200, 90) }, wrath = { "pill", "LB", GREY }, lock = { "pill", "LT", GREY },
+	feint = { "letter", "B", ROSE }, special = { "pill", "LB", GREY }, wrath = { "letter", "Y", rgb(240, 200, 90) }, lock = { "pill", "LT", GREY },
 	menu = { "pill", "VIEW", GREY }, pick = { "letter", "A", MINT }, back = { "letter", "B", ROSE }, prev = { "pill", "LB", GREY }, next = { "pill", "RB", GREY },
 }
 local KEYS = {
@@ -30,19 +29,22 @@ local KEYS = {
 }
 local TOUCH = {
 	move = { "word", "THE LEFT STICK", GREY, "STICK" }, guard = { "word", "THE GUARD PAD", C.gold, "GUARD" }, look = { "word", "A DRAG", GREY, "DRAG" }, light = { "word", "LIGHT", GREY }, heavy = { "word", "HEAVY", C.red },
-	gb = { "word", "GRAB", C.orange }, dodge = { "word", "DODGE", C.blue }, feint = { "word", "FEINT", GREY }, special = { "word", "SKILL", C.gold }, wrath = { "word", "WRATH", C.gold },
+	gb = { "word", "BREAK", C.orange }, dodge = { "word", "DODGE", C.blue }, feint = { "word", "FEINT", GREY }, special = { "word", "SKILL", C.gold }, wrath = { "word", "REVENGE", C.gold },
 	lock = { "word", "LOCK", C.green }, target = { "word", "LOCK", C.green }, sprint = { "word", "PUSH THE STICK FAR", GREY, "PUSH" }, menu = { "word", "MENU", GREY },
 }
 
--- PlayStation or Xbox signs? The engine knows the pad; when it cannot tell, a phone almost always means
--- a DualShock or DualSense, a console or a PC an Xbox pad. The player can also choose.
+-- PlayStation or Xbox signs? The engine calls the lower button "Cross" on a PlayStation pad and the left
+-- shoulder "LB" on an Xbox pad. A pad it does not know answers with neither: on a phone that is nearly always
+-- a DualShock or DualSense, elsewhere an Xbox-like one. The player can also choose in CONTROLLER SETTINGS.
+local function called(key, word)
+	local ok, name = pcall(function() return UserInputService:GetStringForKeyCode(Enum.KeyCode[key]) end)
+	return ok and type(name) == "string" and name:find(word) ~= nil
+end
 function Glyph.pad()
 	if Glyph.style ~= "Auto" then return Glyph.style end
-	local ok, name = pcall(function() return UserInputService:GetStringForKeyCode(Enum.KeyCode.ButtonA) end)
-	if ok and type(name) == "string" and name:find("Cross") then return "PlayStation" end
-	local okT, ten = pcall(function() return GuiService:IsTenFootInterface() end)
-	if okT and ten or not UserInputService.TouchEnabled then return "Xbox" end
-	return "PlayStation"
+	if called("ButtonA", "Cross") or called("ButtonX", "Square") then return "PlayStation" end
+	if called("ButtonL1", "LB") or called("ButtonR1", "RB") then return "Xbox" end
+	return UserInputService.TouchEnabled and "PlayStation" or "Xbox"
 end
 function Glyph.map()
 	if Glyph.device == "touch" then return TOUCH end

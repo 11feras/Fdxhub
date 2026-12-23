@@ -10,6 +10,7 @@ selene --display-style quiet ../src | grep -v "^Results\|^0 " | grep "error" | h
 run art lune run art.luau & run never lune run art.luau never & run unit lune run unit.luau & run pad lune run duel.luau pad & run keys lune run duel.luau keys & run touch lune run duel.luau touch & wait
 for m in still broken; do run "$m" lune run art.luau "$m" & done
 for m in pause training lock unplug; do run "$m" lune run modes.luau "$m" & done; wait
+run controller lune run controller.luau & run controllerx lune run controller.luau xbox &
 for m in story brawl rematch queue slow; do run "$m" lune run modes.luau "$m" & done; wait
 head -1 shots/unit.txt
-grep -h "^ok\|^over\|^art ok" shots/*.txt
+grep -h "^ok\|^controller\|^over\|^art ok" shots/*.txt

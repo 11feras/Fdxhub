@@ -51,6 +51,88 @@ T["heavy timed into the attack parries"] = function()
 	end)
 	assert(saw(s, "parry") and b.hp == b.maxHp)
 end
+-- b guards a's attack and parries it at the last moment; answer(s, a, b) runs once it has worked
+local function parried(b, act, answer, hero, gap)
+	local s, x, y = duel(hero or "Quillon", b, gap or 8)
+	s:setGuard("a", 2) s:setGuard("b", 3) run(s, 0.2) s:press("a", act)
+	local done
+	for _ = 1, 150 do
+		local left = s:impactIn(x)
+		if left and left < 0.12 and not done then done = true s:press("b", "heavy") end
+		s:step(DT)
+		if saw(s, "parry") then break end
+	end
+	assert(saw(s, "parry"), b .. " could not parry " .. act)
+	s:drain()
+	if answer then answer(s, x, y) end
+	return s, x, y
+end
+T["a parried light gives every hero a heavy for free"] = function()
+	for _, h in Heroes.List do
+		-- the punisher needs a moment to see the parry; the victim tries everything to get out of it
+		for _, late in { 0, 0.25, 0.4 } do
+			local s, a = parried(h.id, "light", function(s, a)
+				run(s, late, function() s:press("a", "dodge") s:press("a", "light") end)
+				s:setGuard("a", 1) s:press("b", "heavy")
+				run(s, 1.4, function()
+					if a.hp >= a.maxHp then s:press("a", late == 0.25 and "dodge" or late == 0.4 and "heavy" or "gb") s:setGuard("a", math.random(3)) end
+				end)
+			end)
+			assert(a.maxHp - a.hp >= 20, h.id .. " got only " .. a.maxHp - a.hp .. " after " .. late)
+		end
+	end
+end
+T["a parried heavy gives a light, not a heavy"] = function()
+	local free = 0
+	for _, h in Heroes.List do
+		local _, a = parried(h.id, "heavy", function(s)
+			run(s, 0.25) s:press("b", "light")
+			run(s, 1, function() s:press("a", "dodge") end)
+		end)
+		if a.hp < a.maxHp or h.id == "SamoomFaris" or h.id == "Runewife" then free += 1 end -- those two answer with a shove
+		local ub
+		local _, c = parried(h.id, "heavy", function(s, _, b)
+			run(s, 0.3) s:press("b", "heavy")
+			run(s, 1.3, function()
+				ub = ub or s:unblockable(b)
+				s:setGuard("a", Config.Mirror[b.dir])
+			end)
+		end)
+		assert(ub or c.maxHp - c.hp < 8, h.id .. " landed a slow heavy after a parried heavy")
+	end
+	assert(free == 20, "only " .. free .. " lights landed")
+end
+T["guardbreak opens somebody who only blocks"] = function()
+	for _, h in Heroes.List do
+		local s, a, b = duel(h.id, "Portcullis", 7)
+		s:setGuard("a", 2) s:setGuard("b", 3) run(s, 0.2)
+		s:press("a", "gb") run(s, Config.Combat.GrabTime + 0.05)
+		assert(a.st == S.Holding and b.st == S.Held, h.id .. " did not get hold")
+		s:press("a", "heavy") -- pressed too soon: it waits instead of being lost
+		run(s, 1.8, function() s:setGuard("b", Config.Mirror[a.dir or 1]) s:press("b", "dodge") end)
+		assert(b.maxHp - b.hp >= 18, h.id .. " got only " .. b.maxHp - b.hp)
+	end
+end
+T["guardbreak can be answered with a guardbreak"] = function()
+	-- early, at the same moment, and just after the hand has landed
+	for _, at in { 0.12, 0.3, Config.Combat.GrabTime + 0.02, Config.Combat.GrabTime + 0.24 } do
+		local s, a, b = duel(nil, nil, 7)
+		s:press("a", "gb")
+		run(s, at) s:press("b", "gb") s:press("a", "heavy") run(s, 0.4)
+		assert(saw(s, "break"), "no answer at " .. at)
+		assert(b.st ~= S.Held and a.st ~= S.Holding, "still held at " .. at)
+	end
+	local s, _, b = duel(nil, nil, 7)
+	s:press("a", "gb") run(s, Config.Combat.GrabTime + Config.Combat.BreakWindow + 0.06) s:press("b", "gb")
+	run(s, 0.1) assert(not saw(s, "break") and b.st == S.Held, "too late counts for nothing")
+end
+T["a held fighter can be thrown where the stick points"] = function()
+	local s, a, b = duel(nil, nil, 7)
+	s:press("a", "gb") run(s, Config.Combat.GrabTime + 0.1)
+	local x = b.x
+	s:setMove("a", 1, 0, false) s:press("a", "gb") run(s, 1)
+	assert(saw(s, "throw") and b.x - x > 8, "thrown to the side: " .. b.x - x)
+end
 T["early heavy does not parry"] = function()
 	local s, a, b = duel()
 	s:setGuard("a", 2) s:setGuard("b", 3) run(s, 0.2) s:press("a", "heavy") run(s, 0.1) s:press("b", "heavy")

@@ -22,6 +22,7 @@ return function(l, file, note)
 				n.grad = { rot = c.Rotation, tr = tr, co = co }
 			end
 		end
+		if g:IsA("ImageLabel") and g:GetAttribute("Pic") and g.ImageTransparency < 1 then n.pic, n.tint, n.pa = g:GetAttribute("Pic"), rgb(g.ImageColor3), 1 - g.ImageTransparency end
 		if isText and g.Text ~= "" and g.TextTransparency < 0.98 then
 			local f = g.FontFace
 			n.text = { s = g.Text, rich = g.RichText, size = g.TextSize * b[5], color = rgb(g.TextColor3), a = 1 - g.TextTransparency, wrap = g.TextWrapped, x = g.TextXAlignment.Name, y = g.TextYAlignment.Name, serif = f.Family:find("Garamond") ~= nil or f.Family:find("Guru") ~= nil, bold = f.Bold or f.Weight.Value >= 600, stroke = 1 - g.TextStrokeTransparency }

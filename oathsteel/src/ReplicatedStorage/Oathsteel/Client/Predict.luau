@@ -104,7 +104,7 @@ function Predict:server(row, age, rtt)
 		self:adopt(row, age) -- helped up, or back from the yard
 	elseif f.st == row.st and move == row.move and (row.st == S.Idle or math.abs(f.t - row.t - ahead) < 0.3 + rtt) then
 		if self.own then self.bound = true end
-		if row.st == S.Attack then f.wind, f.len = row.wind, row.len elseif row.st == S.Revive then f.len = row.len end
+		if row.st == S.Attack then f.wind, f.len = row.wind, row.len elseif row.st == S.Revive or row.st == S.Parried then f.len = row.len end
 	else
 		local wrong
 		local fresh = self.own and not self.bound
@@ -115,7 +115,9 @@ function Predict:server(row, age, rtt)
 		elseif row.st ~= S.Dead and row.st ~= S.Executed and row.len - row.t <= ahead + 0.08 then
 			wrong = false -- we are simply past it already
 		else
-			wrong = TOLD[row.st] or not waiting and (not fresh or clock - self.ownAt > rtt + 0.2)
+			-- what we just did from this very state is still on its way to the server
+			local sent = fresh and self.from == row.st and clock - self.ownAt < rtt + 0.3
+			wrong = not sent and TOLD[row.st] or not waiting and (not fresh or clock - self.ownAt > rtt + 0.2)
 		end
 		if wrong then self:adopt(row, age) end
 	end
@@ -176,7 +178,7 @@ function Predict:step(dt)
 				end
 			end
 		end
-		if f.seq ~= seq and f.st ~= S.Idle and (f.st ~= st or f.st == S.Attack) then self.own, self.bound, self.ownAt = true, false, self.clock end
+		if f.seq ~= seq and f.st ~= S.Idle and (f.st ~= st or f.st == S.Attack) then self.own, self.bound, self.ownAt, self.from = true, false, self.clock, st end
 		local h = self.trail
 		h[#h + 1] = { self.clock, f.x, f.z }
 		if #h > 60 then table.remove(h, 1) end

@@ -1,5 +1,6 @@
 -- OATHSTEEL effects: pooled particles, blade trails, flashes and projectiles.
 local TweenService = game:GetService("TweenService")
+local Sprites = require(script.Parent.Sprites)
 local V3, CF = Vector3.new, CFrame.new
 local Effects = {}
 Effects.__index = Effects
@@ -12,6 +13,10 @@ local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
 
 local KINDS = {
 	spark = { tex = "sparkles_main.dds", col = { rgb(255, 236, 180), rgb(255, 130, 40) }, size = seq(0.22, 0.04), trans = seq(0, 1), life = { 0.18, 0.5 }, speed = { 14, 34 }, spread = 70, drag = 3, acc = V3(0, -40, 0), glow = 1, stretch = true },
+	-- long golden needles of a parry: they fly out hard, hang for a breath and fall
+	ember = { tex = "sparkles_main.dds", col = { rgb(255, 250, 220), rgb(255, 150, 46) }, size = seq(0.34, 0.05), trans = seq(0, 0.1, 1), life = { 0.35, 0.95 }, speed = { 16, 46 }, spread = 85, drag = 3.2, acc = V3(0, -34, 0), glow = 1, stretch = true },
+	-- splinters of a broken guard
+	red = { tex = "sparkles_main.dds", col = { rgb(255, 120, 96), rgb(220, 24, 16) }, size = seq(0.3, 0.05), trans = seq(0, 1), life = { 0.25, 0.7 }, speed = { 8, 24 }, spread = 80, drag = 3, acc = V3(0, -26, 0), glow = 1, stretch = true },
 	star = { tex = "sparkles_main.dds", col = { rgb(255, 255, 240), rgb(255, 190, 90) }, size = seq(2.6, 0.2), trans = seq(0.05, 1), life = { 0.1, 0.18 }, speed = { 0, 1 }, spread = 180, glow = 1 },
 	blood = { tex = "smoke_main.dds", col = { rgb(104, 14, 12), rgb(58, 6, 6) }, size = seq(0.3, 0.75), trans = seq(0.25, 0.55, 1), life = { 0.2, 0.42 }, speed = { 5, 13 }, spread = 34, drag = 4, acc = V3(0, -26, 0), glow = 0 },
 	dust = { tex = "smoke_main.dds", col = { rgb(126, 112, 100), rgb(90, 82, 78) }, size = seq(0.7, 3.2), trans = seq(0.7, 0.8, 1), life = { 0.5, 1.1 }, speed = { 2, 7 }, spread = 80, drag = 3, acc = V3(0, 1, 0), glow = 0 },
@@ -42,7 +47,7 @@ local function ghost(parent, name)
 end
 
 function Effects.new(parent)
-	local self = setmetatable({ amount = 1, pools = {}, trails = {}, lights = {}, li = 0, low = false }, Effects)
+	local self = setmetatable({ amount = 1, pools = {}, trails = {}, lights = {}, li = 0, low = false, shines = {}, si = 1 }, Effects)
 	self.folder = Instance.new("Folder")
 	self.folder.Name = "OathFx"
 	self.folder.Parent = parent
@@ -66,7 +71,8 @@ function Effects.new(parent)
 	return self
 end
 
-function Effects:burst(kind, pos, dir, n)
+-- slow: the sparks hang almost still for this long before they fly on
+function Effects:burst(kind, pos, dir, n, slow)
 	local set = self.pools[kind]
 	set.i = set.i % 4 + 1
 	local a, e = table.unpack(set[set.i])
@@ -75,7 +81,38 @@ function Effects:burst(kind, pos, dir, n)
 	local side = math.abs(dir.Y) > 0.95 and V3(1, 0, 0) or V3(0, 1, 0)
 	local right = dir:Cross(side).Unit
 	a.WorldCFrame = CFrame.fromMatrix(pos, right, dir, right:Cross(dir))
+	e.TimeScale = 1
 	e:Emit(math.max(1, math.floor(n * self.amount + 0.5)))
+	if slow then
+		task.delay(0.05, function() e.TimeScale = 0.12 end)
+		task.delay(0.05 + slow, function() e.TimeScale = 1 end)
+	end
+end
+
+-- the white core with golden rays where two blades meet, always facing the camera
+function Effects:shine(pos, size, time)
+	local set = self.shines
+	local s = set[self.si]
+	if s == nil then
+		local p = ghost(self.folder, "Shine")
+		local g = Instance.new("BillboardGui")
+		g.AlwaysOnTop, g.LightInfluence, g.Size, g.Enabled = true, 0, UDim2.fromScale(1, 1), false
+		pcall(function() g.Brightness = 2.4 end)
+		g.Parent = p
+		local pic = Sprites.image("Star", { Size = UDim2.fromScale(1, 1), Parent = g })
+		s = pic and { p, g, pic } or false
+		set[self.si] = s
+	end
+	self.si = self.si % 2 + 1
+	if not s then return end
+	local p, g, pic = table.unpack(s)
+	p.Position, g.Enabled = pos, true
+	g.Size, pic.ImageTransparency, pic.Rotation = UDim2.fromScale(size * 0.35, size * 0.35), 0, math.random(0, 360)
+	TweenService:Create(g, TweenInfo.new(0.07, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Size = UDim2.fromScale(size, size) }):Play()
+	task.delay(0.07, function()
+		TweenService:Create(pic, TweenInfo.new(time, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { ImageTransparency = 1 }):Play()
+		TweenService:Create(g, TweenInfo.new(time, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(size * 1.25, size * 1.25) }):Play()
+	end)
 end
 
 function Effects:flash(pos, color, power, time)

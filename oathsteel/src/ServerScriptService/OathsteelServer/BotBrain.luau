@@ -146,7 +146,10 @@ function Bot:attack(sim, me, o, d)
 	sim:setGuard(self.id, dir)
 	local roll = self.rng:NextNumber()
 	local act
-	if o.st == S.Parried or o.st == S.Stagger or o.st == S.Down then
+	if o.st == S.Parried and self:chance(lv.punish) then
+		-- a parried light leaves time for a heavy, a parried heavy only for something quick
+		act = o.reel == "heavy" and "heavy" or self:chance(0.7) and "light" or "gb"
+	elseif o.st == S.Parried or o.st == S.Stagger or o.st == S.Down then
 		act = self:chance(lv.punish) and (self:chance(0.5) and "gb" or "heavy") or "light"
 	elseif roll < lv.special then act = "special"
 	elseif roll < lv.special + lv.gb then act = "gb"

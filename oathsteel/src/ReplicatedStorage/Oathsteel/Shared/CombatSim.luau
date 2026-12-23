@@ -187,18 +187,28 @@ end
 function Sim:press(id, action, arg)
 	local f = self.f[id]
 	if not f or f.dead or self.frozen then return end
-	if action == "gb" and f.st == S.Held and f.t <= C.BreakWindow + (f.ease or 0) + (f.lag or 0) then
-		local o = f.other and self.f[f.other]
-		if o then
-			self:emit("break", { id = f.id, by = o.id })
-			o.other, f.other = nil, nil
-			setState(o, S.Recoil, 0.4)
-			setState(f, S.Recoil, 0.3)
-		end
+	if action == "gb" and f.st == S.Held and f.t <= self:breakTime(f) then
+		self:shake(f)
 		return
 	end
 	if action == "heavy" and (f.st == S.Idle or f.st == S.Feint) and self:tryParry(f) then return end
 	f.buf, f.bufArg, f.bufT = action, arg, C.BufferTime
+end
+
+-- how long a held fighter may still answer with a guardbreak of their own
+function Sim:breakTime(f)
+	return C.BreakWindow + (f.ease or 0) + (f.lag or 0)
+end
+-- the held fighter throws the hand off; both stand apart again
+function Sim:shake(f)
+	local o = f.other and self.f[f.other]
+	if not o then return end
+	self:emit("break", { id = f.id, by = o.id })
+	o.other, f.other = nil, nil
+	setState(o, S.Recoil, 0.4)
+	setState(f, S.Recoil, 0.3)
+	self:shove(o, f, KN.Recoil, KN.Time, true)
+	self:shove(f, o, KN.Recoil, KN.Time, true)
 end
 
 function Sim:tryParry(f)
@@ -257,8 +267,18 @@ function Sim:start(f, name)
 		local late = o and math.min(o.lag or 0, 0.12) or 0
 		f.wind, f.len = f.wind + late, f.len + late
 	end
+	-- whoever parried keeps the enemy off balance until the promised blow has landed
+	local v = f.target and self.f[f.target]
+	if v and v.st == S.Parried and v.reelBy == f.id and (v.reel == "heavy" or m.d <= C.PunishLight) then
+		v.len = max(v.len, v.t + f.wind + 0.06)
+	end
 	self:emit("start", { id = f.id, move = m.index, dir = f.dir, ub = self:unblockable(f) or nil })
 	return true
+end
+-- an attack that failed badly. free = "heavy": every answer lands, "light": only the quick ones
+function Sim:reel(f, by, free)
+	setState(f, S.Parried, free == "heavy" and C.ParriedLight or C.ParriedHeavy)
+	f.reel, f.reelBy = free, by.id
 end
 
 function Sim:use(f, ref)
@@ -458,7 +478,9 @@ function Sim:act(f)
 		end
 	elseif f.st == S.Holding then
 		local v = f.other and self.f[f.other]
-		if v then
+		if v and f.t < self:breakTime(v) then
+			f.bufT = max(f.bufT, 0.05) -- the press waits until the other one had the chance to break free
+		elseif v then
 			if a == "gb" then
 				local dx, dz = f.mx, f.mz
 				if dx * dx + dz * dz < 0.05 then dx, dz = -sin(f.yaw), -cos(f.yaw) end
@@ -550,7 +572,7 @@ function Sim:resolve(f, v)
 			local side = v.dside > 0.4 and 3 or v.dside < -0.4 and 2 or 1
 			if side == need or (need == 1 and side ~= 1) then
 				v.deflectT = 0.45
-				setState(f, S.Parried, C.ParriedLight)
+				self:reel(f, v, "light")
 				self:emit("deflect", { id = v.id, by = f.id })
 				return "deflect"
 			end
@@ -573,7 +595,8 @@ function Sim:resolve(f, v)
 		v.sta = min(v.maxSta, v.sta + ST.ParryGain)
 		self:gainWrath(v, W.PerParry)
 		spend(f, ST.ParriedLoss)
-		setState(f, S.Parried, m.k == "light" and C.ParriedLight or C.ParriedHeavy)
+		-- a parried light gives a heavy for free, a parried heavy gives a light
+		self:reel(f, v, m.k == "light" and "heavy" or "light")
 		knock(self, f, v, KN.Parried)
 		self:emit("parry", { id = v.id, by = f.id, dir = f.dir, heavy = m.k == "heavy" })
 		return "parry"
@@ -581,7 +604,7 @@ function Sim:resolve(f, v)
 
 	-- 3. superior block: some attacks catch a blow from their own side
 	if directional and v.st == S.Attack and v.move.sup and not v.done and v.dir == need and v.t > 0.1 then
-		setState(f, S.Parried, C.ParriedLight)
+		self:reel(f, v, "light")
 		self:emit("superior", { id = v.id, by = f.id, dir = f.dir })
 		return "superior"
 	end
@@ -856,12 +879,14 @@ function Sim:stepFighter(f, dt)
 				self:emit("break", { id = v.id, by = f.id })
 			elseif ok and (v.st == S.Idle or v.st == S.Recoil or v.st == S.Parried or v.st == S.Feint or (v.st == S.Dodge and v.t > C.DodgeITo)
 				or (v.st == S.Attack and v.done)) then
+				local early = v.buf == "gb"
 				v.stance = nil
 				setState(v, S.Held, C.HoldTime)
 				setState(f, S.Holding, C.HoldTime)
 				f.other, v.other = v.id, f.id
-				v.vT = 0
+				v.vT, v.wx, v.wz = 0, 0, 0
 				self:emit("held", { id = v.id, by = f.id })
+				if early then self:shake(v) end
 			elseif ok and v.st == S.Attack and not v.done then
 				setState(f, S.Recoil, 0.35) -- an attack in progress shrugs the grab off
 			end

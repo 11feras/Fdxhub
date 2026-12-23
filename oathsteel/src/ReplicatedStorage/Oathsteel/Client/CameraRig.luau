@@ -80,15 +80,25 @@ function Rig:step(dt, c)
 			d = dist > 0.2 and d.Unit or V3(0, 0, -1)
 			local right = V3(-d.Z, 0, d.X)
 			self.yaw = math.atan2(-d.X, -d.Z)
-			-- Close behind the right shoulder: our fighter is large on the left, the enemy whole and in the
-			-- open right of the middle. The numbers were measured for screens from square to very wide.
+			-- Close behind the right shoulder and well to the side: our fighter stands large on the left third
+			-- and both faces, both weapons and the space between them stay in the open. The eye is placed first,
+			-- then turned so that our fighter ends up at `left` across the screen (0 to 1).
 			local v = self.cam.ViewportSize
-			local w = math.clamp((v.X / math.max(v.Y, 1) - 1.05) / 0.7, 0, 1)
+			local ratio = v.X / math.max(v.Y, 1)
+			local w = math.clamp((ratio - 1.05) / 0.7, 0, 1)
 			local near, far = math.clamp((9 - dist) / 4.8, 0, 1), math.clamp((dist - 9) / 8, 0, 1)
-			local back = 7.7 + near * 0.2 + far + (c.wide and 3 or 0)
-			local eye = c.me - d * back + right * (4.5 + 1.2 * w + near * 1.3 - far * 0.5) + V3(0, 4.8 + near * 0.1 + far * 0.5, 0)
-			goal = CFrame.lookAt(eye, c.me + d * dist * 0.72 - right * (0.45 + 0.35 * w) + V3(0, 3.05 + near * 0.55 - far * 0.5, 0))
-			fov, k = 54 - 3 * w, 12
+			local back = 6.6 - 0.3 * w + far * 1.5 + (c.wide and 2.4 or 0)
+			local side = 4.7 + 0.7 * w + near * 0.9 - far * 0.7
+			fov, k = 54 - 2 * w, 12
+			local eye = c.me - d * back + right * side + V3(0, 4.7 + near * 0.1 + far * 0.5, 0)
+			-- a touch screen keeps its right side for the buttons
+			local wide = math.tan(math.rad(fov / 2)) * ratio
+			local left, most = c.touch and 0.3 or 0.35 - 0.03 * (1 - w), c.touch and 0.55 or 0.63
+			local me, foe = math.atan2(side, back), math.atan2(side, back + dist)
+			local turn = math.max(me - math.atan((0.5 - left) * 2 * wide), foe - math.atan((most - 0.5) * 2 * wide))
+			local aim = d * math.cos(turn) - right * math.sin(turn)
+			local reach = back + dist * 0.72
+			goal = CFrame.lookAt(eye, eye + aim * reach + V3(0, -1.55 + near * 0.4 - far * 0.9, 0))
 		else
 			local l = c.look or Vector2.zero
 			self.yaw = self.yaw - l.X

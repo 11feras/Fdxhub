@@ -71,7 +71,7 @@ function Ui.layer(name, order)
 	local gui = Ui.host(name, order)
 	local scale = new("UIScale", {})
 	local root = new("Frame", { Name = "Root", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = gui }, { scale })
-	local layer = { gui = gui, root = root, scale = scale, w = 1280, h = 720, top = 0 }
+	local layer = { gui = gui, root = root, scale = scale, w = 1280, h = 720, top = 0, left = 0 }
 	local function fit()
 		local v = gui.AbsoluteSize
 		if v.X < 10 or v.Y < 10 then return end
@@ -81,6 +81,9 @@ function Ui.layer(name, order)
 		layer.w, layer.h = v.X / s, v.Y / s
 		-- height of the Roblox top bar in layout units; nothing important sits under it
 		layer.top = math.max(0, GuiService:GetGuiInset().Y) / s
+		-- and how far the Roblox buttons reach in from the left there
+		local ok, free = pcall(function() return GuiService.TopbarInset.Min.X end)
+		layer.left = layer.top > 0 and math.max(64, ok and free or 0) / s or 0
 		if layer.onFit then layer.onFit(layer) end
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)

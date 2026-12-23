@@ -29,13 +29,18 @@ data failed to load is never saved over. Saving needs a published place.
 
 ## Controls
 
-| | PlayStation | Mouse and keys |
-|---|---|---|
-| Guard side | right stick | move the mouse |
-| Light / heavy (parry) | R1 / R2 | left / right button |
-| Grab / dodge / feint / skill | □ / ✕ / ○ / △ | E / Space / Q / F |
-| Wrath / lock on / run | L1 / L2 / L3 | R / Tab / Shift |
-| Next enemy / pause | R3 / Share | T / P |
+| | PlayStation | Xbox | Mouse and keys |
+|---|---|---|---|
+| Lock on | L2 | LT | Tab |
+| Guard side | right stick | right stick | move the mouse |
+| Light / heavy (parry) | R1 / R2 | RB / RT | left / right button |
+| Guardbreak / dodge / feint | □ / ✕ / ○ | X / A / B | E / Space / Q |
+| Revenge / skill | △ / L1 | Y / LB | R / F |
+| Run / next enemy / pause | L3 / R3 / Share | LS / RS / View | Shift / T / P |
+
+A pad is found by itself: a card says which kind was connected and every sign on the screen follows it. SETTINGS has
+CONTROLLER SETTINGS with the dead zone and sensitivity of the guard stick, lock-on (hold, toggle, always), vibration
+and the kind of button signs.
 
 ## Voices
 

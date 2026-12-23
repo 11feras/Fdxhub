@@ -7,17 +7,17 @@ local Curtain = {}
 Curtain.__index = Curtain
 
 Curtain.Tips = {
-	"You only block the side your guard points to. Watch the arrow on the sign.",
-	"When the arrow turns WHITE, press {heavy}. That is a parry, and the enemy is yours for a moment.",
+	"You only block the side your guard points to. Watch for the red blade over the enemy.",
+	"When the red blade flashes WHITE, press {heavy}. That is a parry. Parry a light attack and your next heavy is free.",
 	"ORANGE means it cannot be blocked. Push a side and press {dodge}.",
-	"If the enemy blocks everything, grab with {gb}, then press {heavy} for a free hit.",
+	"If the enemy blocks everything, break the guard with {gb}, then press {heavy} for a free hit, or {gb} again to throw.",
 	"{feint} cancels your own heavy. Use it on enemies who wait for the parry.",
-	"An empty blue bar makes you slow. Step back and breathe.",
+	"An empty green bar makes you slow. Step back and breathe.",
 	"The two broken edges of the arena kill. Do not stand with your back to them.",
 	"Kill with a heavy, then press {heavy} again for an execution. It gives health back.",
-	"The gold bar fills when you hit and block. When it is full, press {wrath}.",
+	"The shield next to your health fills with gold when you hit and block. When it is full, press {wrath} for Revenge.",
 	"Too hard or too easy? Open the menu with {menu} and change the bot strength at any time.",
-	"Attack from a side the enemy is not guarding: the white blade shows their guard.",
+	"Attack from a side the enemy is not guarding: the shining blade shows their guard.",
 }
 
 function Curtain.new()

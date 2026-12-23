@@ -106,10 +106,16 @@ function AudioKit.block(heavy, pos)
 	play("collide", { pos = pos, vol = heavy and 0.6 or 0.32, rate = heavy and 0.8 or 1.2, low = 3 })
 end
 function AudioKit.parry(pos)
-	play("draw", { pos = pos, vol = 0.95, rate = 1.45, high = 5 })
-	play("draw", { pos = pos, vol = 0.5, rate = 2.3, high = 6 })
-	play("hit", { pos = pos, vol = 0.9, rate = 0.62, low = 5 })
-	play("ping", { pos = pos, vol = 0.12, rate = 2.4 })
+	-- the blow itself, the scrape of the edges, and a blade that rings like a bell: tones that do not fit
+	-- together, each a little later and softer than the one before
+	play("hit", { pos = pos, vol = 1, rate = 0.62, low = 6 })
+	play("collide", { pos = pos, vol = 0.5, rate = 1.5, high = 4 })
+	play("draw", { pos = pos, vol = 1, rate = 1.42, high = 6 })
+	play("draw", { pos = pos, vol = 0.55, rate = 2.35, high = 7 })
+	for i, r in { 1.16, 1.83, 2.71, 3.9 } do
+		task.delay((i - 1) * 0.012, function() play("ping", { pos = pos, vol = 0.2 - i * 0.03, rate = r, vary = 0.01, high = 4 }) end)
+	end
+	task.delay(0.09, function() play("draw", { pos = pos, vol = 0.3, rate = 2.1, high = 8, from = 0.05 }) end)
 end
 function AudioKit.hurt(heavy, pos)
 	play("wet", { pos = pos, vol = heavy and 0.55 or 0.35, rate = heavy and 0.75 or 1.05, high = -8 })
@@ -122,7 +128,10 @@ function AudioKit.step(pos, run)
 end
 function AudioKit.one(kind, pos)
 	if kind == "dodge" then play("cloth", { pos = pos, vol = 0.35, rate = 1.35, cut = 0.35 }) play("slash", { pos = pos, vol = 0.12, rate = 0.7, high = -8 })
-	elseif kind == "grab" then play("collide", { pos = pos, vol = 0.5, rate = 1.15, low = 4 })
+	elseif kind == "grab" then -- a body behind a shield runs into armour, and the guard cracks
+		play("collide", { pos = pos, vol = 0.95, rate = 0.8, low = 7 })
+		play("hit", { pos = pos, vol = 0.6, rate = 0.5, low = 5 })
+		play("draw", { pos = pos, vol = 0.45, rate = 0.8, cut = 0.25, high = 3 })
 	elseif kind == "break" then play("hit", { pos = pos, vol = 0.7, rate = 1.1 }) play("draw", { pos = pos, vol = 0.35, rate = 2, cut = 0.2 })
 	elseif kind == "throw" then play("lunge", { pos = pos, vol = 0.35, rate = 0.6, high = -8 }) play("land", { pos = pos, vol = 0.6, rate = 0.8 })
 	elseif kind == "clatter" then play("draw", { pos = pos, vol = 0.4, rate = 1.7, cut = 0.3 }) play("hit", { pos = pos, vol = 0.25, rate = 1.5 })

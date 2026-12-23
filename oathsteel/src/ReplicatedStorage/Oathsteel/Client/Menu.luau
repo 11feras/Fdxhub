@@ -33,7 +33,7 @@ function Menu.new(hooks, touch)
 	local self = setmetatable({
 		hooks = hooks, touch = touch, layer = layer, root = layer.root, device = touch and "touch" or "keys", centre = 0.7,
 		sel = { hero = "Wukong", skin = 1, mode = "Duel", online = false, faction = "Jade" },
-		set = { Music = 0.6, Sfx = 1, Voice = 1, sens = 1, strength = Config.Strength.Default, lock = "Hold", icons = "Auto", models = "Auto", rumble = 1, hints = true },
+		set = { Music = 0.6, Sfx = 1, Voice = 1, sens = 1, strength = Config.Strength.Default, lock = "Hold", icons = "Auto", models = "Auto", rumble = 1, dead = 0.2, swift = 1, hints = true },
 		quality = touch and "Low" or "High", nav = {}, prof = { story = 0, wins = 0, losses = 0, trained = false },
 	}, Menu)
 	local root = layer.root
@@ -71,7 +71,7 @@ function Menu:fit()
 	local w, h, bar = self.layer.w, self.layer.h, self.layer.top
 	local wide = w >= 980
 	self.wide = wide
-	local hx = bar > 0 and 70 or wide and 30 or 18 -- beside the Roblox button, not under it
+	local hx = bar > 0 and self.layer.left + 12 or wide and 30 or 18 -- beside the Roblox buttons, not under them
 	self.head.Position, self.head.TextSize = UDim2.fromOffset(hx, 10), wide and 34 or 32
 	local px, py, pw, ph
 	if wide then
@@ -93,6 +93,8 @@ function Menu:fit()
 		end
 		px, py, pw = 16, y + 50, math.clamp(w * 0.6, 380, 480)
 	end
+	-- the name of the game gives way to the Roblox buttons on its left and the page on its right
+	if wide then self.head.TextSize = math.clamp((px - hx - 10) / 5.95, 18, 34) end
 	ph = h - py - 82
 	self.at = UDim2.fromOffset(px, py)
 	self.page.Position, self.page.Size = self.at, UDim2.fromOffset(pw, ph)
@@ -315,8 +317,8 @@ function PAGES.Learn(self, p)
 	end })
 	head(p, "THE THREE RULES", 2)
 	for i, r in {
-		{ C.red, "RED: BLOCK", "An arrow flies to one side of the sign. Point your guard, the gold blade, to that side with {guard}." },
-		{ C.white, "WHITE: PARRY", "The arrow turns white just before it lands. Press {heavy} at that moment, and the enemy stands open." },
+		{ C.red, "RED: BLOCK", "One blade of the sign over the enemy turns red. Point your guard, the small gold blade, to that side with {guard}." },
+		{ C.white, "WHITE: PARRY", "The red blade flashes white just before it lands. Press {heavy} at that moment. Parry a LIGHT attack and your next {heavy} is free." },
 		{ C.orange, "ORANGE: DODGE", "It cannot be blocked. Push {move} to a side and press {dodge}." },
 	} do
 		local box = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.raised, BackgroundTransparency = 0.45, LayoutOrder = 2 + i, Parent = p }, { Ui.corner(3), Ui.pad(12, 8), Ui.list(2), Ui.stroke(r[1], 1.5, 0.35) })
@@ -324,7 +326,7 @@ function PAGES.Learn(self, p)
 		para(box, r[3], 2, C.text, 14)
 	end
 	head(p, "HOW TO WIN", 6)
-	para(p, "Attack from a side the enemy is NOT guarding. The white blade of the sign is the side they guard.\n\nEnemy blocks everything? Grab with {gb}, then {heavy}.\n\nBlue bar empty? You are slow now. Back away and breathe.", 7, C.text, 14)
+	para(p, "Attack from a side the enemy is NOT guarding. The shining blade of the sign is the side they guard.\n\nEnemy blocks everything? Break the guard with {gb}, then press {heavy}, or {gb} again to throw.\n\nSomebody breaks yours? Press {gb} the moment it lands.\n\nGreen bar empty? You are slow now. Back away and breathe.", 7, C.text, 14)
 	head(p, "ALL BUTTONS", 8)
 	Pause.list(p, { LayoutOrder = 9 }, self.inner, 42, 2)
 end
@@ -346,7 +348,6 @@ function PAGES.Settings(self, p)
 		Ui.stepper(p, { label = label, order = order, key = "set" .. key, value = function() return names[table.find(ids, s[key])] end, nudge = function(d)
 			Audio.ui("click")
 			self:change(key, ids[(table.find(ids, s[key]) - 1 + d) % #ids + 1])
-			if key == "icons" then task.defer(function() self:refresh() end) end
 		end })
 	end
 	local function level(label, key, order, lo, hi, by)
@@ -357,18 +358,16 @@ function PAGES.Settings(self, p)
 	end
 	-- only matters on devices that show the heroes wrong
 	cycle("3D MODELS", "models", 3, { "Auto", "Jointed", "Simple" }, { "AUTO", "JOINTED", "SIMPLE" })
-	head(p, "CONTROLLER", 4)
-	cycle("GUARD MODE BUTTON", "lock", 5, { "Hold", "Toggle", "Always" }, { "HOLD", "PRESS ONCE", "ALWAYS ON" })
-	cycle("BUTTON SIGNS", "icons", 6, { "Auto", "PlayStation", "Xbox" }, { "AUTO", "PLAYSTATION", "XBOX" })
-	level("RUMBLE", "rumble", 7, 0, 1, 0.25)
-	head(p, "FIGHT", 8)
-	self:dial(p, 9)
-	cycle("HINTS IN THE FIGHT", "hints", 10, { true, false }, { "ON", "OFF" })
-	if not self.touch then level("MOUSE GUARD SPEED", "sens", 11, 0.4, 2.4, 0.2) end
-	head(p, "SOUND", 12)
-	level("MUSIC", "Music", 13, 0, 1, 0.1)
-	level("EFFECTS", "Sfx", 14, 0, 1, 0.1)
-	level("VOICES", "Voice", 15, 0, 1, 0.1)
+	head(p, "CONTROLLER SETTINGS", 4)
+	Pause.pad(p, { get = function() return s end, change = function(k, v) self:change(k, v) end, redraw = function() self:refresh() end, order = 5, z = 1, all = true, wide = self.inner })
+	head(p, "FIGHT", 20)
+	self:dial(p, 21)
+	cycle("HINTS IN THE FIGHT", "hints", 22, { true, false }, { "ON", "OFF" })
+	if not self.touch then level("MOUSE GUARD SPEED", "sens", 23, 0.4, 2.4, 0.2) end
+	head(p, "SOUND", 24)
+	level("MUSIC", "Music", 25, 0, 1, 0.1)
+	level("EFFECTS", "Sfx", 26, 0, 1, 0.1)
+	level("VOICES", "Voice", 27, 0, 1, 0.1)
 end
 
 ---------------------------------------------------------------- moving through the pages

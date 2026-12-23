@@ -8,7 +8,7 @@ return function(l, o)
 	local p = { held = false, at = 0, seen = {}, plan = {}, presses = {}, n = 0 }
 	local kind = o.kind or "pad"
 	local react = o.react or 0.22
-	local BUTTON = { light = "ButtonR1", heavy = "ButtonR2", gb = "ButtonX", dodge = "ButtonA", feint = "ButtonB", special = "ButtonY", wrath = "ButtonL1" }
+	local BUTTON = { light = "ButtonR1", heavy = "ButtonR2", gb = "ButtonX", dodge = "ButtonA", feint = "ButtonB", special = "ButtonL1", wrath = "ButtonY" }
 	local KEY = { gb = "E", dodge = "Space", feint = "Q", special = "F", wrath = "R" }
 	function p.act(a)
 		p.presses[a] = (p.presses[a] or 0) + 1
