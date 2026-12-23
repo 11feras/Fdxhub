@@ -1,5 +1,5 @@
 -- OATHSTEEL soldiers: the small ranks that fight over the middle of a Dominion field. The server says where
--- each one stands; here they get a body: kettle hat, tabard in the colour of the side, round shield, spear.
+-- each one stands; here they get a body: kettle hat, mail, tabard in the colour of the side, round shield, spear.
 -- Bodies are kept and used again, and all of them move in one call per frame.
 local V3, CF, A = Vector3.new, CFrame.new, CFrame.Angles
 local M = Enum.Material
@@ -13,26 +13,43 @@ local FALL = 1.5 -- seconds a fallen one stays
 local TONE = {
 	mine = { rgb(48, 92, 164), rgb(34, 62, 112) }, foe = { rgb(176, 52, 36), rgb(116, 34, 26) },
 }
-local STEEL, LEATHER, SKIN, WOOD = rgb(134, 136, 146), rgb(66, 52, 44), rgb(188, 146, 118), rgb(104, 78, 56)
+local STEEL, MAIL, LEATHER, SKIN, WOOD, WOOL = rgb(142, 144, 154), rgb(92, 94, 102), rgb(70, 52, 40), rgb(196, 152, 122), rgb(112, 84, 60), rgb(74, 66, 60)
 
 -- name, shape, size, place on its limb, material, colour (a number: from the colours of the side), limb
+local UP = A(0, 0, pi / 2) -- a cylinder lies along x until it is turned
 local BODY = {
-	{ "Block", V3(1.75, 1.7, 1.05), CF(0, 3.75, 0), M.DiamondPlate, STEEL, "body" },
-	{ "Block", V3(1.25, 1.75, 1.14), CF(0, 3.7, 0), M.Fabric, 1, "body" },
-	{ "Block", V3(1.65, 1.15, 1.1), CF(0, 2.45, 0), M.Fabric, 2, "body" },
-	{ "Block", V3(1.8, 0.24, 1.2), CF(0, 2.98, 0), M.Leather, LEATHER, "body" },
-	{ "Ball", V3(1.02, 1.02, 1.02), CF(0, 5.12, -0.04), M.SmoothPlastic, SKIN, "body" },
-	{ "Cylinder", V3(0.13, 1.95, 1.95), CF(0, 5.42, 0) * A(0, 0, pi / 2), M.Metal, STEEL, "body" },
-	{ "Ball", V3(1.22, 1.22, 1.22), CF(0, 5.45, 0), M.Metal, STEEL, "body" },
-	{ "Block", V3(0.68, 2.1, 0.78), CF(0, -1.05, 0), M.Leather, LEATHER, "legL" },
-	{ "Block", V3(0.68, 2.1, 0.78), CF(0, -1.05, 0), M.Leather, LEATHER, "legR" },
-	{ "Block", V3(0.52, 1.65, 0.56), CF(0, -0.7, 0), M.DiamondPlate, STEEL, "armR" },
-	{ "Cylinder", V3(7.4, 0.17, 0.17), CF(0, -1.45, -0.6) * A(0, pi / 2, 0), M.Wood, WOOD, "armR" },
-	{ "Wedge", V3(0.12, 0.34, 0.85), CF(0, -1.45, -4.7) * A(0, pi, 0), M.Metal, STEEL, "armR" },
-	{ "Cylinder", V3(0.2, 2.3, 2.3), CF(-0.12, -0.9, -0.55) * A(0, pi / 2, 0), M.Wood, 1, "armL" },
-	{ "Ball", V3(0.6, 0.6, 0.6), CF(-0.12, -0.9, -0.66), M.Metal, STEEL, "armL" },
+	-- the first ones throw the shadow
+	{ "Cylinder", V3(1.6, 1.46, 1.46), CF(0, 3.4, 0) * UP, M.Fabric, 1, "body" },
+	{ "Cylinder", V3(1.3, 1.7, 1.7), CF(0, 2.3, 0) * UP, M.Fabric, 1, "body" },
+	{ "Cylinder", V3(0.12, 1.9, 1.9), CF(0, 5.36, 0) * UP, M.Metal, STEEL, "body" },
+	{ "Cylinder", V3(0.2, 2.3, 2.3), CF(-0.12, -0.95, -0.6) * A(0, pi / 2, 0), M.WoodPlanks, 1, "armL" },
+	{ "Cylinder", V3(0.16, 1.78, 1.78), CF(0, 1.68, 0) * UP, M.Fabric, 2, "body" },
+	{ "Cylinder", V3(0.24, 1.72, 1.72), CF(0, 2.92, 0) * UP, M.Leather, LEATHER, "body" },
+	{ "Block", V3(0.3, 0.3, 0.14), CF(0.3, 2.92, -0.84) * A(0, -0.3, 0), M.Metal, STEEL, "body" },
+	{ "Ball", V3(1.5, 1.5, 1.5), CF(0, 4.12, 0.02), M.DiamondPlate, MAIL, "body" },
+	{ "Cylinder", V3(0.6, 0.86, 0.86), CF(0, 4.72, 0.02) * UP, M.DiamondPlate, MAIL, "body" },
+	{ "Ball", V3(0.86, 0.86, 0.86), CF(0, 5.14, -0.08), M.SmoothPlastic, SKIN, "body" },
+	{ "Ball", V3(1, 1, 1), CF(0, 5.14, 0.08), M.DiamondPlate, MAIL, "body" },
+	{ "Ball", V3(1.14, 1.14, 1.14), CF(0, 5.4, 0.02), M.Metal, STEEL, "body" },
+	{ "Cylinder", V3(1.15, 0.66, 0.66), CF(0, -0.5, 0) * UP, M.Fabric, WOOL, "legL" },
+	{ "Cylinder", V3(1.15, 0.52, 0.52), CF(0, -1.42, 0.03) * UP, M.Leather, LEATHER, "legL" },
+	{ "Block", V3(0.46, 0.3, 0.95), CF(0, -1.92, -0.17), M.Leather, LEATHER, "legL" },
+	{ "Cylinder", V3(1.15, 0.66, 0.66), CF(0, -0.5, 0) * UP, M.Fabric, WOOL, "legR" },
+	{ "Cylinder", V3(1.15, 0.52, 0.52), CF(0, -1.42, 0.03) * UP, M.Leather, LEATHER, "legR" },
+	{ "Block", V3(0.46, 0.3, 0.95), CF(0, -1.92, -0.17), M.Leather, LEATHER, "legR" },
+	{ "Ball", V3(0.8, 0.8, 0.8), CF(-0.08, 0, 0), M.Metal, STEEL, "armR" },
+	{ "Cylinder", V3(1.1, 0.46, 0.46), CF(0, -0.55, 0) * UP, M.DiamondPlate, MAIL, "armR" },
+	{ "Cylinder", V3(0.95, 0.4, 0.4), CF(0, -1.28, -0.28) * A(0.65, 0, 0) * UP, M.Leather, LEATHER, "armR" },
+	{ "Ball", V3(0.42, 0.42, 0.42), CF(0, -1.62, -0.6), M.SmoothPlastic, SKIN, "armR" },
+	{ "Cylinder", V3(7.4, 0.16, 0.16), CF(0, -1.62, -0.62) * A(0, pi / 2, 0), M.Wood, WOOD, "armR" },
+	{ "Wedge", V3(0.1, 0.17, 0.95), CF(0, -1.535, -4.74), M.Metal, STEEL, "armR" },
+	{ "Wedge", V3(0.1, 0.17, 0.95), CF(0, -1.705, -4.74) * A(0, 0, pi), M.Metal, STEEL, "armR" },
+	{ "Ball", V3(0.8, 0.8, 0.8), CF(0.08, 0, 0), M.Metal, STEEL, "armL" },
+	{ "Cylinder", V3(1.1, 0.46, 0.46), CF(0, -0.5, 0) * UP, M.DiamondPlate, MAIL, "armL" },
+	{ "Cylinder", V3(0.14, 2.46, 2.46), CF(-0.12, -0.95, -0.6) * A(0, pi / 2, 0), M.Metal, STEEL, "armL" },
+	{ "Ball", V3(0.62, 0.62, 0.62), CF(-0.12, -0.95, -0.7), M.Metal, STEEL, "armL" },
 }
-local JOINT = { legL = CF(-0.45, 2.1, 0), legR = CF(0.45, 2.1, 0), armL = CF(-1.05, 4.35, 0), armR = CF(1.1, 4.35, 0), body = CF() }
+local JOINT = { legL = CF(-0.4, 2.1, 0), legR = CF(0.4, 2.1, 0), armL = CF(-0.92, 4.28, 0), armR = CF(0.92, 4.28, 0), body = CF() }
 
 local function build(parent)
 	local m = { parts = {}, at = {}, frames = {} }
@@ -40,7 +57,7 @@ local function build(parent)
 		local p = Instance.new(b[1] == "Wedge" and "WedgePart" or "Part")
 		if b[1] ~= "Wedge" then p.Shape = Enum.PartType[b[1]] end
 		p.Name, p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery = "Soldier", true, false, false, false
-		p.CastShadow = i <= 3 or i == 6
+		p.CastShadow = i <= 4
 		p.Size, p.Material = b[2], b[4]
 		if type(b[5]) ~= "number" then p.Color = b[5] end
 		p.Parent = parent

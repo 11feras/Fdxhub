@@ -76,7 +76,7 @@ function Hud:layout()
 	self.top.Position = UDim2.new(0.5, 0, 0, self.dominion and (thumbs and self.layer.top + 45 or 53) or 12)
 	self.clock.TextSize = self.dominion and 17 or 34
 	self.menuButton.Position = UDim2.new(1, -14, 0, self.layer.top + 6)
-	self.cueBox.Position = thumbs and UDim2.fromOffset(255 + math.max(0, w - 700) * 0.545, h * (w < 780 and 0.66 or 0.77)) or UDim2.new(0.5, 0, 0, h * 0.74)
+	self.cueBox.Position = thumbs and (w < 780 and UDim2.fromOffset(160 + (w - 430) / 2, h - 179) or UDim2.fromOffset(255 + (w - 700) * 0.545, h * 0.77)) or UDim2.new(0.5, 0, 0, h * 0.74)
 	local dw = math.min(500, w - 40)
 	self.drillBox.Size = UDim2.fromOffset(dw, 96)
 	self.drillBox.Position = UDim2.new(0.5, 0, 0, thumbs and 80 or 92)
@@ -224,15 +224,17 @@ function Hud:cue(key, text, color, actions)
 	if not key then return end
 	for _, k in box:GetChildren() do if k:IsA("GuiObject") then k:Destroy() end end
 	local x = 12
+	-- on a square screen the button that lights up says enough
+	local narrow = self.device == "touch" and self.layer.w < 780
 	for _, a in actions or {} do
-		if self.device == "touch" and a == "guard" then continue end
+		if narrow or self.device == "touch" and a == "guard" then continue end
 		local _, w = Glyph.icon(box, a, 32, { Position = UDim2.new(0, x, 0.5, -16), ZIndex = 8 })
 		x = x + w + 6
 	end
 	local wide = math.clamp(x + #text * 12.5 + 26, 200, math.min(460, self.layer.w - (self.device == "touch" and 400 or 40)))
-	if self.device == "touch" then wide = math.min(wide, 296) end
+	if self.device == "touch" then wide = math.min(wide, narrow and math.max(200, self.layer.w - 446) or 296) end
 	box.Size = UDim2.fromOffset(wide, 48)
-	Ui.text({ Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -x - 10, 1, 0), Text = text, FontFace = Ui.Bold, TextSize = #text > 20 and 16 or 20, TextColor3 = color, ZIndex = 8, Parent = box })
+	Ui.text({ Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -x - 10, 1, 0), Text = text, FontFace = Ui.Bold, TextSize = narrow and math.min(20, (wide - 24) / (#text * 0.68)) or #text > 20 and 16 or 20, TextColor3 = color, ZIndex = 8, Parent = box })
 	local s = box:FindFirstChildOfClass("UIStroke")
 	s.Color, s.Thickness = color, 6
 	Ui.tween(s, 0.2, { Thickness = 2.5 })
@@ -312,7 +314,7 @@ function Hud:update(dt, d)
 	local foe = d.foe and d.rows[d.foe]
 	local function down(r) return r.st == S.Dead or r.st == S.Executed end
 	self.plates:update(dt, {
-		rows = d.rows, foe = d.foe, quiet = quiet, w = self.layer.w, h = self.layer.h, top = self.roof and self.roof - 48 or self.layer.top, wall = self.wall, ready = self.device ~= "touch" and Glyph.name("wrath") or nil, gone = down,
+		rows = d.rows, foe = d.foe, quiet = quiet, w = self.layer.w, h = self.layer.h, top = self.roof and self.roof - 48 or self.layer.top, wall = self.wall, nook = self.nook, ready = self.device ~= "touch" and Glyph.name("wrath") or nil, gone = down,
 		at = function(i) return (not d.near or i == self.you or d.near(i)) and d.project(d.posOf(i) + HEAD) or nil end,
 	})
 	for i = #self.pops, 1, -1 do

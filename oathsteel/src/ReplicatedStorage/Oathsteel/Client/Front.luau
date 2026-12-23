@@ -135,6 +135,7 @@ function Front:layout()
 	local x, y
 	if thumbs then x, y = narrow and w - 214 or w - 280, L.top + (narrow and 46 or 2) else x, y = w - 218, h - 138 end
 	self.feats.Position = UDim2.fromOffset(x, y)
+	self.nook = thumbs and Vector2.new(x, y + 80) or nil -- no bars over heads in that corner
 	self.feed.Position = UDim2.fromOffset(w - 16, thumbs and y + 78 or L.top + 16)
 	self.fallen.Position = UDim2.new(0.5, 0, 0, h * (thumbs and 0.62 or 0.79))
 	-- on a pad or with keys the button that calls a feat stands under it

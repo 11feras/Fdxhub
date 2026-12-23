@@ -80,7 +80,8 @@ local function set(b, v, dt)
 end
 
 -- d: rows, foe (the slot you face), quiet, at(slot) -> Vector2? of the place above the head, w, h (screen), top,
--- ready (what to press for Revenge, nil where the button itself lights up), gone(row) -> true for somebody who lies on the ground
+-- ready (what to press for Revenge, nil where the button itself lights up), gone(row) -> true for somebody who lies on the ground,
+-- nook: Vector2?, nobody but us and the enemy we face gets a bar to the right of and above it
 function Plates:update(dt, d)
 	self.t = (self.t or 0) + dt
 	for i, p in self.list do
@@ -97,6 +98,8 @@ function Plates:update(dt, d)
 			at = p.last
 		elseif at and foe then
 			at = Vector2.new(math.clamp(at.X + self.wide * 0.42, self.wide / 2 + 14, d.w - self.wide / 2 - 44), math.max(at.Y, d.top + 48))
+		elseif at and d.nook and at.X + self.wide * 0.4 > d.nook.X and at.Y - 34 < d.nook.Y then
+			at = nil -- the feats stand there
 		end
 		p.f.Visible = at ~= nil
 		if not at then continue end

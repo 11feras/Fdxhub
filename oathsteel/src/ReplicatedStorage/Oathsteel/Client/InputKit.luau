@@ -310,12 +310,14 @@ function Input:buildTouch()
 	local function units(pos, from) return (Vector2.new(pos.X, pos.Y) - from) / pad.scale.Scale end
 
 	-- movement: a stick that appears where the left thumb lands
-	local HOME = UDim2.new(0, 116, 1, -122)
+	-- on a square screen it rests further out, so the advice fits between it and the buttons
+	local function home() return UDim2.new(0, pad.w < 780 and 84 or 116, 1, -122) end
 	local zone = new("Frame", { Name = "MoveZone", BackgroundTransparency = 1, Size = UDim2.fromScale(0.44, 0.62), Position = UDim2.fromScale(0, 0.38), Active = true, Parent = root })
-	local base = new("Frame", { Size = UDim2.fromOffset(136, 136), AnchorPoint = Vector2.new(0.5, 0.5), Position = HOME, BackgroundColor3 = C.black, BackgroundTransparency = 0.62, Parent = zone }, { Ui.corner(68), Ui.stroke(C.text, 2, 0.55) })
+	local base = new("Frame", { Size = UDim2.fromOffset(136, 136), AnchorPoint = Vector2.new(0.5, 0.5), Position = home(), BackgroundColor3 = C.black, BackgroundTransparency = 0.62, Parent = zone }, { Ui.corner(68), Ui.stroke(C.text, 2, 0.55) })
 	local knob = new("Frame", { Size = UDim2.fromOffset(60, 60), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = C.text, BackgroundTransparency = 0.3, Parent = base }, { Ui.corner(30) })
 	local run = Ui.text({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -6), Size = UDim2.fromOffset(90, 20), Text = "RUN", FontFace = Ui.Bold, TextSize = 14, TextColor3 = C.gold, Visible = false, Parent = base })
 	local moveTouch, startPos
+	pad.onFit = function() if not moveTouch then base.Position = home() end end
 	zone.InputBegan:Connect(function(i)
 		if i.UserInputType ~= T.Touch or moveTouch then return end
 		moveTouch = i
@@ -381,7 +383,7 @@ function Input:buildTouch()
 			moveTouch, self.thumb, self.touchSprint = nil, nil, false
 			run.Visible = false
 			knob.Position = UDim2.fromScale(0.5, 0.5)
-			base.Position = HOME
+			base.Position = home()
 		elseif i == wheelTouch then
 			wheelTouch = nil
 			dot.Position = UDim2.fromScale(0.5, 0.5)

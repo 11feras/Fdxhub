@@ -274,7 +274,7 @@ function Core:clear()
 	table.clear(self.echo)
 	if self.dominion then
 		self.input:rest(false)
-		self.hud.onLayout, self.hud.roof, self.hud.wall = nil, nil, nil
+		self.hud.onLayout, self.hud.roof, self.hud.wall, self.hud.nook = nil, nil, nil, nil
 		for _, k in { "front", "troops", "feats" } do
 			if self[k] then self[k]:destroy() end
 			self[k] = nil
@@ -417,7 +417,7 @@ function Core:muster(ground)
 	hud.onLayout = function()
 		if not self.front then return end
 		self.front:layout()
-		hud.roof, hud.wall = self.front.roof, self.front.wall
+		hud.roof, hud.wall, hud.nook = self.front.roof, self.front.wall, self.front.nook
 	end
 	hud.onLayout()
 	self.troops = Soldiers.new(self.folder, height, self.team)

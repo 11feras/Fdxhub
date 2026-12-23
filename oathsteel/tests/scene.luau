@@ -1,6 +1,6 @@
 -- writes one map as numbers for art/ground_view.mjs:  lune run scene.luau Frosthold Dominion out.json [real]
 -- real: with the models of the file Grounds, fetched and unpacked by the game itself; otherwise with plain parts
--- every part with its place, size and colour, and every filling of the terrain in its order
+-- men after that: with soldiers. Every part with its place, size and colour, and every filling of the terrain in its order
 local process, fs, serde, roblox = require("@lune/process"), require("@lune/fs"), require("@lune/serde"), require("@lune/roblox")
 local id, mode, out = process.args[1], process.args[2] or "Duel", process.args[3]
 local fills, colours, watch = {}, {}, {}
@@ -31,6 +31,14 @@ local took = os.clock() - clock
 if g.zones then
 	Grounds.zones({ { owner = 1, cap = 1 }, { owner = 0, cap = 0.5 }, { owner = 2, cap = -1 } }, 1)
 	for _ = 1, 200 do Grounds.step(0.05, roblox.Vector3.zero, 0) end
+end
+-- men: a few soldiers in the middle, one step into their march
+if process.args[5] == "men" then
+	local troops = l.req(base .. "Client/Soldiers").new(l.workspace.OathWorld, function() return 0 end, 1)
+	local list = {}
+	for i = 1, 6 do list[i] = { id = i, team = i % 2 + 1, x = (i - 3.5) * 3.4, z = 20 + i % 2 * 5, yaw = i % 2 == 0 and 3.6 or 0.3, st = i > 4 and 2 or 1 } end
+	troops:feed(list)
+	for _ = 1, 12 do troops:step(1 / 60) end
 end
 local parts, kinds, lamps = {}, {}, 0
 local root = l.workspace:FindFirstChild("OathWorld")
