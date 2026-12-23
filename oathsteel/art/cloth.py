@@ -222,17 +222,22 @@ class Sheet:
 
 
 # ---------------------------------------------------------------- patterns
-def drape_ring(m, body, y0, y1, full0=1.0, full1=1.8, nu=150, nv=46, a0=None, a1=None, gap=0.05, flare=0.55, wind=(0, 0, 0), tilt=None, steps=110, bend=0.03, seed=1, hold=1, cz=0.0):
+def drape_ring(m, body, y0, y1, full0=1.0, full1=1.8, nu=150, nv=46, a0=None, a1=None, gap=0.05, flare=0.55, wind=(0, 0, 0), tilt=None, steps=110, bend=0.03, seed=1, hold=1, cz=0.0, folds=13):
     """a skirt from height y0 down to y1. full: cloth width as a multiple of the ring it hangs from.
     a0, a1 (degrees, 0 = front, 90 = right): only a panel of it"""
     closed = a0 is None
     a = np.linspace(0, 2 * math.pi, nu, endpoint=False) if closed else np.radians(np.linspace(a0, a1, nu))
+    # the arms hang beside the hips in the modelling pose; a skirt must not notice them
     G, lo, h = body
+    x = np.abs(np.arange(G.shape[0]) * h + lo[0])
+    G = np.where((x > 1.10 * m.bulk)[:, None, None], np.maximum(G, (x - 1.0 * m.bulk)[:, None, None]), G)
+    body = (G, lo, h)
     s = grid(G.astype(F), lo, h)
     d = np.stack([np.sin(a), np.zeros(nu), -np.cos(a)], 1)
     yy = np.full(nu, y0) + (tilt(a) if tilt else 0)
-    o = np.stack([d[:, 0] * 1.7, yy, d[:, 2] * 1.7 + cz], 1)
-    top = hit(s, o, -d, 1.75, gap).astype(float)
+    R0 = 1.15 * m.bulk
+    o = np.stack([d[:, 0] * R0, yy, d[:, 2] * R0 + cz], 1)
+    top = hit(s, o, -d, R0, gap).astype(float)
     r0 = np.hypot(top[:, 0], top[:, 2] - cz)
     L = (y0 - y1)
     v = np.linspace(0, 1, nv)
@@ -240,12 +245,25 @@ def drape_ring(m, body, y0, y1, full0=1.0, full1=1.8, nu=150, nv=46, a0=None, a1
     base = np.linalg.norm(np.roll(top, -1, 0) - top, axis=1) if closed else np.append(np.linalg.norm(np.diff(top, axis=0), axis=1), 0)
     arc = np.concatenate([[0], np.cumsum(base)[:-1]]) if closed else np.concatenate([[0], np.cumsum(base[:-1])])
     span = base.sum()
+    # the spare width starts as soft folds, a little uneven, that grow towards the hem
+    rnd = np.random.default_rng(seed + 100)
+    turns = max(1, round(folds * (1 if closed else span / 3.4)))
+    ph = a * turns if closed else arc / span * turns * 2 * math.pi
+    ph = ph + sum(rnd.uniform(0.25, 0.55) / q * np.sin((a if closed else arc / span * 2 * math.pi) * q + rnd.uniform(0, 6)) for q in (1, 2, 3))
+    big = 1 + 0.30 * np.sin(ph / turns * 2 + rnd.uniform(0, 6)) * np.cos(ph / turns * 3 + rnd.uniform(0, 6))
     for j, t in enumerate(v):
-        # start as a wide bell, so gravity folds the spare width
-        out = flare * L * t
-        X[:, j] = top + d * out[..., None] if np.ndim(out) else top + d * out
-        X[:, j, 1] = yy - L * t * math.sqrt(max(0.05, 1 - (flare * 0.8) ** 2))
+        out = flare * L * t * 0.42
         k = full0 + (full1 - full0) * t
+        lo_, hi_ = 0.0, 1.2
+        ring_ = top + d * out
+        flat_ = np.linalg.norm(np.diff(ring_, axis=0), axis=1).sum() + (np.linalg.norm(ring_[0] - ring_[-1]) if closed else 0)
+        for _ in range(14):  # height of the folds that uses up the cloth
+            A_ = (lo_ + hi_) / 2
+            w_ = ring_ + d * (A_ * big * (0.5 + 0.5 * np.cos(ph)))[:, None]
+            len_ = np.linalg.norm(np.diff(w_, axis=0), axis=1).sum() + (np.linalg.norm(w_[0] - w_[-1]) if closed else 0)
+            lo_, hi_ = (A_, hi_) if len_ < k * span else (lo_, A_)
+        X[:, j] = ring_ + d * (lo_ * big * (0.5 + 0.5 * np.cos(ph)))[:, None]
+        X[:, j, 1] = yy - L * t * math.sqrt(max(0.05, 1 - (flare * 0.42) ** 2))
         if closed:  # a flat cone sector: only its lengths matter
             q = arc / span * 2 * math.pi
             rr = span * k / (2 * math.pi)
@@ -258,7 +276,7 @@ def drape_ring(m, body, y0, y1, full0=1.0, full1=1.8, nu=150, nv=46, a0=None, a1
     return Y
 
 
-def drape_cape(m, body, top, L, full=1.6, nu=110, nv=80, out=(0, -0.25, 1.0), gap=0.05, wind=(0, 0, 3.0), steps=150, bend=0.03, gather=1.0, seed=2, gust=0.0, narrow=0.0):
+def drape_cape(m, body, top, L, full=1.6, nu=110, nv=80, out=(0, -0.25, 1.0), gap=0.05, wind=(0, 0, 3.0), steps=150, bend=0.03, gather=1.08, seed=2, gust=0.0, narrow=0.0, folds=None):
     """top: points of the held edge; L: length; full: width at the bottom as a multiple of the top"""
     from scipy.interpolate import CubicSpline
     top = np.asarray(top, float)
@@ -268,11 +286,24 @@ def drape_cape(m, body, top, L, full=1.6, nu=110, nv=80, out=(0, -0.25, 1.0), ga
     o = np.asarray(out, float) / np.linalg.norm(out)
     X, R = np.zeros((nu, nv, 3)), np.zeros((nu, nv, 3))
     mid = T.mean(0)
+    rnd = np.random.default_rng(seed + 50)
+    u = q / s[-1]
+    turns = folds or max(2, round(s[-1] / 0.27))
+    ph = (u * turns + 0.5) * 2 * math.pi + sum(rnd.uniform(0.3, 0.8) / f * np.sin(u * 2 * math.pi * f + rnd.uniform(0, 6)) for f in (1, 2, 3))
+    big = (1 + 0.35 * np.sin(u * 7 + rnd.uniform(0, 6))) * np.clip(np.minimum(u, 1 - u) * 14, 0.15, 1)
+    away = np.stack([(T[:, 0] - mid[0]) * 0.5, np.zeros(nu), np.abs(T[:, 2]) * 0 + 0.55], 1)
+    away /= np.linalg.norm(away, axis=1, keepdims=True)
     for j, t in enumerate(np.linspace(0, 1, nv)):
-        k = gather + (full - gather) * t
-        X[:, j] = T + o * L * t
-        X[:, j, 0] = mid[0] + (T[:, 0] - mid[0]) * (1 + (k - 1) * 0.8)
-        R[:, j] = np.stack([(q - s[-1] / 2) * k * (1 - narrow * t), np.full(nu, -L * t), np.zeros(nu)], 1)
+        k = (gather + (full - gather) * t) * (1 - narrow * t)
+        B_ = T + o * L * t
+        B_[:, 0] = mid[0] + (T[:, 0] - mid[0]) * (1 + (k - 1) * 0.25)
+        lo_, hi_ = 0.0, 0.8
+        for _ in range(12):  # as deep as the folds must be to use up the cloth
+            A_ = (lo_ + hi_) / 2
+            w_ = B_ + away * (A_ * big * (0.5 + 0.5 * np.cos(ph)))[:, None]
+            lo_, hi_ = (A_, hi_) if np.linalg.norm(np.diff(w_, axis=0), axis=1).sum() < k * s[-1] else (lo_, A_)
+        X[:, j] = B_ + away * (lo_ * big * (0.5 + 0.5 * np.cos(ph)))[:, None] * min(1.0, t * 12)
+        R[:, j] = np.stack([(q - s[-1] / 2) * k, np.full(nu, -L * t), np.zeros(nu)], 1)
     held = np.zeros((nu, nv), bool)
     held[:, 0] = True
     return hang(X, R, held, body, False, gap, steps, 8, bend=bend, wind=wind, gust=gust, seed=seed)

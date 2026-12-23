@@ -212,6 +212,80 @@ class D(S):
         return d, m
 
 
+class Quick(S):
+    """a union that only asks the shapes that are close to a point; good inside a box"""
+
+    def __init__(self, list_, k, lo, hi, n=24):
+        self.list, self.k = list_, k
+        lo, hi = np.asarray(lo, F) - 0.12, np.asarray(hi, F) + 0.12
+        self.h = float((hi - lo).max() / n)
+        self.lo, self.n = lo, np.ceil((hi - lo) / self.h).astype(int) + 1
+        C = np.stack(np.meshgrid(*[(np.arange(c) + 0.5) * self.h + l for c, l in zip(self.n, lo)], indexing="ij"), -1).reshape(-1, 3).astype(F)
+        E = np.stack([s(C) for s in list_], 1)
+        self.act = E <= E.min(1, keepdims=True) + self.h * math.sqrt(3) * 1.5 + k + 0.03
+
+    def cell(self, P):
+        i = np.clip(((P - self.lo) / F(self.h)).astype(int), 0, self.n - 1)
+        out = ((P < self.lo) | (P > self.lo + self.n * F(self.h))).any(1)
+        A = self.act[(i[:, 0] * self.n[1] + i[:, 1]) * self.n[2] + i[:, 2]]
+        return A | out[:, None] if out.any() else A
+
+    def __call__(self, P):
+        A, d = self.cell(P), np.full(len(P), 1e3, F)
+        for i, s in enumerate(self.list):
+            w = np.flatnonzero(A[:, i])
+            if len(w):
+                e = s(P[w])
+                d[w] = smin(d[w], e, self.k) if self.k else np.minimum(d[w], e)
+        return d
+
+    def dm(self, P):
+        A, d, best, m = self.cell(P), np.full(len(P), 1e3, F), np.full(len(P), 1e3, F), np.zeros(len(P), np.int16)
+        for i, s in enumerate(self.list):
+            w = np.flatnonzero(A[:, i])
+            if len(w):
+                e, k = s.dm(P[w])
+                m[w] = np.where(e < best[w], k, m[w])
+                best[w] = np.minimum(best[w], e)
+                d[w] = smin(d[w], e, self.k) if self.k else np.minimum(d[w], e)
+        return d, m
+
+
+def quicken(s, lo, hi):
+    """the same shape with its unions sped up for a box"""
+    if isinstance(s, U):
+        flat = []
+
+        def add(u):
+            for q in u.list:
+                if isinstance(q, U) and q.k == 0 and s.k == 0:
+                    add(q)
+                else:
+                    flat.append(q)
+        add(s)
+        flat = [quicken(q, lo, hi) if isinstance(q, (Paint, Tint, Fn, X, D)) else q for q in flat]
+        return Quick(flat, s.k, lo, hi) if len(flat) > 2 else U(*flat, k=s.k)
+    if isinstance(s, (Paint, Tint, Fn)):
+        s.s = quicken(s.s, lo, hi)
+    elif isinstance(s, (X, D)):
+        s.a = quicken(s.a, lo, hi)
+    return s
+
+
+@nb.jit(**JIT)
+def nearest(P, Q):
+    """index of the closest point of Q for every point of P"""
+    out = np.empty(len(P), np.int32)
+    for i in nb.prange(len(P)):
+        b, w = 1e9, 0
+        for j in range(len(Q)):
+            d = (P[i, 0] - Q[j, 0]) ** 2 + (P[i, 1] - Q[j, 1]) ** 2 + (P[i, 2] - Q[j, 2]) ** 2
+            if d < b:
+                b, w = d, j
+        out[i] = w
+    return out
+
+
 def euler(x=0, y=0, z=0):
     """degrees; the same order as CFrame.Angles(x, y, z)"""
     a, b, c = (math.radians(v) for v in (x, y, z))

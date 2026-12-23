@@ -12,18 +12,29 @@ from kit import *
 
 OUT = os.environ.get("ART_OUT", "/tmp/claude-0/s/025640417456/scratchpad/bl/out")
 SIZE = 1024
+CACHE_ = CACHE
+TETRA = np.array([[1, -1, -1], [-1, -1, 1], [-1, 1, -1], [1, 1, 1]], F) / F(math.sqrt(3))
 
 
 # ---------------------------------------------------------------- light meshes
-def light(p):
+def light(p, share=1.0):
     """the part as few triangles, corners back on the true surface"""
     import fast_simplification as fs
+    want = max(60, int(p.tris * share))
     if p.sheet is not None:
-        return p.sheet.tris(p.tris)
+        return p.sheet.tris(want)
+    if not hasattr(p, "raw"):
+        own = p.local or p.solid
+        own = quicken(own, *p.where)
+        if p.local is not None:
+            p.local, p.solid = own, own.at(p.frame)
+        else:
+            p.solid = own
+        p.raw = mesh(own, *p.where, p.step)
     own = p.local or p.solid
-    V, T = mesh(own, *p.where, p.step)
-    if len(T) > p.tris:
-        V, T = fs.simplify(V.astype(F), T.astype(np.int32), target_count=int(p.tris), agg=4)
+    V, T = p.raw
+    if len(T) > want:
+        V, T = fs.simplify(V.astype(F), T.astype(np.int32), target_count=want, agg=4)
     V = snap(own, V.astype(F), 3, 0.005, 0.03).astype(float)
     if p.local is not None:
         V = V @ p.frame[:3, :3].T + p.frame[:3, 3]
@@ -78,7 +89,41 @@ def seen(V, T, c, k=24, reach=0.55):
     return best >= 2
 
 
+def tidy(V, T, vis):
+    """closes small gaps in what is kept and drops crumbs"""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    n = len(T)
+    e = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1)
+    who = np.tile(np.arange(n), 3)
+    o = np.lexsort((e[:, 1], e[:, 0]))
+    e, who = e[o], who[o]
+    same = (e[1:] == e[:-1]).all(1)
+    a, b = who[:-1][same], who[1:][same]
+    vis = vis.copy()
+    for _ in range(3):
+        k = np.bincount(a, vis[b], n) + np.bincount(b, vis[a], n)
+        vis |= k >= 2
+    area = np.linalg.norm(np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]), axis=1) / 2
+    for flag, small in ((False, 0.012), (True, 0.006)):
+        w = vis[a] == vis[b]
+        w &= vis[a] == flag
+        _, c = connected_components(coo_matrix((np.ones(w.sum()), (a[w], b[w])), (n, n)), directed=False)
+        size = np.bincount(c, area)[c]
+        # holes inside what is seen are filled, crumbs that lie on hidden faces go; loose things like rivets stay
+        touch = np.zeros(c.max() + 1, bool)
+        d = vis[a] != vis[b]
+        touch[c[a[d]]] = True
+        touch[c[b[d]]] = True
+        vis = np.where((vis == flag) & (size < small) & touch[c], not flag, vis)
+    return vis
+
+
 # ---------------------------------------------------------------- texture sheet
+def cross2(a, b):
+    return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+
+
 def unwrap(items):
     """items: (V, T, corner uv in studs or None, size). Returns for each: corner uv (T x 3 x 2) in texels"""
     import xatlas
@@ -92,22 +137,24 @@ def unwrap(items):
         a = xatlas.Atlas()
         a.add_mesh(V.astype(F), T.astype(np.uint32))
         co, po = xatlas.ChartOptions(), xatlas.PackOptions()
-        co.max_iterations, co.normal_deviation_weight, co.normal_seam_weight = 2, 2.0, 4.0
+        co.max_iterations, co.max_cost, co.normal_deviation_weight, co.normal_seam_weight = 2, 5.0, 1.3, 2.0
         po.texels_per_unit, po.padding, po.bruteForce = 256, 2, False
         a.generate(co, po)
         m, f, u = a[0]
         charts.append((u * [a.width, a.height] / 256.0 * size, f.astype(int)))
-    total = sum(np.abs(np.cross(u[f[:, 1]] - u[f[:, 0]], u[f[:, 2]] - u[f[:, 0]])).sum() / 2 for u, f in charts)
-    lo, hi, best = 0.35, 0.98, None
-    for _ in range(6):
+    total = sum(np.abs(cross2(u[f[:, 1]] - u[f[:, 0]], u[f[:, 2]] - u[f[:, 0]])).sum() / 2 for u, f in charts)
+    lo, hi, best, dens = 0.20, 0.95, None, 0
+    for _ in range(7):
         fill = (lo + hi) / 2
         k = SIZE * math.sqrt(fill / total)
         a = xatlas.Atlas()
         for u, f in charts:
             a.add_uv_mesh((u * k).astype(F), f.astype(np.uint32))
         po = xatlas.PackOptions()
-        po.texels_per_unit, po.padding, po.resolution, po.bilinear, po.rotate_charts = 1.0, 5, SIZE, True, True
+        po.texels_per_unit, po.padding, po.resolution, po.bilinear, po.rotate_charts = 1.0, 3, SIZE, False, True
         a.generate(xatlas.ChartOptions(), po)
+        if "--say" in sys.argv:
+            print("   try", round(fill, 3), a.atlas_count, a.width, a.height, a.chart_count, round(float(a.utilization), 3))
         if a.atlas_count == 1 and a.width <= SIZE and a.height <= SIZE:
             best = []
             for i in range(len(charts)):
@@ -191,7 +238,7 @@ def shading(V, T, UV, crease=62):
 
 # ---------------------------------------------------------------- the hero
 class Hero:
-    def __init__(self, name, man, look, skins, parts, budget=17500, glows=()):
+    def __init__(self, name, man, look, skins, parts, budget=19600, glows=()):
         self.name, self.man, self.look, self.skins, self.parts, self.budget, self.glows = name, man, look, skins, parts, budget, glows
 
 
@@ -206,37 +253,44 @@ def build(hero, fast=False):
     t0 = time.time()
     say = lambda *a: print("  %5.1fs" % (time.time() - t0), *a, flush=True)
     parts = hero.parts
-    low = [light(p) for p in parts]
-    say("meshes", sum(len(l[1]) * (2 if p.twin else 1) for l, p in zip(low, parts)))
-    # what nobody can see is thrown away
-    Vs, Ts, tag, n = [], [], [], 0
-    for i, (l, p) in enumerate(zip(low, parts)):
-        for side in range(2 if p.twin else 1):
-            V, T = (l[0], l[1]) if side == 0 else mirror(l[0], l[1])
-            Vs.append(V)
-            Ts.append(T + n)
-            tag.append((i, side, len(T)))
-            n += len(V)
-    AV, AT = np.concatenate(Vs), np.concatenate(Ts)
-    cast = Caster(AV, AT)
-    vis = seen(AV, AT, cast)
-    keep, k = [None] * len(parts), 0
-    for i, side, m in tag:
-        v = vis[k:k + m]
-        keep[i] = v if keep[i] is None else (keep[i] | v)
-        k += m
-    items = []
-    for i, p in enumerate(parts):
-        V, T, uv, side = low[i]
-        q = keep[i] if not p.keep else np.ones(len(T), bool)
-        if uv is not None:
-            s = p.sheet
-            st = np.stack([np.interp(uv[..., 0], np.linspace(0, 1, len(s.su)), s.su), np.interp(uv[..., 1], np.linspace(0, 1, len(s.sv)), s.sv)], -1)
-            low[i] = (V, T[q], uv[q], side[q])
-            items.append((V, T[q], (st[q], side[q]), p.size))
-        else:
-            low[i] = (V, T[q], None, None)
-            items.append((V, T[q], None, p.size))
+    share = 1.0
+    for go in range(4):
+        low = [light(p, share) for p in parts]
+        say("meshes", sum(len(l[1]) * (2 if p.twin else 1) for l, p in zip(low, parts)))
+        # what nobody can see is thrown away
+        Vs, Ts, tag, n = [], [], [], 0
+        for i, (l, p) in enumerate(zip(low, parts)):
+            for side in range(2 if p.twin else 1):
+                V, T = (l[0], l[1]) if side == 0 else mirror(l[0], l[1])
+                Vs.append(V)
+                Ts.append(T + n)
+                tag.append((i, side, len(T)))
+                n += len(V)
+        AV, AT = np.concatenate(Vs), np.concatenate(Ts)
+        cast = Caster(AV, AT)
+        vis = seen(AV, AT, cast)
+        keep, k = [None] * len(parts), 0
+        for i, side, m in tag:
+            v = vis[k:k + m]
+            keep[i] = v if keep[i] is None else (keep[i] | v)
+            k += m
+        items, total = [], 0
+        for i, p in enumerate(parts):
+            V, T, uv, side = low[i]
+            q = tidy(V, T, keep[i]) if not p.keep else np.ones(len(T), bool)
+            total += q.sum() * (2 if p.twin else 1)
+            if uv is not None:
+                s = p.sheet
+                st = np.stack([np.interp(uv[..., 0], np.linspace(0, 1, len(s.su)), s.su), np.interp(uv[..., 1], np.linspace(0, 1, len(s.sv)), s.sv)], -1)
+                low[i] = (V, T[q], uv[q], side[q])
+                items.append((V, T[q], (st[q], side[q]), p.size))
+            else:
+                low[i] = (V, T[q], None, None)
+                items.append((V, T[q], None, p.size))
+        if total <= hero.budget:
+            break
+        say("too heavy:", total)
+        share *= hero.budget / total * 0.985
     say("seen", sum(len(l[1]) * (2 if p.twin else 1) for l, p in zip(low, parts)), "triangles")
     # sheets bring their own pattern: the front, the back at half size, the hem as a strip
     jobs, back = [], []
@@ -258,6 +312,9 @@ def build(hero, fast=False):
                     jobs.append((V, T[w], st[w] * ([1, 1] if s == 1 else [-1, 1]), size * k))
                 back.append((i, w))
     jobs = [j for j in jobs]
+    if '--say' in sys.argv:
+        import pickle
+        pickle.dump(jobs, open(CACHE_ + '/jobs.pkl', 'wb'))
     puv, dens = unwrap(jobs)
     # one big mesh of corners
     P3, UV, TP, TI, CU, SD = [], [], [], [], [], []
@@ -284,7 +341,7 @@ def build(hero, fast=False):
     _raster(UV, SIZE, tri)
     from scipy.ndimage import distance_transform_edt
     d, (iy, ix) = distance_transform_edt(tri < 0, return_indices=True)
-    full = np.where(d <= 4.3, tri[iy, ix], -1)
+    full = np.where(d <= 3.2, tri[iy, ix], -1)
     ys, xs = np.nonzero(full >= 0)
     ti = full[ys, xs]
     bc = bary(UV[ti], xs + 0.5, ys + 0.5)
@@ -336,18 +393,15 @@ def build(hero, fast=False):
             fl = s.look(np.gradient(s.Y, axis=1), uv[:, 0], uv[:, 1])
             flow[w] = -fl / (np.linalg.norm(fl, axis=1, keepdims=True) + 1e-9)
             continue
-        q = snap(p.solid, q.copy(), 4, 0.005, 0.05)
+        q = snap(p.solid, q.copy(), 2, 0.005, 0.05)
         S0[w] = q
         G[w] = grad(p.solid, q, 0.0055)
         mat_[w] = p.solid.dm(q)[1]
         for e, a, c in ((0.014, 0.62, 0.8), (0.045, 0.5, 0.75)):
-            L = -6 * p.solid(q)
-            for ax in range(3):
-                for sg in (e, -e):
-                    r = q.copy()
-                    r[:, ax] += sg
-                    L = L + p.solid(r)
-            L = L / e
+            L = -4 * p.solid(q)
+            for v in TETRA:
+                L = L + p.solid(q + v * F(e))
+            L = L * 1.5 / e
             edge[w] = np.maximum(edge[w], np.clip((L - 0.18) * a, 0, 1))
             cav[w] = np.maximum(cav[w], np.clip((-L - 0.12) * c, 0, 1))
         if p.frame is not None:
@@ -419,7 +473,7 @@ def build(hero, fast=False):
     good = has & np.roll(has, 1, 0) & np.roll(has, -1, 0) & np.roll(has, 1, 1) & np.roll(has, -1, 1)
     scale = np.zeros(len(P3))
     e1, e2 = P3[:, 1] - P3[:, 0], P3[:, 2] - P3[:, 0]
-    scale = np.sqrt(np.abs(np.cross(UV[:, 1] - UV[:, 0], UV[:, 2] - UV[:, 0])) / (np.linalg.norm(np.cross(e1, e2), axis=1) + 1e-12))
+    scale = np.sqrt(np.abs(cross2(UV[:, 1] - UV[:, 0], UV[:, 2] - UV[:, 0])) / (np.linalg.norm(np.cross(e1, e2), axis=1) + 1e-12))
     sc = np.minimum(scale[ti], dens * 1.6)
     hx, hy = np.where(good, dx, 0)[ys, xs] * sc, np.where(good, dy, 0)[ys, xs] * sc
     x, y, z = (G * t).sum(1), (G * b).sum(1), np.maximum((G * n).sum(1), 0.15)
@@ -440,6 +494,7 @@ def build(hero, fast=False):
     save(image(nm * 0.5 + 0.5, (0.5, 0.5, 1.0)), "normal")
     save(image(R, 0.8), "rough")
     save(image(Me, 0), "metal")
+    save(image((mat_ == GLOW).astype(float), 0), "glow")
     say("maps saved")
     # corners that agree in place, normal and texture become one vertex
     out = export(hero, P3, UV, N, Tn, TP, cid)
