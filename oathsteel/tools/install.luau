@@ -151,7 +151,7 @@ task.spawn(function()
 		local AssetService, root = game:GetService("AssetService"), game:GetService("ReplicatedStorage").Oathsteel
 		require(make)(root, owned, function(id, _, _)
 			return AssetService:CreateMeshPartAsync(Content.fromUri(id), { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise })
-		end)
+		end, game:GetService("MaterialService"))
 		local n, all = 0, 0
 		for _ in pack.art do all += 1 end
 		heroes(pack, function(name)

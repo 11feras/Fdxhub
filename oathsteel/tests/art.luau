@@ -75,7 +75,7 @@ if how then
 		a:detail(false)
 		check(a)
 		assert(a.model:FindFirstChild("Body") and not a.model:FindFirstChild("Upper") and #a.extra.canopy == 2, "the light body did not come back")
-		assert(a.extra.canopy[1].LocalTransparencyModifier == 0 and a.extra.canopy[2].LocalTransparencyModifier == 0 and a.extra.folded[2].LocalTransparencyModifier == 1, "the umbrella closed with the change")
+		assert(a.extra.canopy[1].RigFade == 0 and a.extra.canopy[2].RigFade == 0 and a.extra.folded[2].RigFade == 1, "the umbrella closed with the change")
 		a:detail(true)
 		check(a, true)
 		a:destroy()
@@ -98,8 +98,70 @@ if how then
 		l.core:quality("Ultra")
 		l.run(1)
 		for _, e in l.core.rigs do check(e.rig, e.hero.id ~= "Quillon") end
+		-- our own pictures: films in every fire, marks that stay on the ground and fade, footprints, leaves on the trees
+		local E, core = l.roblox.Enum, l.core
+		local fires = 0
+		for _, e in l.workspace.OathWorld:GetDescendants() do
+			if e:IsA("ParticleEmitter") and (e.Name == "Flame" or e.Name == "Smoke" or e.Name == "Drift") then
+				fires += 1
+				assert(e:GetAttribute("Own") and e.Texture:find("^rbxassetid://%d") and e.FlipbookLayout ~= E.ParticleFlipbookLayout.None, e.Name .. " burns with the old picture")
+			end
+		end
+		assert(fires >= 24, fires .. " fires")
+		for _, kind in { "spark", "ember", "red", "star", "blood", "dust", "fire", "smoke", "blaze", "cinder", "frost", "splinter", "snow", "gold" } do core.fx:burst(kind, V3(0, 1, 0), V3(0, 1, 0), 9) end
+		local function marks(name)
+			local n, seen = 0, 0
+			for _, p in core.fx.folder:GetChildren() do
+				if p.Name == name then
+					n += 1
+					local t = p:FindFirstChildWhichIsA("Decal")
+					if t.Transparency < 1 then seen += 1 end
+				end
+			end
+			return n, seen
+		end
+		for i = 1, 40 do
+			core.fx:mark("Crack", V3(i, 0, 0), i, 8, 4)
+			core.fx:mark("Splat", V3(i, 0, 3), i, 3, 4, l.roblox.Color3.fromRGB(128, 18, 15), 0.1)
+		end
+		local cracks, shown = marks("Crack")
+		assert(cracks == 10 and shown == 10 and marks("Splat") == 26 and marks("Shade") == 2, "marks: " .. cracks .. " " .. shown .. " " .. marks("Splat") .. " " .. marks("Shade"))
+		-- the fight behind the menu may leave some of its own meanwhile
+		local more, mark = 0, core.fx.mark
+		function core.fx.mark(self, name, ...) if name == "Crack" then more += 1 end return mark(self, name, ...) end
+		l.run(5)
+		core.fx.mark = nil
+		assert(select(2, marks("Crack")) <= more, "the cracks never fade")
+		core.fx:ring(V3(0, 0, 0), l.roblox.Color3.new(1, 1, 1), 10, 0.4)
+		assert(core.fx.folder.Ring.SurfaceGui.Enabled, "no wave on the ground")
+		local Grounds, Maps, Field = l.cache[C .. "Grounds"], l.cache["ReplicatedStorage/Oathsteel/Shared/Maps"], l.cache["ReplicatedStorage/Oathsteel/Shared/Field"]
+		for _, w in { { "Moongarden", { Tree_leaf = 5, Bush_leaf = 12, Grass_leaf = 200, Ivy_leaf = 20, Lilies_leaf = 6, Bamboo_leaf = 8, PineFar_leaf = 60 } }, { "Frosthold", { PineSnow_leaf = 6, PineSnowFar_leaf = 10, Hay_leaf = 80 } } } do
+			local g = Maps.ground(w[1], "Dominion")
+			Grounds.open(w[1], "Dominion", Field.new(g))
+			local n = {}
+			for _, p in Grounds.set.model:GetDescendants() do
+				if p:IsA("MeshPart") then
+					n[p.Name] = (n[p.Name] or 0) + 1
+					local s = p:FindFirstChildOfClass("SurfaceAppearance")
+					if p.Name:find("_leaf$") then assert(s and s.AlphaMode == E.AlphaMode.Transparency and s.Name == "leaf" and p.Transparency == 0, p.Name) else assert(s and s.AlphaMode ~= E.AlphaMode.Transparency, p.Name) end
+				end
+			end
+			for k, least in w[2] do assert((n[k] or 0) >= least, w[1] .. ": " .. tostring(n[k]) .. " " .. k) end
+			assert(n.Tree == n.Tree_leaf and n.PineFar == n.PineFar_leaf and n.PineSnow == n.PineSnow_leaf, "a bare trunk")
+			-- small plants stay out of the zones and off the ways between them
+			local field = Grounds.set.field
+			for _, p in Grounds.set.model:GetChildren() do
+				if p.Name == "Grass_leaf" or p.Name == "Hay_leaf" then
+					for _, z in g.zones do assert((p.CFrame.X - z.x) ^ 2 + (p.CFrame.Z - z.z) ^ 2 > (z.r - 1) ^ 2, "grass in a zone") end
+					assert(not field:void(p.CFrame.X, p.CFrame.Z), "grass over the abyss")
+				end
+			end
+			Grounds.detail(true)
+			for _, p in Grounds.set.model:GetDescendants() do if p.Name == "Grass_leaf" or p.Name == "Hay_leaf" then assert(p.Transparency == 1, "a weak device draws the grass") end end
+			Grounds.detail(false)
+			Grounds.close()
+		end
 		-- a device that cannot keep up goes one step down by itself, but never once the player has chosen
-		local core = l.core
 		assert(core.menu.quality == "Ultra" and not core.menu.picked and core.menu:choices().set.look == nil, "not the best picture from the start")
 		for _ = 1, 700 do core:pace(1 / 60) end
 		assert(core.menu.quality == "Ultra", "stepped down without a reason")
@@ -178,7 +240,7 @@ check(l.core.model)
 local r = l.core.model
 assert(r.extra.canopy and r.extra.folded, "the umbrella is not there")
 l.run(0.2)
-assert(r.extra.canopy[1].LocalTransparencyModifier == 1 and r.extra.folded[1].LocalTransparencyModifier == 0, "the umbrella is open in the menu")
+assert(r.extra.canopy[1].RigFade == 1 and r.extra.folded[1].RigFade == 0, "the umbrella is open in the menu")
 print("open editable objects", l.workshop.open)
 -- the server only answers sensible questions
 local Store = l.cache["ServerScriptService/OathsteelServer/ArtStore"]

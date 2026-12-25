@@ -14,7 +14,8 @@ import numba as nb
 from PIL import Image
 
 OUT = os.environ.get("ART_OUT", "/tmp/claude-0/s/025640417456/scratchpad/bl/out") + "/mat"
-SIZE = 1024
+SIZE = int(os.environ.get("MAT", 1024))
+FINE = SIZE / 1024  # softening and edges are measured in texels of a small picture
 TAU = 2 * math.pi
 
 
@@ -125,7 +126,7 @@ def chisel(h, n, size, lean, deep, seed, keep=0.6):
     H, I = h.astype(np.float64).copy(), np.zeros_like(h)
     for k in range(4):  # large faces first
         R = size[1] * (size[0] / size[1]) ** ((k + r.random(n)) / 4)
-        soft = blur(H, size[1] * (size[0] / size[1]) ** (k / 4) * SIZE * 0.45)
+        soft = blur(H, size[1] * (size[0] / size[1]) ** (k / 4) * 1024 * 0.45)
         gy, gx = np.gradient(soft, 1 / SIZE)
         at = r.random((n, 2))
         j, i = (at[:, 1] * SIZE).astype(int) % SIZE, (at[:, 0] * SIZE).astype(int) % SIZE
@@ -153,7 +154,8 @@ def flat(c):
 
 
 def blur(h, k):
-    """a soft copy, over the edges of the tile. k in texels"""
+    """a soft copy, over the edges of the tile. k in texels of a picture of 1024"""
+    k = k * FINE
     f = np.fft.rfft2(h)
     fy, fx = np.fft.fftfreq(h.shape[0])[:, None], np.fft.rfftfreq(h.shape[1])[None]
     return np.fft.irfft2(f * np.exp(-2 * (math.pi * k) ** 2 * (fx ** 2 + fy ** 2)), s=h.shape)
@@ -182,7 +184,7 @@ def shade(h, reach=(3, 10, 30), tile=10.0):
     """how much of the sky a hollow still sees, from soft copies of the height (in studs)"""
     dark = 0
     for k in reach:
-        dark = dark + np.clip((blur(h, k) - h) / (k * tile / SIZE) * 1.1, 0, 1.4)
+        dark = dark + np.clip((blur(h, k) - h) / (k * tile / 1024) * 1.1, 0, 1.4)
     return np.clip(1 - dark / len(reach) * 1.5, 0.12, 1)
 
 
@@ -552,7 +554,7 @@ def Sand():
     save("Sand", c, h, np.clip(0.88 + 0.08 * grain, 0.6, 1), level=0.84, tint=0.25)
 
 
-def turf(name, seed, tall, thick, dry, level):
+def turf(name, seed, tall, thick, dry, level, tint):
     big, mid = noise(3, seed=seed, oct=4), noise(12, seed=seed + 1, oct=4)
     soil = 0.10 * big + 0.05 * mid + 0.012 * noise(110, seed=seed + 2, oct=3, gain=0.7)
     p = Pile(soil / 10, seed)
@@ -574,17 +576,17 @@ def turf(name, seed, tall, thick, dry, level):
     g = g * (1 + 0.20 * big + 0.12 * mid)[..., None]
     c = np.where(grass[..., None], g, c * 0.62)
     c = np.where(lv[..., None], mix(flat(rgb(160, 96, 48)), rgb(196, 150, 76), p.I) * (0.8 + 0.3 * np.abs(p.S))[..., None], c)
-    save(name, c, h * 0.55, np.clip(0.80 - 0.16 * p.T * grass, 0.5, 1), level=level, deep=0.62, tint=0.25)
+    save(name, c, h * 0.55, np.clip(0.80 - 0.16 * p.T * grass, 0.5, 1), level=level, deep=0.62, tint=tint)
 
 
 @surface
 def Grass():
-    turf("Grass", 151, 0.85, 1.0, 0.30, 0.74)
+    turf("Grass", 151, 0.85, 1.0, 0.24, 0.74, 0.45)
 
 
 @surface
 def LeafyGrass():
-    turf("LeafyGrass", 161, 1.15, 1.15, 0.10, 0.74)
+    turf("LeafyGrass", 161, 1.15, 1.15, 0.04, 0.74, 0.62)
 
 
 @surface
@@ -845,9 +847,159 @@ def Plaster():
     save("Plaster", c, h, np.clip(0.88 + 0.05 * fine, 0.7, 1), level=0.86, tint=0.2)
 
 
+# ---------------------------------------------------------------- the sheets of the uploaded buildings
+# They keep their own colours: the corners of those meshes only tint them. Made with MAT=2048.
+SHEET = {}
+
+
+def sheet(f):
+    SHEET[f.__name__] = f
+    return f
+
+
+def keep(name, col, h, rough, deep=1.0, far=1.0):
+    """as save(), with the colour as it was drawn"""
+    dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / (2 * 10 / SIZE)
+    dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / (2 * 10 / SIZE)
+    n = np.stack([-dx * deep, dy * deep, np.ones_like(h)], -1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    col = col * (1 - far + far * shade(h))[..., None]
+    for k, a in dict(color=col, normal=n * 0.5 + 0.5, rough=np.broadcast_to(rough, h.shape)).items():
+        Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).save(f"{OUT}/../{name}2_{k}.png")
+
+
+@sheet
+def timber():
+    """old hewn wood; the grain runs along u"""
+    ring, fibre, pore, crack, knot = grainwood(X, Y, 401)
+    H, k = chisel(0.0016 * noise(9, 4, seed=402, oct=3), 700, (0.012, 0.09), 0.035, 0.02, 403, 0.4)  # the marks of the adze
+    more = splits(404, 90, (0.02, 0.16), (0.0003, 0.0009))
+    fine = noise(230, 9, seed=405, oct=3, gain=0.65)
+    worm = step(0.46, 0.60, noise(90, seed=406, oct=2)) * step(0.15, 0.5, noise(4, seed=407, oct=2))
+    h = 10 * H * 1.5 + 0.018 * ring + 0.020 * fibre + 0.010 * fine - 0.010 * pore - 0.090 * crack - 0.035 * more - 0.020 * worm + 0.03 * knot
+    c = mix(flat(rgb(164, 122, 84)), rgb(112, 78, 52), 0.80 * ring) * (1 + 0.26 * fibre + 0.16 * fine - 0.20 * pore + 0.10 * (k - 0.5))[..., None]
+    c = mix(c, rgb(146, 138, 128) * (1 + 0.30 * fibre + 0.18 * fine)[..., None], step(-0.10, 0.50, noise(4, 3, seed=408, oct=5)) * 0.55)  # weathered grey
+    c = mix(c, rgb(70, 46, 32), np.clip(knot, 0, 1) * 0.75)
+    c = mix(c, c * 0.60, step(0.10, 0.60, noise(6, 2, seed=409, oct=5)) * 0.6)
+    c = mix(c, np.minimum(c * 1.35, 1), edges(h, 3, 18) * 0.45)
+    c = c * (1 - 0.72 * np.maximum(crack, 0.8 * more))[..., None] * (1 - 0.5 * worm)[..., None]
+    f = lambda a: np.ascontiguousarray(a.swapaxes(0, 1))
+    keep("timber", f(c), f(h), f(np.clip(0.80 + 0.09 * fibre + 0.08 * crack - 0.05 * edges(h, 3, 18), 0.45, 1)))
+
+
+@sheet
+def tiles():
+    """glazed half-round roof tiles, old: chipped lips, moss in the channels. u across the roof, v from the eave up"""
+    n = 8
+    u, v = X * n + 0.010 * noise(20, seed=411, oct=2), Y * n + 0.012 * noise(20, seed=412, oct=2)
+    i, j = np.floor(u).astype(int) % n, np.floor(v).astype(int) % n
+    a, b = u - np.floor(u), v - np.floor(v)
+    r = np.random.default_rng(413).random((n, n, 5))
+    q = r[j, i]
+    fine, mid, big = noise(150, seed=414, oct=3, gain=0.7), noise(22, seed=415, oct=4), noise(4, seed=416, oct=5)
+    lean = (q[..., 0] - 0.5) * 0.05 * (b - 0.5)
+    s = np.abs(a - 0.5 + lean) / 0.29
+    round_ = np.sqrt(np.clip(1 - s * s, 0, 1))
+    on = s < 1
+    chip = step(0.30, 0.50, noise(34, seed=417, oct=4) + 0.6 * (q[..., 1] - 0.62)) * step(0.13, 0.03, b)  # out of the lower lip
+    d = np.minimum(a, 1 - a) / 0.21  # 0 in the middle of the channel
+    dish = 0.07 * d ** 2
+    lap = 0.085 * (1 - b)
+    crack = splits(418, 26, (0.02, 0.10), (0.0003, 0.0008)).T
+    h = np.where(on, 0.10 + 0.33 * round_ + lap - 0.05 * chip, dish + lap * 0.7) + 0.010 * mid + 0.004 * fine - 0.03 * crack + 0.02 * (q[..., 2] - 0.5)
+    under = step(0.84, 1.0, b)  # the shadow under the tile above
+    rim = step(0.075, 0.0, b) * (1 - chip)
+    glaze = mix(mix(flat(rgb(78, 108, 114)), rgb(58, 82, 92), q[..., 3]), rgb(112, 128, 116), (q[..., 4] > 0.78) * 0.7)
+    c = glaze * (0.84 + 0.22 * q[..., 2] + 0.14 * mid + 0.10 * fine + 0.12 * big)[..., None]
+    bare = np.clip(step(0.22, 0.42, noise(26, seed=419, oct=5, gain=0.6)) * 0.8 + chip, 0, 1)  # where the glaze is gone, the clay shows
+    c = mix(c, rgb(128, 104, 88) * (1 + 0.2 * mid + 0.15 * fine)[..., None], bare * 0.62)
+    c = mix(c, np.minimum(c * 1.45, 1), np.maximum(rim, step(0.90, 1.0, round_) * on * 0.5) * 0.55)
+    c = c * np.where(on, 0.55 + 0.45 * round_, 0.36 + 0.10 * d)[..., None] * (1 - 0.62 * under)[..., None]
+    moss = step(0.05, 0.45, noise(5, seed=420, oct=5) + 0.22 * (1 - round_) - 0.05) * step(-0.3, 0.4, noise(60, seed=421, oct=3))
+    c = mix(c, rgb(96, 108, 58) * (0.8 + 0.5 * noise(120, seed=422, oct=2))[..., None], moss * np.where(on, 0.35, 0.8))
+    c = c * (1 - 0.6 * crack)[..., None]
+    h = h + 0.018 * moss
+    keep("tiles", c, h, np.clip(0.38 + 0.34 * bare + 0.42 * moss + 0.12 * (~on) + 0.08 * fine, 0.22, 1), far=0.7)
+
+
+def masonry(seed):
+    """what cut stone looks like after three hundred winters. Returns its fields"""
+    big, mid, fine = noise(3, seed=seed, oct=6), noise(9, seed=seed + 1, oct=5), noise(120, seed=seed + 2, oct=4, gain=0.7)
+    H, k = chisel(0.0075 * big + 0.0036 * mid + 0.0011 * noise(40, seed=seed + 3, oct=3), 2600, (0.006, 0.09), 0.075, 0.035, seed + 4, 0.5)
+    _, _, patch, *_ = cells(9, seed + 5)
+    p = Pile(np.zeros_like(X), seed + 6)  # the strokes of a chisel, in groups that lie the same way
+    p.blades(4200, (0.008, 0.026), (0.0003, 0.0008), (0.01, 0.02), 0.12, step(-0.2, 0.3, noise(5, seed=seed + 7, oct=3)), np.floor(patch * 4) / 8 + 0.06, 0, 0.10)
+    tool = np.where(p.S < 5, 1 - p.S ** 2, 0)
+    eat = step(0.30, 0.56, noise(44, seed=seed + 8, oct=4, gain=0.6) + 0.30 * noise(5, seed=seed + 9, oct=3))
+    cr = cracks(4, seed + 10, 0.016, 0.06, 0.35)
+    return big, mid, fine, 10 * H * 1.5 + 0.009 * fine - 0.0060 * tool - 0.018 * eat - 0.060 * cr, k, tool, eat, cr
+
+
+@sheet
+def stone():
+    big, mid, fine, h, k, tool, eat, cr = masonry(431)
+    low = np.clip((blur(h, 14) - h) * 14, 0, 1)
+    c = flat(rgb(146, 139, 131)) * (1 + 0.17 * big + 0.12 * mid + 0.11 * fine + 0.12 * (k - 0.5) + 0.06 * tool)[..., None]
+    c = mix(c, c * rgb(228, 208, 182), step(0.0, 0.5, noise(4, seed=441, oct=4)) * 0.7)
+    c = mix(c, c * rgb(196, 210, 226), step(0.05, 0.5, noise(4, seed=442, oct=4)) * 0.6)
+    c = mix(c, c * 0.58, step(0.05, 0.55, noise(7, 2, seed=443, oct=6)) * 0.62)  # soot and rain draw darker veils
+    lx, ly = warp(24, 0.014, 444)
+    la, _, lk, *_ = cells(16, 445, x=lx, y=ly)
+    lich = (1 - step(0.10, 0.38, la + 0.24 * np.abs(noise(50, seed=446, oct=3)))) * (lk > 0.70) * step(-0.05, 0.25, noise(3, seed=447, oct=3))
+    c = mix(c, np.where((lk > 0.88)[..., None], rgb(168, 128, 66), rgb(152, 156, 134)) * (1 + 0.3 * fine)[..., None], lich * 0.62)
+    c = c * (1 - 0.42 * low)[..., None] * (1 - 0.5 * np.maximum(cr, eat * 0.35))[..., None]
+    c = mix(c, np.minimum(c * 1.35, 1), edges(h, 4, 14) * 0.5)
+    keep("stone", c, h, np.clip(0.81 + 0.07 * mid + 0.06 * fine + 0.08 * low - 0.05 * lich, 0.5, 1), far=0.6)
+
+
+@sheet
+def pave():
+    """slabs that feet have polished; ash in the hollows and rain in the deepest of them"""
+    big, mid, fine, h, k, tool, eat, cr = masonry(461)
+    top = np.quantile(h, 0.60)
+    h = np.minimum(h, top + 0.28 * (h - top)) - top
+    worn = step(-0.03, 0.02, h)
+    low = np.clip((blur(h, 16) - h) * 16, 0, 1)
+    c = flat(rgb(128, 125, 126)) * (1 + 0.15 * big + 0.12 * mid + 0.10 * fine + 0.12 * (k - 0.5))[..., None]
+    c = mix(c, c * rgb(226, 208, 190), step(0.05, 0.5, noise(4, seed=471, oct=4)) * 0.6)
+    c = mix(c, c * rgb(190, 204, 226), step(0.05, 0.5, noise(4, seed=472, oct=4)) * 0.6)
+    ash = np.clip(low * 1.1 + step(0.12, 0.6, noise(5, seed=473, oct=5)) * 0.5, 0, 1)
+    c = mix(c, rgb(66, 60, 60) * (1 + 0.25 * fine)[..., None], ash * 0.55)
+    wet = step(0.12, 0.30, noise(3, seed=474, oct=4) - 4.0 * np.maximum(blur(h, 2), -0.05))
+    c = mix(c, c * 0.52, wet * 0.85)
+    c = mix(c, np.minimum(c * 1.25, 1), edges(h, 4, 14) * (1 - wet) * 0.45)
+    c = c * (1 - 0.55 * cr)[..., None]
+    r = 0.74 + 0.08 * mid + 0.06 * fine + 0.10 * ash - 0.14 * worn
+    r = r + (0.13 - r) * wet * 0.92
+    keep("pave", c, h * (1 - 0.88 * wet), np.clip(r, 0.08, 1), far=0.6)
+
+
+@sheet
+def soft():
+    """a pale even one for plaster, paint, snow and leaves"""
+    big, mid, fine = noise(4, seed=481, oct=6), noise(20, seed=482, oct=4), noise(130, seed=483, oct=4, gain=0.75)
+    H, k = chisel(0.0022 * mid + 0.0007 * noise(60, seed=484, oct=3), 1600, (0.006, 0.05), 0.030, 0.02, 485, 0.4)
+    cr = cracks(6, 486, 0.012, 0.05, 0.6)
+    h = 0.020 * big + 10 * H * 1.2 + 0.010 * fine - 0.020 * cr
+    c = flat(rgb(238, 238, 238)) * (1 + 0.07 * big + 0.05 * mid + 0.06 * fine + 0.06 * (k - 0.5))[..., None]
+    c = mix(c, c * rgb(226, 220, 208), step(0.05, 0.5, noise(3, 2, seed=487, oct=5)) * 0.55)
+    c = c * (1 - 0.30 * cr)[..., None]
+    keep("soft", c, h, np.clip(0.86 + 0.07 * fine, 0.6, 1), far=0.8)
+
+
+@sheet
+def craft():
+    """timber | tiles over stone | soft"""
+    for m in ("color", "normal", "rough"):
+        out = Image.new("L" if m == "rough" else "RGB", (SIZE * 2, SIZE * 2))
+        for k, at in (("timber", (0, 0)), ("tiles", (SIZE, 0)), ("stone", (0, SIZE)), ("soft", (SIZE, SIZE))):
+            out.paste(Image.open(f"{OUT}/../{k}2_{m}.png").convert(out.mode), at)
+        out.save(f"{OUT}/../craft2_{m}.png")
+
+
 if __name__ == "__main__":
     import time
     for name in sys.argv[1:] or ALL:
         t = time.time()
-        ALL[name]()
+        (SHEET.get(name) or ALL[name])()
         print(name, f"{time.time() - t:.1f}s", flush=True)

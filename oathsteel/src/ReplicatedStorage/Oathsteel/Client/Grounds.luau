@@ -9,6 +9,7 @@ local World = require(script.Parent.World)
 local Scenery = require(script.Parent.Scenery)
 local Land = require(script.Parent.Land)
 local Dressing = require(script.Parent.Dressing)
+local Air = require(script.Parent.Air)
 local V3, CF, A, rad = Vector3.new, CFrame.new, CFrame.Angles, math.rad
 local M = Enum.Material
 local rgb = Color3.fromRGB
@@ -158,6 +159,7 @@ function P.GardenWall(c, s, at)
 	if row(c, "GardenWall", at, s.hx, 8, s.h / 11) then
 		-- a post closes each end
 		for _, k in { -1, 1 } do part(c.root, { Name = "Post", Size = V3(0.9, 9.3, 1.9), CFrame = at * CF(k * (s.hx - 0.3), 4.6, 0), Material = M.Wood, Color = rgb(92, 30, 27) }) end
+		Dressing.ivy(c, at, s.hx, s.p ~= nil)
 		return
 	end
 	part(c.root, { Size = V3(s.hx * 2, 1.6, 2.4), CFrame = at * CF(0, 0.8, 0), Material = M.Granite, Color = STONE2 })
@@ -195,7 +197,11 @@ function P.Pavilion(c, s, at)
 end
 function P.Tree(c, s, at)
 	at = at * A(0, c.rng:NextNumber(0, 6), 0)
-	if real(c.root, "Tree", at) then return end
+	if real(c.root, "Tree", at) then
+		-- a little warm light from below, so the blossom is seen at night
+		light(part(c.root, { Name = "Glow", CastShadow = false, Transparency = 1, Size = V3(0.4, 0.4, 0.4), CFrame = at * CF(1.6, 4.5, 1.6) }), rgb(255, 190, 168), 24, 0.9)
+		return
+	end
 	disc(c.root, at * CF(0, 5.5, 0) * A(rad(6), 0, rad(-5)), 1.2, 12, M.Wood, LOG)
 	for i = 0, 5 do
 		local a = rad(i * 60)
@@ -290,7 +296,9 @@ local function pines(c, g, n, y)
 		local s, h = c.rng:NextNumber(0.8, 1.5), y(x * k, z * k)
 		if not h or c.cold and h < 3 then continue end -- the gorge and the shelves beyond it stay open
 		local at = CF(x * k, h - 0.6, z * k) * A(0, a * 7, 0)
-		if not real(c.root, c.cold and "PineSnow" or "Pine", at, V3(s, s, s)) then
+		-- the trees next to the walls have every bough, those behind them only what is seen from there
+		local kind = c.cold and "PineSnow" or "Pine"
+		if not (Scenery.green() and (far > 21 or not c.cold) and real(c.root, kind .. "Far", at, V3(s, s, s))) and not real(c.root, kind, at, V3(s, s, s)) then
 			disc(c.root, at * CF(0, 3 * s, 0), 0.5 * s, 8 * s, M.Wood, LOG2)
 			for q = 0, 1 do hip(c.root, at, (4.4 - q * 1.3) * s, (4.4 - q * 1.3) * s, (4 + q * 6) * s, (14 + q * 6) * s, M.LeafyGrass, rgb(38, 56, 50)) end
 		end
@@ -351,25 +359,15 @@ function Grounds.zones(list, mine)
 end
 
 ---------------------------------------------------------------- opening and closing
-local function weather(c, cold, field)
+local function weather(c, cold)
 	local p = part(c.root, { Name = "Weather", Size = V3(90, 1, 90), Transparency = 1, CastShadow = false })
 	local e = Instance.new("ParticleEmitter")
-	e.Texture = "rbxasset://textures/particles/" .. (cold and "smoke_main.dds" or "sparkles_main.dds")
-	e.Color = ColorSequence.new(cold and rgb(244, 248, 255) or rgb(255, 206, 214))
-	e.Size = NumberSequence.new(cold and 0.22 or 0.16)
-	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, cold and 0.25 or 0.1), NumberSequenceKeypoint.new(0.85, 0.3), NumberSequenceKeypoint.new(1, 1) })
-	e.EmissionDirection, e.Lifetime, e.Speed = Enum.NormalId.Bottom, NumberRange.new(4, 6), cold and NumberRange.new(4, 8) or NumberRange.new(1.5, 3)
-	e.SpreadAngle, e.Acceleration, e.Rate = Vector2.new(24, 24), cold and V3(1.6, 0, 0.8) or V3(0.7, 0, 0.3), cold and 150 or 26
-	e.LightEmission, e.LightInfluence = cold and 0 or 0.7, cold and 1 or 0
+	Air.fall(e, cold)
 	e.Parent = p
 	-- drifting snow, or the mist of the lake, low over the ground
 	local low = part(c.root, { Name = "Mist", Size = V3(130, 1, 130), CFrame = CF(0, cold and 1 or 0, 0), Transparency = 1, CastShadow = false })
 	local m = Instance.new("ParticleEmitter")
-	m.Texture, m.Color = "rbxasset://textures/particles/smoke_main.dds", ColorSequence.new(cold and rgb(236, 242, 252) or rgb(150, 172, 206))
-	m.Size, m.Lifetime, m.Rate = NumberSequence.new(6, 10), NumberRange.new(5, 8), cold and 12 or 9
-	m.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, cold and 0.9 or 0.92), NumberSequenceKeypoint.new(0.7, 0.92), NumberSequenceKeypoint.new(1, 1) })
-	m.EmissionDirection, m.Speed, m.SpreadAngle = Enum.NormalId.Right, cold and NumberRange.new(5, 9) or NumberRange.new(0.6, 1.6), Vector2.new(12, 12)
-	m.Rotation, m.RotSpeed, m.LightInfluence = NumberRange.new(0, 360), NumberRange.new(-14, 14), 1
+	Air.fog(m, cold)
 	m.Parent = low
 	return p, low
 end
@@ -447,7 +445,7 @@ function Grounds.open(id, mode, field)
 			for k = 0, i % 3 do
 				local a, s = i * 2.1 + k * 2.4, c.rng:NextNumber(0.9, 1.6)
 				local d = k == 0 and 0 or q[3] * 0.42
-				real(c.root, "Pine", CF(q[1] + math.cos(a) * d, (g.zones and -80 or -24) + q[4] - 2 - k * 1.5, q[2] + math.sin(a) * d) * A(0, a, 0), V3(s, s, s))
+				real(c.root, Scenery.green() and "PineFar" or "Pine", CF(q[1] + math.cos(a) * d, (g.zones and -80 or -24) + q[4] - 2 - k * 1.5, q[2] + math.sin(a) * d) * A(0, a, 0), V3(s, s, s))
 			end
 		end
 		if g.zones then pines(c, g, 26, function() return -4 end) end
@@ -476,6 +474,7 @@ function Grounds.detail(low)
 	local set = Grounds.set
 	if not set then return end
 	for _, i in set.model:GetDescendants() do
+		if Scenery.Small[i.Name] then i.Transparency = low and 1 or 0 end
 		if i:IsA("PointLight") or i:IsA("ParticleEmitter") and (i.Parent == set.weather or i.Parent == set.mist or i.Name == "Smoke") then i.Enabled = not low end
 	end
 end

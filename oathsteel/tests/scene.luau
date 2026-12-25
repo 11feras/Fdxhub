@@ -1,5 +1,6 @@
 -- writes one map as numbers for art/ground_view.mjs:  lune run scene.luau Frosthold Dominion out.json [real]
--- real: with the models of the file Grounds, fetched and unpacked by the game itself; otherwise with plain parts
+-- real: with the models of the file Grounds, fetched and unpacked by the game itself; new: with everything uploaded,
+-- as python3 ../tools/uploads.py preview describes it; otherwise with plain parts
 -- men after that: with soldiers. Every part with its place, size and colour, and every filling of the terrain in its order
 local process, fs, serde, roblox = require("@lune/process"), require("@lune/fs"), require("@lune/serde"), require("@lune/roblox")
 local id, mode, out = process.args[1], process.args[2] or "Duel", process.args[3]
@@ -11,8 +12,8 @@ hook("FillBlock", function(_, c, s, m) table.insert(fills, { "b", nums(c), { s.X
 hook("FillCylinder", function(_, c, h, r, m) table.insert(fills, { "c", nums(c), { r, h, r }, m.Name }) end)
 hook("FillBall", function(_, p, r, m) table.insert(fills, { "s", nums(roblox.CFrame.new(p)), { r, r, r }, m.Name }) end)
 hook("SetMaterialColor", function(_, m, c) colours[m.Name] = { c.R, c.G, c.B } end)
-local models = process.args[4] == "real"
-local l = require("./rig")({ plain = not models, art = models, watch = watch })
+local models = process.args[4] == "real" or process.args[4] == "new"
+local l = require("./rig")({ plain = not models, art = models, watch = watch, uploads = process.args[4] == "new" and serde.decode("json", fs.readFile("shots/preview.json")) or nil })
 for _, k in { "WaterColor", "WaterReflectance", "WaterTransparency", "WaterWaveSize", "WaterWaveSpeed" } do pcall(roblox.implementProperty, "Terrain", k, function() return 0 end, function() end) end
 local base = "ReplicatedStorage/Oathsteel/"
 local World, Grounds, Maps, Field = l.req(base .. "Client/World"), l.req(base .. "Client/Grounds"), l.req(base .. "Shared/Maps"), l.req(base .. "Shared/Field")
@@ -65,4 +66,4 @@ print(("%s %s: %d parts, %d lamps, %d fillings, %.2f s"):format(id, mode, #parts
 for _, e in l.errors do print("ERROR", e) end
 if out then fs.writeFile(out, serde.encode("json", { parts = parts, fills = fills, colours = colours, mood = Maps.ById[id].mood })) end
 Grounds.close()
-assert(root:FindFirstChild("Causeway") and not root:FindFirstChild("Ground"), "the causeway did not come back")
+assert((root:FindFirstChild("Causeway") or root:FindFirstChild("Scenery")) and not root:FindFirstChild("Ground"), "the causeway did not come back")

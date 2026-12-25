@@ -202,6 +202,7 @@ function Core:quality(name)
 	local q = World.quality(name)
 	self.fx.amount = q.Particles
 	self.low = name == "Low"
+	self.fx.low = self.low
 	if self.loose then self.loose.low = self.low end
 	Scenery.detail(self.low)
 	Grounds.detail(self.low)
@@ -925,6 +926,7 @@ function fxOn.swing(self, e, r)
 	if m.a == "slam" or m.a == "shieldslam" then
 		local at = r.pos + CFrame.Angles(0, r.yaw, 0).LookVector * 4
 		self.fx:burst("dust", at, V3(0, 1, 0), 12)
+		self.fx:mark("Crack", V3(at.X, self:floor(at.X, at.Z), at.Z), r.yaw, 8.5, 16)
 		if self.loose then
 			self.loose:blast(at, 6, 0.7)
 			self.loose:chips(at, V3(), 8)
@@ -937,6 +939,12 @@ local function blow(e, v, by)
 	local d = v.pos - by.pos
 	local along = d.Magnitude > 0.1 and d.Unit or V3()
 	return along, V3(-along.Z, 0, along.X) * (e.dir == 2 and 1 or e.dir == 3 and -1 or 0) + V3(0, e.dir == 1 and -0.7 or 0, 0)
+end
+-- drops on the ground under somebody who was cut
+local function stain(self, at, size)
+	local d = math.random() * 6.3
+	at += V3(math.cos(d), 0, math.sin(d)) * size * 0.2
+	self.fx:mark("Splat", V3(at.X, self:floor(at.X, at.Z), at.Z), d, size * (0.8 + 0.4 * math.random()), 16, Color3.fromRGB(128, 18, 15), 0.12)
 end
 function fxOn.hit(self, e, v, by)
 	if not by then return end
@@ -954,6 +962,7 @@ function fxOn.hit(self, e, v, by)
 		local lean = e.dir == 2 and 0.95 or e.dir == 3 and -0.95 or 0.12
 		self.fx:cut(at, dir, lean, heavy and 6.4 or 4, m and m.burn and FIRE or nil)
 		if WOOD[by.hero.id] then Audio.thud(heavy, at) else Audio.hurt(heavy, at) end
+		if e.dmg > 0 and not e.armored and (heavy or math.random() < 0.35) then stain(self, v.pos + dir * 0.45, heavy and 3.2 or 2) end
 	end
 	if m and m.burn then self.fx:burst("fire", at, dir, 14) self.fx:flash(at, FIRE, 5, 0.3) Audio.one("fire", at) end
 	if v.hero.faction ~= "Rime" and by.hero.faction == "Rime" and heavy then self.fx:burst("frost", at, dir, 12) end
@@ -1121,6 +1130,7 @@ function fxOn.wrath(self, e, r)
 	self.fx:ring(r.pos, Ui.C.gold, Config.Wrath.Blast, 0.5)
 	self.fx:burst("gold", chest(r), V3(0, 1, 0), 40)
 	self.fx:burst("dust", r.pos, V3(0, 1, 0), 18)
+	self.fx:mark("Crack", V3(r.pos.X, self:floor(r.pos.X, r.pos.Z), r.pos.Z), r.yaw, 12, 18)
 	if self.loose then self.loose:blast(r.pos, 11, 0.9) end
 	self.fx:flash(chest(r), Color3.fromRGB(255, 190, 90), 10, 0.5)
 	Audio.one("wrath", chest(r))
@@ -1184,6 +1194,7 @@ function fxOn.execute(self, e, r, _, v)
 			else
 				Audio.hurt(true, at)
 				self.fx:burst("blood", at, dir, last and 24 or 12)
+				stain(self, v.pos + dir * 0.6, last and 5 or 3)
 				self.fx:swish(r.rig, 0.2)
 			end
 			if ours then

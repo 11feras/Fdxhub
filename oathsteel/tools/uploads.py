@@ -1,16 +1,19 @@
 """Joins the ids of the uploaded models (dist/art/uploaded.json, noted by tools/upload.luau) with the heads of the
 model files: dist/models.json is all that tools/models.luau needs. A model whose file changed since is left out.
-The heroes in full detail (dist/art/fine.json, noted by tools/cloud.py) are added to theirs.
+What tools/cloud.py sent later is added: materials, sharper sheets, plants, films of smoke and fire, and the heroes in
+full detail. dist/art/wanted.json says what there should be, dist/art/cloud.json which ids it has; whatever has not
+arrived whole is left out, and the game does without it.
 
     python3 tools/uploads.py            writes dist/models.json
-    python3 tools/uploads.py test       invents an id for everything and writes tests/shots/models.json"""
+    python3 tools/uploads.py test       invents an id for everything and writes tests/shots/models.json
+    python3 tools/uploads.py preview    only for what is not sent yet, and writes tests/shots/preview.json"""
 import json
 import os
 import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TEST = sys.argv[1:] == ["test"]
+TEST, PREVIEW = sys.argv[1:] == ["test"], sys.argv[1:] == ["preview"]
 
 
 def invent():
@@ -47,6 +50,61 @@ for name, note in sorted(ids.items()):
             sheet, kind = k.rsplit("_", 1)
             looks.setdefault(sheet, {})[kind] = v
         out[name] = dict(kit=mesh, looks=looks, list=json.dumps({k: head[k] for k in ("place", "look") if k in head}, separators=(",", ":")))
+path = ROOT + "/dist/art/wanted.json"
+want = json.load(open(path)) if os.path.exists(path) else {}
+path = ROOT + "/dist/art/cloud.json"
+sent = json.load(open(path)) if os.path.exists(path) else {}
+
+
+class Missing(Exception):
+    pass
+
+
+def got(file):
+    """the id under which the engine finds a file: of the picture or the mesh itself, not of the asset around it"""
+    if TEST or PREVIEW:
+        got.n = getattr(got, "n", 200000) + 1
+        return str(got.n)
+    if not sent.get(file, {}).get("use"):
+        raise Missing(file)
+    return sent[file]["use"]
+
+
+def each(things, make):
+    done, left = {}, []
+    for k, v in things.items():
+        try:
+            done[k] = make(v)
+        except Missing:
+            left.append(k)
+    if left:
+        print("not here yet:", len(left), ", ".join(left[:6]))
+    return done
+
+
+def sheet(v):
+    return dict({k: got(f) for k, f in v["maps"].items()}, **({"cut": True} if v.get("cut") else {}))
+
+
+def mesh(v):
+    return dict(id=got(v["file"]), **{k: v[k] for k in ("mid", "size", "bones") if v.get(k)})
+
+
+materials = each(want.get("materials", {}), lambda v: dict(maps=sheet(v), tile=v["tile"], laid=v["laid"]))
+if materials:
+    out["Materials"] = dict(materials=materials)
+for name, kit in want.get("kit", {}).items():
+    have = each(kit, mesh)
+    leaf = each({k: v for k, v in want["looks"].get(name, {}).items() if v.get("cut")}, sheet)
+    for k, v in have.items():
+        # a trunk without its crown would be a bare pole, and leaves are nothing without their pictures
+        if leaf and (k.endswith("_leaf") or k + "_leaf" in have) and (not k.endswith("_leaf") or k[:-5] not in kit or k[:-5] in have):
+            out[name]["kit"][k] = v
+for name, looks in want.get("looks", {}).items():
+    if name in out:
+        out[name]["looks"].update(each(looks, sheet))
+if "Pictures" in out:
+    out["Pictures"]["pictures"].update(each(want.get("sprites", {}), got))
 if TEST:
     bones = [["Hips", "Chest", "Head", "UArmR", "UArmL", "Cape1", "Cape2", "Cape3"], ["Hips", "Chest", "UArmR", "LArmR", "HandR", "UArmL", "LArmL", "HandL", "ThighR", "ShinR", "FootR", "ThighL", "ShinL", "FootL"], ["WeapR", "WeapL"]]
     n, fine = 90000, {}
@@ -57,11 +115,10 @@ if TEST:
         fine[name] = dict(meshes=meshes, looks=looks)
         n += 100
 else:
-    path = ROOT + "/dist/art/fine.json"
-    fine = json.load(open(path)) if os.path.exists(path) else {}
+    fine = each(want.get("fine", {}), lambda v: dict(meshes={k: mesh(m) for k, m in v["meshes"].items()}, looks={k: dict(sheet(m), colours=[got(f) for f in m["colours"]]) for k, m in v["looks"].items()}))
 for name, f in fine.items():
     if name in out:
         out[name]["fine"] = f
-path = ROOT + ("/tests/shots" if TEST else "/dist") + "/models.json"
+path = ROOT + ("/tests/shots/models.json" if TEST else "/tests/shots/preview.json" if PREVIEW else "/dist/models.json")
 json.dump(out, open(path, "w"), separators=(",", ":"), sort_keys=True)
 print(len(out), "models", os.path.getsize(path), "bytes", "without " + ", ".join(missing) if missing else "")

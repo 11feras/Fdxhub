@@ -12,8 +12,9 @@ from build import OUT, BONES
 HOME = f"{OUT}/glb"
 
 
-def write(path, V, T, UV, N, W=None, K=None, name="Body"):
-    """V in studs around the origin; W: weights for every bone; K: frames of the bones, moved like V.
+def write(path, V, T, UV, N, W=None, K=None, name="Body", C=None):
+    """V in studs around the origin; W: weights for every bone; K: frames of the bones, moved like V; C: a colour for
+    every corner, 0 to 1.
     Bones that carry nothing are left out. Returns the names of those that stay"""
     chunks, views, acc = [], [], []
 
@@ -32,6 +33,10 @@ def write(path, V, T, UV, N, W=None, K=None, name="Body"):
         return len(acc) - 1
     prim = dict(attributes=dict(POSITION=put(V.astype("<f4"), "VEC3", 5126, 34962, True), NORMAL=put(N.astype("<f4"), "VEC3", 5126, 34962), TEXCOORD_0=put(UV.astype("<f4"), "VEC2", 5126, 34962)),
                 indices=put(T.astype("<u4").reshape(-1, 1), "SCALAR", 5125, 34963))
+    if C is not None:
+        c = np.concatenate([np.clip(C, 0, 1), np.ones((len(C), 1))], 1)
+        prim["attributes"]["COLOR_0"] = put((c * 255 + 0.5).astype("u1"), "VEC4", 5121, 34962)
+        acc[-1]["normalized"] = True
     doc = dict(asset=dict(version="2.0", generator="oathsteel"), scene=0, meshes=[dict(name=name, primitives=[prim])])
     names = []
     if W is not None:
@@ -72,7 +77,7 @@ def hero(name):
     os.makedirs(HOME, exist_ok=True)
     book = {}
     for f in sorted(os.listdir(OUT)):
-        if not f.startswith(name + "_") or not f.endswith(".npz"):
+        if not f.startswith(name + "_") or not f.endswith(".npz") or f[len(name) + 1:-4].split("_")[0] not in ("Upper", "Lower", "Weapon"):
             continue
         z = np.load(f"{OUT}/{f}")
         page = f[len(name) + 1:-4]

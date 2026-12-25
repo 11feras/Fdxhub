@@ -41,7 +41,7 @@ if fs.isFile("dist/models.json") then
 		m.MeshId, m.Size, m.InitialSize, m.HasSkinnedMesh = id, size, size, skinned
 		m.RenderFidelity, m.CollisionFidelity = roblox.Enum.RenderFidelity.Precise, roblox.Enum.CollisionFidelity.Box
 		return m
-	end)
+	end, place:GetService("MaterialService"))
 	local art = place:GetService("ServerStorage"):FindFirstChild("OathsteelArt")
 	for name in all do
 		local f = art and art:FindFirstChild(name)

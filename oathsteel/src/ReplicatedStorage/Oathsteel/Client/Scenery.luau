@@ -17,7 +17,8 @@ Scenery.state = "none" -- loading, ready, shown, failed
 Scenery.done = 0 -- share of the work
 Scenery.yard = "none" -- the same for the pieces of the other maps: loading, ready, failed
 
-local FLAT = { Floor = true, Seal = true, Sigil = true, Circle = true, Keep = true, KeepLight = true, Cliff = true, Court = true, Terrace = true, Pine = true, PineSnow = true } -- throw no shadow
+local FLAT = { Floor = true, Seal = true, Sigil = true, Circle = true, Keep = true, KeepLight = true, Cliff = true, Court = true, Terrace = true, Pine = true, PineSnow = true, PineFar = true, PineSnowFar = true, PineFar_leaf = true, PineSnowFar_leaf = true } -- throw no shadow
+Scenery.Small = { Grass_leaf = true, Hay_leaf = true, Ivy_leaf = true, Reeds_leaf = true, Lilies_leaf = true } -- small plants: too many for shadows, and left out on weak devices
 local FINE = { Rock1 = true, Rock2 = true, Rock3 = true } -- left out on weak devices
 local BANNER = {}
 for _, f in Heroes.Factions do BANNER[f.id] = Color3.fromRGB(f.color[1], f.color[2], f.color[3]):Lerp(Color3.new(), 0.38) end
@@ -28,7 +29,7 @@ local going = 0 -- meshes on their way to the engine
 
 local function finish(p, mat, c)
 	if looks[mat] then
-		p.Material = M.Slate
+		p.Material = mat == "leaf" and M.Grass or M.Slate
 		looks[mat]:Clone().Parent = p
 	elseif mat == "bronze" then
 		p.Material, p.Color, p.Reflectance = M.Metal, c == "gold" and Color3.fromRGB(214, 168, 88) or Color3.fromRGB(126, 95, 55), 0.06
@@ -51,7 +52,7 @@ local function owned(file, kit)
 	for _, c in f:GetChildren() do
 		if c:IsA("MeshPart") then
 			local p = Tools.plain(c:Clone())
-			p.Anchored, p.DoubleSided, p.CastShadow = true, false, not FLAT[c.Name]
+			p.Anchored, p.DoubleSided, p.CastShadow = true, false, not FLAT[c.Name] and not Scenery.Small[c.Name]
 			kit[c.Name] = { p, c:GetAttribute("Mid"), c.Size }
 		elseif c:IsA("SurfaceAppearance") then
 			looks[c.Name] = c:Clone()
@@ -222,17 +223,23 @@ end
 
 -- true when piece() has something to give
 function Scenery.stocked() return Scenery.yard == "ready" and Models.Kind ~= "Simple" end
--- a copy of one real piece for the other maps, or nil while there is none. size: a factor for each direction
-function Scenery.piece(name, at, size)
+local function copy(name, at, size, look)
 	local own = Scenery.stocked() and yard[name]
 	if not own then return nil end
 	size = size or V3(1, 1, 1)
 	local p = own[1]:Clone()
 	p.Size = own[3] * size
 	p.CFrame = at * CF(own[2] * size)
-	finish(p, "craft")
+	finish(p, look)
 	return p
 end
+-- a copy of one real piece for the other maps, or nil while there is none. size: a factor for each direction.
+-- A plant is made of two: its wood, and its leaves with a sheet of their own; either may be missing
+function Scenery.piece(name, at, size)
+	return copy(name, at, size, "craft"), looks.leaf and copy(name .. "_leaf", at, size, "leaf") or nil
+end
+-- true when plants with real leaves can be had
+function Scenery.green() return Scenery.stocked() and looks.leaf ~= nil and yard.Grass_leaf ~= nil end
 
 -- weak devices do without the loose stones and the shadows of small things
 function Scenery.detail(low)

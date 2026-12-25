@@ -4,6 +4,7 @@ local TweenService = game:GetService("TweenService")
 local Feats = require(script.Parent.Parent.Shared.Feats)
 local Audio = require(script.Parent.AudioKit)
 local World = require(script.Parent.World)
+local Air = require(script.Parent.Air)
 local V3, CF, A, rad = Vector3.new, CFrame.new, CFrame.Angles, math.rad
 local M = Enum.Material
 local rgb = Color3.fromRGB
@@ -106,14 +107,10 @@ function RUN.Flask(self, m)
 			local a, d = i / 5 * math.pi * 2, i == 5 and 0 or m.r * 0.55
 			local q = ghost(Instance.new("Part"))
 			q.Name, q.Transparency, q.Size, q.CFrame = "Fire", 1, V3(m.r * 0.7, 0.2, m.r * 0.7), CF(self:at(m.x + math.cos(a) * d, m.z + math.sin(a) * d))
-			local e = Instance.new("ParticleEmitter")
-			e.Texture = "rbxasset://textures/particles/fire_main.dds"
-			e.Color = ColorSequence.new(rgb(255, 206, 120), rgb(210, 60, 16))
-			e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.6), NumberSequenceKeypoint.new(0.4, 2.4), NumberSequenceKeypoint.new(1, 0.4) })
-			e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(0.6, 0.5), NumberSequenceKeypoint.new(1, 1) })
-			e.Lifetime, e.Speed, e.Rate, e.LightEmission, e.LightInfluence = NumberRange.new(0.5, 0.9), NumberRange.new(4, 8), 18 * math.max(0.4, self.fx.amount), 0.9, 0
-			e.EmissionDirection = Enum.NormalId.Top
-			e.Parent = q
+			local at, e = Instance.new("Attachment"), Instance.new("ParticleEmitter")
+			at.Parent, e.Parent = q, at
+			Air.fire(e, 1.5)
+			e.Rate *= math.max(0.4, self.fx.amount)
 			q.Parent = self.folder
 			m.ring[#m.ring + 1] = q
 			m.fires = m.fires or {}
@@ -198,7 +195,10 @@ function RUN.Stones(self, m)
 		m.len = m.t + 2.2 -- the stones lie for a moment
 		local at = self:at(m.x, m.z)
 		Audio.one("crash", at)
-		for _, r in m.rocks do self.fx:burst("dust", r[2], V3(0, 1, 0), 26) end
+		for i, r in m.rocks do
+			self.fx:burst("dust", r[2], V3(0, 1, 0), 26)
+			self.fx:mark("Crack", r[2], i * 1.9, i == 1 and 13 or 8, 20)
+		end
 		self.fx:ring(at, rgb(200, 184, 160), m.r * 1.2, 0.5)
 		self.shake(at, 0.9)
 	end

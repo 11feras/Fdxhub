@@ -4,7 +4,6 @@ return function(l, roblox)
 	l.workshop = w
 	local moved = setmetatable({}, { __mode = "k" })
 	pcall(roblox.implementProperty, "Bone", "Transform", function(b) return moved[b] or roblox.CFrame.new() end, function(b, c) moved[b] = c end)
-	pcall(roblox.implementProperty, "BasePart", "LocalTransparencyModifier", function(b) return moved[b] or 0 end, function(b, v) moved[b] = v end)
 	local function opened(o)
 		w.open += 1
 		w.most = math.max(w.most, w.open)

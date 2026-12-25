@@ -6,6 +6,7 @@ local Config = require(script.Parent.Parent.Shared.Config)
 local Heroes = require(script.Parent.Parent.Shared.Heroes)
 local Emblems = require(script.Parent.Parent.Shared.Emblems)
 local Land = require(script.Parent.Land)
+local Air = require(script.Parent.Air)
 local V3, CF, A, rad = Vector3.new, CFrame.new, CFrame.Angles, math.rad
 local M = Enum.Material
 local World = {}
@@ -51,24 +52,10 @@ local function brazier(parent, cf, size)
 	local at = Instance.new("Attachment")
 	at.CFrame = A(0, 0, rad(-90))
 	at.Parent = coal
-	local f = Instance.new("ParticleEmitter")
-	f.Name = "Flame"
-	f.Texture = "rbxasset://textures/particles/fire_main.dds"
-	f.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 214, 130)), ColorSequenceKeypoint.new(0.4, Color3.fromRGB(255, 122, 36)), ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 24, 10)) })
-	f.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.5 * size), NumberSequenceKeypoint.new(0.4, 1.9 * size), NumberSequenceKeypoint.new(1, 0.3 * size) })
-	f.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(0.3, 0.25), NumberSequenceKeypoint.new(1, 1) })
-	f.Lifetime, f.Rate, f.Speed, f.SpreadAngle = NumberRange.new(0.5, 0.95), 26, NumberRange.new(2.6 * size, 4.4 * size), Vector2.new(12, 12)
-	f.Rotation, f.RotSpeed, f.LightEmission, f.LightInfluence = NumberRange.new(0, 360), NumberRange.new(-60, 60), 0.85, 0
-	f.Parent = at
-	local sm = Instance.new("ParticleEmitter")
-	sm.Name = "Smoke"
-	sm.Texture = "rbxasset://textures/particles/smoke_main.dds"
-	sm.Color = ColorSequence.new(Color3.fromRGB(46, 42, 44))
-	sm.Size = NumberSequence.new(1.4 * size, 4.5 * size)
-	sm.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.25, 0.82), NumberSequenceKeypoint.new(1, 1) })
-	sm.Lifetime, sm.Rate, sm.Speed, sm.SpreadAngle = NumberRange.new(2.4, 3.8), 5, NumberRange.new(3, 5), Vector2.new(9, 9)
-	sm.Rotation, sm.RotSpeed = NumberRange.new(0, 360), NumberRange.new(-20, 20)
-	sm.Parent = at
+	local f, sm = Instance.new("ParticleEmitter"), Instance.new("ParticleEmitter")
+	f.Parent, sm.Parent = at, at
+	Air.fire(f, 1.36 * size, 26)
+	Air.smoke(sm, size, Color3.fromRGB(46, 42, 44))
 	local l = Instance.new("PointLight")
 	l.Name, l.Color, l.Range, l.Brightness, l.Shadows = "Fire", Color3.fromRGB(255, 142, 62), 24 * size, 2.6, false
 	l.Parent = coal
@@ -196,11 +183,7 @@ function World.build(bare)
 	-- drifting embers over the ring
 	local air = part(ring, { Name = "Embers", Size = V3(R * 2, 1, R * 2), CFrame = CF(0, -1, 0), Transparency = 1 })
 	local e = Instance.new("ParticleEmitter")
-	e.Texture, e.Name = "rbxasset://textures/particles/sparkles_main.dds", "Drift"
-	e.Color = ColorSequence.new(Color3.fromRGB(255, 176, 90), Color3.fromRGB(255, 70, 20))
-	e.Size = NumberSequence.new(0.16, 0.05)
-	e.Lifetime, e.Rate, e.Speed, e.SpreadAngle = NumberRange.new(4, 8), 26, NumberRange.new(1.5, 4), Vector2.new(35, 35)
-	e.Acceleration, e.LightEmission, e.LightInfluence = V3(0.8, 0.5, 0.3), 1, 0
+	Air.embers(e)
 	e.Parent = air
 
 	-- menu set: a ruined oath hall at night, one dais, two fires
@@ -345,11 +328,12 @@ function World.quality(name)
 	World.level = q
 	local root = workspace:FindFirstChild("OathWorld")
 	if root then
+		Air.dress(root)
 		for _, i in root:GetDescendants() do
 			if i:IsA("ParticleEmitter") then
 				local base = i:GetAttribute("Base") or i.Rate
 				i:SetAttribute("Base", base)
-				i.Rate = base * q.Particles
+				i.Rate = base * (i.Name == "Flame" and math.max(q.Particles, 0.8) or q.Particles) -- a fire is never half out
 			elseif i:IsA("PointLight") then
 				i.Shadows = name == "Ultra"
 				local base = i:GetAttribute("Base") or i.Range

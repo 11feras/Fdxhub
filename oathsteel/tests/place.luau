@@ -29,6 +29,14 @@ local heroes, owned = 0, 0
 local art, models = place:GetService("ServerStorage"):FindFirstChild("OathsteelArt"), root:FindFirstChild("Models")
 local ids = fs.isFile("../dist/models.json") and serde.decode("json", fs.readFile("../dist/models.json")) or {}
 for hero, m in ids do
+	if m.materials then
+		local ms = place:GetService("MaterialService")
+		for base, v in m.materials do
+			local i = assert(ms:FindFirstChild("Oath" .. base), base .. " is not in the place")
+			assert(i.BaseMaterial.Name == base and i.StudsPerTile == v.tile and i.ColorMap == "rbxassetid://" .. v.maps.color and ms[base .. "Name"] == i.Name, base)
+		end
+		continue
+	end
 	-- an uploaded model: every mesh with its size, every look with its pictures
 	local f = assert(models:FindFirstChild(hero), hero .. " is not in the place")
 	if m.pictures then
@@ -46,6 +54,12 @@ for hero, m in ids do
 			for _, k in { "ColorMap", "NormalMap", "RoughnessMap" } do assert(c[k]:find("^rbxassetid://%d+$"), hero .. " " .. k) end
 		end
 	end
+	local fine = f:FindFirstChild("Fine")
+	assert((fine ~= nil) == (m.fine ~= nil), hero .. ": full detail")
+	for k, e in m.fine and m.fine.meshes or {} do assert(#fine[k]:GetChildren() == #(e.bones or {}) and fine[k].MeshId == "rbxassetid://" .. e.id, hero .. " " .. k) end
+	for page, e in m.fine and m.fine.looks or {} do for i, id in e.colours do assert(fine[page .. i].ColorMap == "rbxassetid://" .. id, hero .. " " .. page) end end
+	for k, e in m.kit or {} do assert(f[k].MeshId == "rbxassetid://" .. e.id, hero .. " " .. k) end
+	for k, e in m.looks or {} do assert(f[k]:IsA("SurfaceAppearance") and f[k].ColorMap == "rbxassetid://" .. e.color and (f[k].AlphaMode.Name == "Transparency") == (e.cut == true), hero .. " " .. k) end
 	assert(meshes > 0 and looks >= 1 and (not m.bones or looks == 3), hero .. " is not complete")
 	assert(not (art and art:FindFirstChild(hero)), hero .. " is there twice")
 	owned += 1

@@ -5,6 +5,7 @@
 local Maps = require(script.Parent.Parent.Shared.Maps)
 local World = require(script.Parent.World)
 local Scenery = require(script.Parent.Scenery)
+local Air = require(script.Parent.Air)
 local V3, CF, A, rad = Vector3.new, CFrame.new, CFrame.Angles, math.rad
 local M = Enum.Material
 local rgb = Color3.fromRGB
@@ -51,9 +52,10 @@ function D.light(p, color, range, power)
 end
 -- a real piece when there is one; true when it stands
 function D.real(c, name, at, size)
-	local p = Scenery.piece(name, at, size)
+	local p, leaves = Scenery.piece(name, at, size)
 	if p then p.Parent = c end
-	return p ~= nil
+	if leaves then leaves.Parent = c end
+	return p ~= nil or leaves ~= nil
 end
 local slope, hip, light, real = D.slope, D.hip, D.light, D.real
 
@@ -66,31 +68,14 @@ local function ball(c, at, size, mat, color, more)
 	for k, v in more or {} do p[k] = v end
 	return p
 end
-local function flame(p, size, rate)
-	local at = Instance.new("Attachment")
+local function gas(p, make, ...)
+	local at, e = Instance.new("Attachment"), Instance.new("ParticleEmitter")
+	at.Parent, e.Parent = p, at
 	at.WorldCFrame = CF(p.CFrame.Position)
-	at.Parent = p
-	local f = Instance.new("ParticleEmitter")
-	f.Name, f.Texture = "Flame", "rbxasset://textures/particles/fire_main.dds"
-	f.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, rgb(255, 214, 130)), ColorSequenceKeypoint.new(0.4, rgb(255, 122, 36)), ColorSequenceKeypoint.new(1, rgb(120, 24, 10)) })
-	f.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.1 * size), NumberSequenceKeypoint.new(0.4, 1.4 * size), NumberSequenceKeypoint.new(1, 0.2 * size) })
-	f.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(0.3, 0.25), NumberSequenceKeypoint.new(1, 1) })
-	f.Lifetime, f.Rate, f.Speed, f.SpreadAngle = NumberRange.new(0.4, 0.8), rate or 18, NumberRange.new(2.4 * size, 4 * size), Vector2.new(12, 12)
-	f.Rotation, f.RotSpeed, f.LightEmission, f.LightInfluence = NumberRange.new(0, 360), NumberRange.new(-60, 60), 0.85, 0
-	f.Parent = at
+	make(e, ...)
 end
-local function smoke(p, size, color)
-	local at = Instance.new("Attachment")
-	at.WorldCFrame = CF(p.CFrame.Position)
-	at.Parent = p
-	local s = Instance.new("ParticleEmitter")
-	s.Name, s.Texture, s.Color = "Smoke", "rbxasset://textures/particles/smoke_main.dds", ColorSequence.new(color)
-	s.Size = NumberSequence.new(1.2 * size, 5 * size)
-	s.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.2, 0.72), NumberSequenceKeypoint.new(1, 1) })
-	s.Lifetime, s.Rate, s.Speed, s.SpreadAngle = NumberRange.new(3, 5), 5, NumberRange.new(3 * size, 4.4 * size), Vector2.new(8, 8)
-	s.Rotation, s.RotSpeed, s.Acceleration = NumberRange.new(0, 360), NumberRange.new(-20, 20), V3(0.8, 0, 0.3)
-	s.Parent = at
-end
+local function flame(p, size, rate) gas(p, Air.fire, size, rate) end
+local function smoke(p, size, color) gas(p, Air.smoke, size, color) end
 -- something that Client.Loose lets swing from `top`
 local function hang(top, parts, long, tone) D.swings[#D.swings + 1] = { top, parts, long, tone } end
 -- the swinging things of the map that is open
@@ -254,6 +239,8 @@ end
 
 ---------------------------------------------------------------- Moongarden
 function D.bamboo(c, at, rng, n)
+	local k = rng:NextNumber(0.86, 1.08)
+	if real(c, "Bamboo", at * A(0, rng:NextInteger(0, 1) * math.pi, 0), V3(k, k, k)) then return end
 	for _ = 1, n do
 		local p = at * CF(rng:NextNumber(-1.7, 1.7), 0, rng:NextNumber(-0.7, 0.7)) * A(rad(rng:NextNumber(-5, 5)), rng:NextNumber(0, 6), rad(rng:NextNumber(2, 7)))
 		local h = rng:NextNumber(11, 18)
@@ -272,6 +259,14 @@ function D.hedge(c, s, at, rng)
 	-- the bushes stand along the longer side
 	local long = math.max(s.hx, s.hz)
 	local turn = s.hx < s.hz and A(0, rad(90), 0) or CF()
+	if Scenery.green() then
+		local n = math.round(long * 2 / 3.6)
+		for i = 1, n do
+			local k = rng:NextNumber(0.94, 1.1)
+			real(c, "Bush", at * turn * CF(-long + (i - 0.5) * 2 * long / n, 0.8, rng:NextNumber(-0.12, 0.12)) * A(0, rng:NextInteger(0, 1) * math.pi, 0), V3(k, k, 0.94))
+		end
+		return
+	end
 	local n = math.round(long * 0.95)
 	for i = 1, n do
 		local x = -long + (i - 0.5) * 2 * long / n
@@ -298,7 +293,12 @@ function D.pond(c, s, at, rng)
 		else x, z = -s.hx, s.hz - (t - 4 * s.hx - 2 * s.hz) end
 		part(c, { Size = V3(rng:NextNumber(1.5, 2.3), rng:NextNumber(0.9, 1.6), rng:NextNumber(1.2, 1.7)), CFrame = at * CF(x * 0.95, 0.35, z * 0.93) * A(rng:NextNumber(-0.2, 0.2), rng:NextNumber(0, 3), rng:NextNumber(-0.2, 0.2)), Material = M.Slate, Color = STONE:Lerp(STONE2, rng:NextNumber()) })
 	end
-	for i = 1, 14 do
+	local green = Scenery.green()
+	if green then
+		for i, q in { { -0.5, 0.36 }, { 0.44, -0.30 }, { 0.02, -0.52 } } do real(c, "Lilies", at * CF(q[1] * s.hx, 0.57, q[2] * s.hz) * A(0, i * 2.2, 0), V3(1, 1, 1) * (1.05 - i * 0.08)) end
+		for i, q in { { -0.93, -0.8 }, { -0.98, 0.3 }, { 0.9, 0.86 }, { 0.98, -0.35 }, { 0.3, 0.96 } } do real(c, "Reeds", at * CF(q[1] * s.hx, 0.3, q[2] * s.hz) * A(0, i * 1.7, 0), V3(0.8, rng:NextNumber(0.85, 1.15), 0.8)) end
+	end
+	for i = 1, green and 0 or 14 do
 		local p = at * CF(rng:NextNumber(-0.8, 0.8) * s.hx, 0.58, rng:NextNumber(-0.72, 0.72) * s.hz) * A(0, rng:NextNumber(0, 6), 0)
 		disc(c, p, rng:NextNumber(0.5, 0.95), 0.07, M.LeafyGrass, rgb(70, 112, 64))
 		if i % 3 == 0 then
@@ -379,6 +379,63 @@ function D.incense(c, at)
 	smoke(ash, 0.6, rgb(190, 196, 208))
 end
 
+---------------------------------------------------------------- what grows by itself
+-- Grass at the foot of the walls, straw that looks out of the snow: only where nobody walks, so it hides no feet.
+-- kind: the piece; luck: how much of the ground beside a wall it takes; bare: how far from the middle the paving goes
+local FOOT = { GardenWall = 0.35, Temple = 0.5, Palisade = 0.5, Longhouse = 0.4, Hall = 0.4, Hedge = 0.3, Pond = 1.3, Crates = 0.4, Logs = 0.5, Sled = 0.3 }
+local ROUND = { Tree = 5, Elder = 5, Rock = 6, Lantern = 3, Runestone = 4, Tower = 9, Pavilion = 10 }
+function D.wild(c, g, field, kind, luck, bare)
+	if not Scenery.green() then return 0 end
+	local rng, n = Random.new(23), 0
+	local function put(x, z)
+		if rng:NextNumber() > luck or x * x + z * z < bare * bare or math.abs(x) > g.hx or math.abs(z) > g.hz then return end
+		if field:void(x, z) then return end
+		local near, deep = field:beside(x, z, 0.1)
+		if deep or near and near < 0.15 then return end
+		for _, q in g.zones or {} do if (x - q.x) ^ 2 + (z - q.z) ^ 2 < (q.r + 1) ^ 2 then return end end
+		local k = rng:NextNumber(0.75, 1.3)
+		real(c.root, kind, CF(x, field:height(x, z), z) * A(0, rng:NextNumber(0, 6), 0), V3(k, k * rng:NextNumber(0.85, 1.2), k))
+		n += 1
+	end
+	for _, s in g.solids do
+		if s.pit then continue end
+		if s.r then
+			for i = 1, ROUND[s.p] or 0 do
+				local a = i / ROUND[s.p] * math.pi * 2 + rng:NextNumber(-0.3, 0.3)
+				put(s.x + math.cos(a) * (s.r + 0.7), s.z + math.sin(a) * (s.r + 0.7))
+			end
+		elseif FOOT[s.p] then
+			local at, off = CF(s.x, 0, s.z) * A(0, s.a, 0), FOOT[s.p] + 0.35
+			for _, q in { { s.hx, s.hz, V3(1, 0, 0), V3(0, 0, 1) }, { s.hz, s.hx, V3(0, 0, 1), V3(1, 0, 0) } } do
+				if q[1] < 2 then continue end
+				for _, k in { -1, 1 } do
+					for t = -q[1] + 1, q[1] - 1, 3.1 do
+						local w = at * (q[3] * (t + rng:NextNumber(-1, 1)) + q[4] * k * (q[2] + off + rng:NextNumber(0, 0.5)))
+						put(w.X, w.Z)
+					end
+				end
+			end
+		end
+	end
+	-- and along the edge of the map
+	for _, k in { -1, 1 } do
+		for t = -g.hx + 2, g.hx - 2, 3.4 do put(t + rng:NextNumber(-1, 1), k * (g.hz - 0.7)) end
+		for t = -g.hz + 2, g.hz - 2, 3.4 do put(k * (g.hx - 0.7), t + rng:NextNumber(-1, 1)) end
+	end
+	return n
+end
+-- a creeper on a wall 2 * half studs long. both: seen from both sides; otherwise only from the side it faces
+function D.ivy(c, at, half, both)
+	if not Scenery.green() then return end
+	c.vine = c.vine or Random.new(61)
+	for x = -half + 4, half - 3, 8 do
+		if c.vine:NextNumber() > 0.42 then continue end
+		local turn = both and c.vine:NextNumber() < 0.5 and A(0, math.pi, 0) or CF()
+		local k = c.vine:NextNumber(0.9, 1.35)
+		real(c.root, "Ivy", at * turn * CF(x + c.vine:NextNumber(-1.6, 1.6), 1.5, 0.78), V3(k, k * c.vine:NextNumber(0.9, 1.2), 1))
+	end
+end
+
 ---------------------------------------------------------------- what stands on a whole map
 -- c: the open map as Client.Grounds keeps it (root, rng, hx, hz, cold); field: Shared.Field
 function D.put(c, id, g, field)
@@ -387,6 +444,8 @@ function D.put(c, id, g, field)
 		local d, deep = field:beside(x, z, r)
 		return not d and not deep
 	end
+	if id == "Frosthold" then D.wild(c, g, field, "Hay", 0.34, g.zones and 24 or 23)
+	elseif g.zones then D.wild(c, g, field, "Grass", 0.62, 22) end
 	if id == "Frosthold" then
 		if g.zones then
 			ship(root, CF(-134, -1.6, 11) * A(0, rad(8), 0))

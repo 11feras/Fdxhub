@@ -9,6 +9,7 @@ local abs, max, min, clamp = math.abs, math.max, math.min, math.clamp
 local M = Enum.Material
 local rgb = Color3.fromRGB
 
+local Air = require(script.Parent.Air)
 local Loose = {}
 Loose.__index = Loose
 
@@ -406,13 +407,20 @@ function Loose:print(pos, yaw, left, size)
 	self.pi = self.pi % 56 + 1
 	local q = self.prints[self.pi]
 	if not q then
-		q = { part = part(self.folder, { Name = "Print", CastShadow = false, Shape = Enum.PartType.Cylinder, Material = soft.mat or M.Snow, Color = soft.color }) }
+		-- a drawn footprint, or a plain dent where the place has no pictures
+		local mark = Air.mark(self.folder, "Print")
+		q = { mark = mark, part = mark and mark[1] or part(self.folder, { Name = "Print", CastShadow = false, Shape = Enum.PartType.Cylinder, Material = soft.mat or M.Snow, Color = soft.color }) }
 		self.prints[self.pi] = q
 	end
 	size = size or 1
 	local floor = self.height(pos.X, pos.Z)
 	if not floor then return end
 	q.t, q.life = 0, soft.life
+	if q.mark then
+		q.mark[2].Color3, q.mark[2].Transparency, q.clear = soft.color, 0.1, 0.1
+		Air.lay(q.mark, pos.X, floor + 0.05 + self.pi * 0.0004, pos.Z, yaw + (left and 0.12 or -0.12), 0.78 * size, 1.56 * size)
+		return
+	end
 	q.part.Size = V3(0.03, 0.62 * size, 1.25 * size)
 	q.part.CFrame = CF(pos.X, floor + 0.05, pos.Z) * A(0, yaw + (left and 0.12 or -0.12), 0) * A(0, 0, rad(90))
 	q.part.Transparency = soft.clear
@@ -463,7 +471,8 @@ function Loose:step(dt, eye)
 	for _, q in self.prints do
 		if q.t < q.life then
 			q.t = q.t + dt
-			q.part.Transparency = q.clear + (1 - q.clear) * clamp((q.t / q.life - 0.6) / 0.4, 0, 1)
+			local seen = q.mark and q.mark[2] or q.part
+			seen.Transparency = q.clear + (1 - q.clear) * clamp((q.t / q.life - 0.6) / 0.4, 0, 1)
 		end
 	end
 end

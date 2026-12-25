@@ -87,7 +87,12 @@ return function(o)
 		assert(#parts == #frames, "BulkMoveTo needs a frame for every part")
 		for i, p in parts do p.CFrame = frames[i] end
 	end)
-	prop("Attachment", "RigWorld", function(i) return roblox.CFrame.new() end, function() end)
+	-- where an attachment is in the world (WorldCFrame)
+	local function base(i) return i.Parent and i.Parent:IsA("BasePart") and i.Parent.CFrame or roblox.CFrame.new() end
+	-- how far a part is faded for this player alone (LocalTransparencyModifier): never saved, 0 at first
+	local faded = setmetatable({}, { __mode = "k" })
+	prop("BasePart", "RigFade", function(i) return faded[i] or 0 end, function(i, v) faded[i] = v end)
+	prop("Attachment", "RigWorld", function(i) return base(i) * i.CFrame end, function(i, v) i.CFrame = base(i):ToObjectSpace(v) end)
 
 	------------------------------------------------ the data model
 	local game = Inst.new("DataModel")
@@ -239,20 +244,26 @@ return function(o)
 	function TweenService.Create(_, i, info, goal)
 		l.tweens += 1
 		for k in goal do local _ = i[k] end
-		return { Play = function()
+		local mine
+		return { Cancel = function()
+			local at = mine and table.find(active, mine)
+			if at then table.remove(active, at) end
+		end, Play = function()
 			local from = {}
 			for k in goal do from[k] = i[k] end
 			for j = #active, 1, -1 do
 				local t = active[j]
 				if t.i == i then for k in goal do t.goal[k] = nil end end
 			end
-			table.insert(active, { i = i, t = 0, len = info[1] or 1, from = from, goal = table.clone(goal) })
+			mine = { i = i, t = -(info[6] or 0), len = info[1] or 1, from = from, goal = table.clone(goal) }
+			table.insert(active, mine)
 		end }
 	end
 	local function tweens(dt)
 		for j = #active, 1, -1 do
 			local t = active[j]
 			t.t += dt
+			if t.t < 0 then continue end -- it waits first
 			local u = math.min(1, t.t / t.len)
 			local e = 1 - (1 - u) ^ 2
 			for k, g in t.goal do t.i[k] = mix(t.from[k], g, u >= 1 and 1 or e) end
@@ -347,7 +358,7 @@ return function(o)
 		for _, n in fs.readDir(ROOT .. dir) do
 			local p = dir .. "/" .. n
 			if fs.isDir(ROOT .. p) then scan(p)
-			elseif n:match("%.luau$") then sources[p:gsub("%.luau$", "")] = fs.readFile(ROOT .. p):gsub("AbsoluteSize", "RigSize"):gsub("AbsolutePosition", "RigPosition"):gsub("CurrentCamera", "RigCamera"):gsub("WorldCFrame", "RigWorld"):gsub("l%.ImageContent = (%a+)", 'l:SetAttribute("Fixed", %1.opaque ~= nil)') end
+			elseif n:match("%.luau$") then sources[p:gsub("%.luau$", "")] = fs.readFile(ROOT .. p):gsub("AbsoluteSize", "RigSize"):gsub("AbsolutePosition", "RigPosition"):gsub("CurrentCamera", "RigCamera"):gsub("WorldCFrame", "RigWorld"):gsub("LocalTransparencyModifier", "RigFade"):gsub("l%.ImageContent = (%a+)", 'l:SetAttribute("Fixed", %1.opaque ~= nil)') end
 		end
 	end
 	for _, d in { "ReplicatedStorage", "ServerScriptService", "StarterPlayer", "ReplicatedFirst" } do scan(d) end

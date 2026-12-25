@@ -222,7 +222,7 @@ function LAND.Frosthold(S, g, field, rng, paved)
 	end)
 end
 function LAND.Moongarden(S, g, field, rng, paved)
-	S:colours({ [M.LeafyGrass] = rgb(70, 94, 64), [M.Rock] = rgb(84, 88, 98), [M.Pavement] = rgb(124, 126, 132), [M.Limestone] = rgb(146, 146, 150), [M.Ground] = rgb(74, 74, 58) })
+	S:colours({ [M.LeafyGrass] = rgb(84, 104, 76), [M.Rock] = rgb(84, 88, 98), [M.Pavement] = rgb(124, 126, 132), [M.Limestone] = rgb(146, 146, 150), [M.Ground] = rgb(74, 74, 58) })
 	local T = S.T
 	T.WaterColor, T.WaterReflectance, T.WaterTransparency, T.WaterWaveSize, T.WaterWaveSpeed = rgb(22, 48, 62), 1, 0.4, 0.06, 5
 	if field then
