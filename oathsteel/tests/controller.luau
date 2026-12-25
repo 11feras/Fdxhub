@@ -84,7 +84,7 @@ end
 l.down("ButtonL2") l.stick(1, 0, 1) l.run(0.1) table.clear(sent) tap("ButtonX") l.stick(1, 0, 0) l.run(0.5)
 assert(table.concat(sent, " ") == "bash", "stick up and break gives " .. table.concat(sent, " "))
 -- the right stick pulled down and kept there is the full guard; the side chosen before stays
-l.stick(2, -1, 0) l.run(0.05) l.stick(2, 0, 0) l.run(0.05) table.clear(sent)
+l.run(1.2) l.stick(2, -1, 0) l.run(0.05) l.stick(2, 0, 0) l.run(0.05) table.clear(sent)
 l.stick(2, 0.05, -1) l.run(0.3)
 assert(table.concat(sent, " ") == "full" and input.guard == 2, "stick down gives " .. table.concat(sent, " "))
 assert(me.stance and me.stance.id == me.hero.full, "the server does not see the full guard")
