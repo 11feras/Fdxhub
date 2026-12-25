@@ -311,19 +311,21 @@ function PAGES.Story(self, p)
 	self.sel.step = math.clamp(self.sel.step or cleared + 1, 1, math.min(cleared + 1, #Story.Steps))
 	for c, ch in Story.Chapters do
 		local open = cleared + 1 >= ch.first
-		local card = new("Frame", { Size = UDim2.new(1, 0, 0, 88), BackgroundColor3 = C.raised, BackgroundTransparency = 0.55, LayoutOrder = 5 + c, Parent = p }, { Ui.corner(3) })
+		local card = new("Frame", { Size = UDim2.new(1, 0, 0, 100), BackgroundColor3 = C.raised, BackgroundTransparency = 0.55, LayoutOrder = 5 + c, Parent = p }, { Ui.corner(3) })
 		Ui.text({ Position = UDim2.fromOffset(10, 5), Size = UDim2.new(1, -20, 0, 24), Text = c .. ".  " .. ch.En, FontFace = Ui.Title, TextSize = 18, TextColor3 = open and FAC[ch.faction]:Lerp(C.white, 0.3) or C.dim, TextXAlignment = LEFT, TextWrapped = false, Parent = card })
 		for n, s in ch.steps do
 			local i = s.index
 			local can, done = i <= cleared + 1, i <= cleared
-			local foe = s.foes[1].hero == "mirror" and "YOUR SHADOW" or Heroes.ById[s.foes[1].hero].En
-			local b = Ui.button({ Size = UDim2.new(0.5, -12, 0, 48), Position = UDim2.new((n - 1) * 0.5, 8, 0, 33), text = can and foe or "LOCKED", sub = done and "WON" or can and "FIGHT" or "Win the fight before", key = "step" .. i, small = true, Parent = card, onClick = function()
+			local foe = s.stand and "SURVIVE" or s.friends and "2 AGAINST 2" or #s.foes > 1 and "1 AGAINST 2" or s.foes[1].hero == "mirror" and "YOUR SHADOW" or Heroes.ById[s.foes[1].hero].En
+			local w = 1 / #ch.steps
+			local b = Ui.button({ Size = UDim2.new(w, -10, 0, 60), Position = UDim2.new((n - 1) * w, 5, 0, 33), text = can and s.En or "LOCKED", sub = done and "WON" or can and (s.boss and "BOSS: " .. foe or foe) or s.boss and "BOSS" or "MISSION " .. n, key = "step" .. i, small = true, Parent = card, onClick = function()
 				if not can then return end
 				Audio.ui("click")
 				self.sel.step = i
 				self:refresh()
 			end })
-			b.Main.TextSize = 13
+			b.Main.TextSize = 12
+			if s.boss and can and not done then b.Sub.TextColor3 = C.red end
 			Ui.mark(b, self.sel.step == i, FAC[ch.faction])
 			if done then b.Sub.TextColor3 = C.green end
 			if not can then Ui.lock(b) end
@@ -471,7 +473,7 @@ function Menu:refresh(top)
 	if self.section == "Story" and top then
 		-- keep the chosen chapter in sight on short screens
 		local s = Story.Steps[self.sel.step or 1]
-		task.defer(function() self.page.CanvasPosition = Vector2.new(0, s.chapter >= 3 and 190 + (s.chapter - 1) * 96 or 0) end)
+		task.defer(function() self.page.CanvasPosition = Vector2.new(0, s.chapter >= 3 and 228 + (s.chapter - 1) * 108 or 0) end)
 	end
 	if not self.busy then self:waiting(nil) end
 	local r = self.prof
@@ -654,7 +656,7 @@ function Menu:card(r, request)
 	local box = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(math.min(r.tally and 700 or 540, self.layer.w - 40), (dial and 264 + Ui.StrengthHeight or 252) + (list > 0 and list - 38 or 0)), BackgroundColor3 = C.panel, BackgroundTransparency = 0.03, ZIndex = 21, Parent = cover }, { Ui.corner(6), Ui.stroke(r.won and C.gold or C.line, 2, 0) })
 	local title = train and "YOU ARE READY" or r.draw and "DRAW" or r.won and "VICTORY" or "DEFEAT"
 	local sub = train and "Now try a real duel against a weak bot." or ended and "The story is over. The oath is whole again."
-		or story and (r.won and Story.Chapters[Story.Steps[story].chapter].En or "Every try makes this enemy a little weaker. Go again.")
+		or story and (r.won and (Story.Steps[story].boss and "Chapter complete: " .. Story.Chapters[Story.Steps[story].chapter].En or Story.Steps[story].En) or "Every try makes this enemy a little weaker. Go again.")
 		or ("%d : %d"):format(r.score[1], r.score[2])
 	if r.tally then self:tally(box, r) end
 	Ui.text({ Position = UDim2.fromOffset(20, r.tally and 8 or 20), Size = UDim2.new(1, -40, 0, 56), Text = title, FontFace = Ui.Title, TextSize = 50, TextColor3 = r.won and C.gold or C.text, ZIndex = 22, Parent = box })
@@ -664,7 +666,7 @@ function Menu:card(r, request)
 	end
 	local nextStep = story and r.won and story < #Story.Steps and story + 1
 	local acts = {}
-	if nextStep then acts[#acts + 1] = { "NEXT FIGHT", function() self.section, self.sel.step = "Story", nextStep self:refresh() self:tell(nextStep) end }
+	if nextStep then acts[#acts + 1] = { "NEXT MISSION", function() self.section, self.sel.step = "Story", nextStep self:refresh() self:tell(nextStep) end }
 	elseif train then acts[#acts + 1] = { "FIRST DUEL", function() self.sel.mode, self.sel.online = "Duel", false self:open("Play") self:start() end }
 	elseif request and not ended then
 		acts[#acts + 1] = { "AGAIN", function()

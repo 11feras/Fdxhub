@@ -372,7 +372,8 @@ function on.match(self, m)
 	self.state = "match"
 	self.team = m.roster[m.you].team
 	self.score = m.score
-	World.mood(map.mood)
+	local step = self:chapter()
+	World.mood(step and Story.Chapters[step.chapter].mood or map.mood)
 	if self.low then World.quality("Low") end
 	for i, r in m.roster do
 		local rig = rigs[i]
@@ -439,6 +440,10 @@ function on.enter(self, m)
 	self:intro(m.round, math.max(1.6, m.intro))
 end
 
+-- the story step that is being played, if any
+function Core:chapter()
+	return self.mode == "Story" and self.request and Story.Steps[self.request.story] or nil
+end
 function Core:intro(round, time)
 	self.phase, self.left = "intro", self.dominion and Config.Dominion.TimeLimit or Config.RoundTime
 	self.aim, self.aimT, self.foe = nil, -9, nil
@@ -452,9 +457,10 @@ function Core:intro(round, time)
 	self.input.guard = 0
 	self.input:setGuard(1)
 	self.cam:cut(self.dominion and "march" or round == 1 and "intro" or "duel")
-	local step = self.mode == "Story" and self.request and Story.Steps[self.request.story]
+	local step = self:chapter()
 	if step then
-		self.hud:banner(Story.Chapters[step.chapter].En:upper(), "CHAPTER " .. step.chapter, Ui.C.gold, time - 1.4)
+		self.hud:banner(step.En, ("CHAPTER %d: %s"):format(step.chapter, Story.Chapters[step.chapter].En), Ui.C.gold, time - 1.4)
+		self.hud:goal(step.boss and "BOSS" or step.stand and "SURVIVE" or step.friends and "TOGETHER" or "MISSION")
 	elseif self.mode == "Training" then
 		self.hud:banner("TRAINING", "Follow the card at the top", Ui.C.gold, time - 1.4)
 	elseif self.dominion then
@@ -485,7 +491,8 @@ end
 function on.fight(self, m)
 	self.phase, self.left = "fight", m.time
 	self.cam.mode = "duel"
-	self.hud:banner("FIGHT!", self.dominion and "Run to a zone and stand in it" or nil, Ui.C.gold, self.dominion and 1.8 or 0.8)
+	local step = self:chapter()
+	self.hud:banner(step and step.stand and "SURVIVE!" or "FIGHT!", self.dominion and "Run to a zone and stand in it" or step and Story.goal(step) or nil, Ui.C.gold, (self.dominion or step) and 1.8 or 0.8)
 	Audio.drum(true)
 	Audio.music("fight")
 	-- newcomers keep the list of buttons on the screen; everyone else sees it for a moment
@@ -529,6 +536,16 @@ function Core:honour(team)
 end
 function on.roundEnd(self, m) ending(self, m, false) end
 function on.result(self, m) ending(self, m, true) end
+-- half the health of a boss is gone
+function on.rage(self, m)
+	local r = self.rigs[m.slot]
+	if not r then return end
+	self.hud:banner(self.roster[m.slot].name:upper(), "ENRAGED", Ui.C.red, 1.6)
+	self:speak(m.slot, "cry")
+	self.cam:shake(0.7)
+	self.fx:ring(r.pos, Color3.fromRGB(255, 90, 40), 16, 0.7)
+	Audio.drum(true)
+end
 function on.queued(self) self.menu:waiting("SEARCHING...  PRESS TO CANCEL") end
 function on.lobby(self, m)
 	local r = self.result
@@ -698,6 +715,7 @@ local function between(a, b, u) return chest(a):Lerp(chest(b), u or 0.5) end
 local function mine(self, e) return e.id == self.you or e.by == self.you or e.on == self.you end
 local function moveOf(r, e) return r.hero.moves[r.hero.moveIds[e.move or 0]] end
 
+local WOOD = { Wukong = true } -- a staff knocks where a blade cuts
 function fxOn.start(self, e, r)
 	local m = moveOf(r, e)
 	-- a battle cry on some of the strongest blows, a grunt on the others
@@ -763,7 +781,7 @@ function fxOn.hit(self, e, v, by)
 		self.fx:burst("spark", at, dir, heavy and 9 or 5)
 		local lean = e.dir == 2 and 0.95 or e.dir == 3 and -0.95 or 0.12
 		self.fx:cut(at, dir, lean, heavy and 6.4 or 4, m and m.burn and FIRE or nil)
-		Audio.hurt(heavy, at)
+		if WOOD[by.hero.id] then Audio.thud(heavy, at) else Audio.hurt(heavy, at) end
 	end
 	if m and m.burn then self.fx:burst("fire", at, dir, 14) self.fx:flash(at, FIRE, 5, 0.3) Audio.one("fire", at) end
 	if v.hero.faction ~= "Rime" and by.hero.faction == "Rime" and heavy then self.fx:burst("frost", at, dir, 12) end
@@ -798,7 +816,8 @@ function fxOn.block(self, e, v, by)
 	local at = between(v, by, 0.42) + V3(0, 0.6, 0)
 	self.fx:burst("spark", at, chest(by) - chest(v) + V3(0, 1.5, 0), e.heavy and 20 or 12)
 	self.fx:flash(at, STEEL, e.heavy and 3.5 or 2, 0.12)
-	Audio.block(e.heavy, at)
+	Audio.block(e.heavy, at, WOOD[by.hero.id] or WOOD[v.hero.id])
+	if e.heavy and math.random() < 0.4 then Audio.grunt(v.hero.id, "effort", at) end
 	by.rig:hitstop(0.04)
 	v.rig:hitstop(0.04)
 	local along, across = blow(e, v, by)

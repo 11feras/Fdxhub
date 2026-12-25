@@ -172,6 +172,8 @@ function Hud:score(score, round)
 	if round and not self.single then self.roundText.Text = "ROUND " .. round end
 end
 
+-- what kind of fight this is, under the clock
+function Hud:goal(text) self.roundText.Text = text end
 -- low = lower third of the screen, so it never covers the winner's face
 function Hud:banner(text, sub, color, time, low)
 	self.bannerId = (self.bannerId or 0) + 1

@@ -66,7 +66,7 @@ local function randomHero(seats)
 	return #free > 0 and free[rng:NextInteger(1, #free)] or Heroes.List[rng:NextInteger(1, #Heroes.List)].id
 end
 
--- one of the wishes, or any battlefield that fits; the story and the training keep to the first one
+-- one of the wishes, or any battlefield that fits; the training keeps to the first one, the story goes where the chapter is
 local function pickMap(modeName, people)
 	local wishes = {}
 	for _, p in people do if Maps.fits(p.map, modeName) then wishes[#wishes + 1] = p.map end end
@@ -81,6 +81,10 @@ local function open(modeName, people, level, foe)
 	local own = people[1]
 	if modeName == "Story" then
 		local lost = losses[own.player]
+		for _, f in Story.friends(own.story, level) do
+			f.team = 1
+			seats[#seats + 1] = f
+		end
 		for _, f in Story.foes(own.story, own.hero, own.skin, lost and lost.step == own.story and lost.n, level) do
 			f.team = 2
 			seats[#seats + 1] = f
@@ -92,7 +96,8 @@ local function open(modeName, people, level, foe)
 		seats[#seats + 1] = { hero = (#seats == 1 and foe) or randomHero(seats), skin = rng:NextInteger(1, 3), level = level }
 	end
 	nextId = nextId + 1
-	local m = Match.new(nextId, modeName, seats, net, pickMap(modeName, people))
+	local step = modeName == "Story" and Story.Steps[own.story]
+	local m = Match.new(nextId, modeName, seats, net, step and Story.Chapters[step.chapter].map or pickMap(modeName, people), step and step.stand)
 	m.story = own.story
 	matches[nextId] = m
 	for _, p in people do matchOf[p.player] = m end

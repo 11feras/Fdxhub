@@ -24,8 +24,8 @@ local function fieldOf(ground)
 end
 
 -- seats: { {player=Player?, hero, skin, level, team?, power?, wrath?, name?}, ... }; without a team
--- they are filled 1,2,1,2...
-function Match.new(id, modeName, seats, net, map)
+-- they are filled 1,2,1,2... stand: the first team wins by staying alive for that many seconds
+function Match.new(id, modeName, seats, net, map, stand)
 	local mode = Config.Modes[modeName]
 	map = Maps.fits(map, modeName) and map or Maps.of(modeName)[1]
 	local ground = Maps.ground(map, modeName)
@@ -33,7 +33,7 @@ function Match.new(id, modeName, seats, net, map)
 	local self = setmetatable({
 		id = id, mode = mode, modeName = modeName, net = net, seats = seats, bots = {}, slots = {}, fighters = {}, map = map, ground = ground,
 		score = { 0, 0 }, round = 0, phase = "intro", clock = 0, acc = 0, snap = 0, time = 0, over = false, sent = 0,
-		sim = Sim.new({ field = fieldOf(ground), sight = dominion and Config.Dominion.Sight or nil, revives = mode.Size > 1 }),
+		sim = Sim.new({ field = fieldOf(ground), sight = dominion and Config.Dominion.Sight or nil, revives = mode.Size > 1 }), stand = stand or nil,
 	}, Match)
 	if dominion then
 		self.dom = Dominion.new(self.sim, ground, os.time() * 7 + id * 131)
@@ -161,6 +161,28 @@ function Match:alive(team)
 	return n, hp
 end
 
+-- a boss with half its health gone breaks free in a rage and fights a step harder from then on
+function Match:rage()
+	for _, seat in self.seats do
+		local f = seat.boss and not seat.raged and self.sim.f[seat.id]
+		if f and not f.dead and f.hp <= f.maxHp * 0.5 then
+			if f.wrathT > 0 then
+				seat.raged = true
+				for _, b in self.bots do
+					if b.id == seat.id then
+						b:setStrength(math.min(10, b.level + 1))
+						BotBrain.shape(f, b.level)
+					end
+				end
+				self:send("rage", { slot = seat.slot })
+			else
+				f.wrath = 100
+				self.sim:press(seat.id, "wrath")
+			end
+		end
+	end
+end
+
 function Match:executing()
 	for _, f in self.fighters do
 		if f.st == Config.State.Execute or f.exec then return true end
@@ -222,7 +244,7 @@ function Match:tick(dt)
 	if self.phase == "intro" then
 		if self.clock <= 0 then
 			self.sim.frozen = false
-			self.phase, self.clock = "fight", self.dom and Config.Dominion.TimeLimit or Config.RoundTime
+			self.phase, self.clock = "fight", self.dom and Config.Dominion.TimeLimit or self.stand or Config.RoundTime
 			self:send("fight", { time = self.clock })
 		end
 	elseif self.phase == "fight" and self.dom then
@@ -235,7 +257,9 @@ function Match:tick(dt)
 		if (a == 0 or b == 0) and not self:executing() then
 			self:endRound(a > 0 and 1 or b > 0 and 2 or 0)
 		elseif self.clock <= 0 and not self:executing() then
-			self:endRound(ha > hb and 1 or hb > ha and 2 or 0)
+			self:endRound((self.stand or ha > hb) and 1 or hb > ha and 2 or 0)
+		else
+			self:rage()
 		end
 	elseif self.phase == "roundEnd" and self.clock <= 0 then
 		if self.final then

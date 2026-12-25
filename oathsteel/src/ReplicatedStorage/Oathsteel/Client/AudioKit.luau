@@ -100,7 +100,14 @@ function AudioKit.swing(class, heavy, pos)
 	local r = WEIGHT[class] or 1
 	play(heavy and "lunge" or "slash", { pos = pos, vol = heavy and 0.5 or 0.38, rate = r * (heavy and 0.8 or 1.1), high = -4 })
 end
-function AudioKit.block(heavy, pos)
+-- staff: hard wood took the blow, so it knocks instead of ringing
+function AudioKit.block(heavy, pos, staff)
+	if staff then
+		play("collide", { pos = pos, vol = heavy and 0.85 or 0.6, rate = heavy and 1.35 or 1.7, low = 4, high = -4 })
+		play("click", { pos = pos, vol = 0.7, rate = heavy and 0.42 or 0.55, low = 4 })
+		play("draw", { pos = pos, vol = 0.2, rate = 2.1, cut = 0.14 })
+		return
+	end
 	play("draw", { pos = pos, vol = 0.5, rate = 1.9, cut = 0.22, high = 3 })
 	play("hit", { pos = pos, vol = heavy and 0.75 or 0.5, rate = heavy and 0.75 or 1.05 })
 	play("collide", { pos = pos, vol = heavy and 0.6 or 0.32, rate = heavy and 0.8 or 1.2, low = 3 })
@@ -121,10 +128,33 @@ function AudioKit.hurt(heavy, pos)
 	play("wet", { pos = pos, vol = heavy and 0.55 or 0.35, rate = heavy and 0.75 or 1.05, high = -8 })
 	play("hit", { pos = pos, vol = heavy and 0.8 or 0.5, rate = heavy and 0.55 or 0.8, low = 5, high = -6 })
 end
+-- the thud of a staff on a body
+function AudioKit.thud(heavy, pos)
+	play("collide", { pos = pos, vol = heavy and 0.8 or 0.5, rate = heavy and 0.75 or 1.05, low = 6, high = -8 })
+	play("land", { pos = pos, vol = heavy and 0.6 or 0.35, rate = heavy and 0.9 or 1.25, low = 4 })
+	play("click", { pos = pos, vol = 0.4, rate = 0.5 })
+end
+-- one footfall cut from the walking loop. How the ground answers: rate, bass, treble, loudness
+local M = Enum.Material
+local GROUND = {
+	stone = { 0.9, 3, -3, 1 }, snow = { 0.62, 5, -14, 1.15 }, grass = { 0.72, 2, -10, 0.9 }, wood = { 0.78, 8, -5, 1.2 },
+}
+local UNDER = {
+	[M.Snow] = "snow", [M.Ice] = "stone", [M.Glacier] = "stone", [M.Grass] = "grass", [M.LeafyGrass] = "grass", [M.Ground] = "grass", [M.Mud] = "grass",
+	[M.Sand] = "snow", [M.Wood] = "wood", [M.WoodPlanks] = "wood",
+}
+-- what lies under a foot
+function AudioKit.under(pos)
+	local ok, hit = pcall(function() return workspace:Raycast(pos + Vector3.new(0, 1.5, 0), Vector3.new(0, -5, 0)) end)
+	return ok and hit and UNDER[hit.Material] or "stone"
+end
 function AudioKit.step(pos, run)
-	-- one footfall cut from the walking loop, over stone
-	play("steps", { pos = pos, vol = run and 0.3 or 0.16, rate = run and 0.95 or 0.85, from = rng:NextInteger(0, 5) * 0.36, cut = 0.2, vary = 0.12, low = 3, high = -3 })
-	if run then play("cloth", { pos = pos, vol = 0.06, rate = 1.6, cut = 0.2 }) end
+	local kind = AudioKit.under(pos)
+	local g = GROUND[kind]
+	play("steps", { pos = pos, vol = (run and 0.3 or 0.16) * g[4], rate = g[1] * (run and 1.05 or 0.95), from = rng:NextInteger(0, 5) * 0.36, cut = 0.2, vary = 0.12, low = g[2], high = g[3] })
+	-- armour moves with every step; dry snow and grass add a rustle of their own
+	if run or kind == "snow" or kind == "grass" then play("cloth", { pos = pos, vol = run and 0.08 or 0.05, rate = kind == "snow" and 2.2 or 1.6, cut = 0.16 }) end
+	if run then play("draw", { pos = pos, vol = 0.03, rate = 2.6, cut = 0.08, high = 4 }) end
 end
 function AudioKit.one(kind, pos)
 	if kind == "dodge" then play("cloth", { pos = pos, vol = 0.35, rate = 1.35, cut = 0.35 }) play("slash", { pos = pos, vol = 0.12, rate = 0.7, high = -8 })
@@ -215,7 +245,8 @@ local function speaker(heroId, kind)
 			out.Parent = folder
 		end
 		local t = Instance.new("AudioTextToSpeech")
-		t.Text, t.VoiceId, t.Pitch, t.Speed, t.Volume = L[kind], Voices.of(heroId), L.pitch, L.speed, 1.6
+		pcall(function() t.AutoLocalize = false end) -- the words are already in the right language
+		t.Text, t.VoiceId, t.Pitch, t.Speed, t.Volume = L.own[kind], Voices.of(heroId), L.pitch, L.speed, 1.6
 		t.Parent = folder
 		local w = Instance.new("Wire")
 		w.SourceInstance, w.TargetInstance = t, out
@@ -232,17 +263,37 @@ local function speaker(heroId, kind)
 	end)
 	return speech[key]
 end
+-- Roblox reads about six lines a minute for each player, so the lines that are heard first are asked for first
+local asked, RANK = {}, { intro = 1, cry = 2, kill = 3, wrath = 4 }
+local function patience()
+	local now = os.clock()
+	while asked[1] and now - asked[1] > 62 do table.remove(asked, 1) end
+	return #asked >= 6 and 62 - (now - asked[1]) or 0
+end
 function AudioKit.warm(heroId)
 	if speechOff or not Voices.of(heroId) then return end
 	for _, k in Voices.Kinds do
-		if not Voices.recorded(heroId, k) then queue[#queue + 1] = { heroId, k } end
+		if not Voices.recorded(heroId, k) and speech[heroId .. k] == nil then queue[#queue + 1] = { heroId, k, #queue } end
 	end
+	table.sort(queue, function(a, b)
+		local x, y = RANK[a[2]], RANK[b[2]]
+		return x < y or x == y and a[3] < b[3]
+	end)
 	if working then return end
 	working = true
 	task.spawn(function()
 		while #queue > 0 and not speechOff do
+			local rest = patience()
+			if rest > 0 then
+				task.wait(math.min(rest, 5)) -- somebody else's first words may come in between
+				continue
+			end
 			local q = table.remove(queue, 1)
-			speaker(q[1], q[2])
+			if speech[q[1] .. q[2]] == nil then
+				asked[#asked + 1] = os.clock()
+				speaker(q[1], q[2])
+				task.wait(0.3)
+			end
 		end
 		table.clear(queue)
 		working = false

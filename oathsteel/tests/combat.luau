@@ -511,23 +511,28 @@ end
 
 T["story data is complete and scales"] = function()
 	local Story = require(Shared.Story)
-	assert(#Story.Steps == 11, "steps")
+	assert(#Story.Steps == 17, "steps")
 	for i, s in Story.Steps do
 		for _, l in s.before do assert(l[1] == "narrator" or l[1] == "you" or l[1] == "shadow" or Heroes.ById[l[1] ], "speaker in step " .. i) end
 		for _, l in s.after do assert(l[1] == "narrator" or l[1] == "you" or l[1] == "shadow" or Heroes.ById[l[1] ], "speaker after step " .. i) end
+		assert(s.En and #Story.goal(s) > 0, "name and goal of step " .. i)
+		local ch = Story.Chapters[s.chapter]
+		assert(require(Shared.Maps).fits(ch.map, "Story"), "battlefield of chapter " .. s.chapter)
+		assert((s.boss or false) == (i == ch.last), "a chapter ends with its boss")
+		for _, f in Story.friends(i, 3) do assert(Heroes.ById[f.hero], "friend of step " .. i) end
 		local a, b = Story.foes(i, "Wukong", 3)[1], Story.foes(i, "Wukong", 3, 9)[1]
 		assert(Heroes.ById[a.hero] and a.skin >= 1 and a.skin <= 3, "foe of step " .. i)
 		assert(math.abs(b.power / a.power - 0.6) < 0.001, "mercy is capped")
 		for n = 1, 10 do local v = Story.foes(i, "Wukong", 1, 0, n)[1].level assert(v >= 1 and v <= 10, "strength of step " .. i) end
 	end
-	assert(Story.foes(11, "Saltcrow", 1)[1].hero == "Saltcrow", "last foe is the player's shadow")
+	assert(Story.foes(17, "Saltcrow", 1)[1].hero == "Saltcrow", "last foe is the player's shadow")
 end
 T["requests are checked"] = function()
 	local Guard = require(game:GetService("ServerScriptService").OathsteelServer.Guard)
 	local ok = { mode = "Story", story = 3, hero = "Wukong", skin = 1, level = 2, online = true }
 	local r = Guard.request(ok)
 	assert(r and r.story == 3 and r.online == false, "story is never matched online")
-	for _, bad in { 0, 12, 1.5, 0 / 0, math.huge, "3", {} } do
+	for _, bad in { 0, 18, 1.5, 0 / 0, math.huge, "3", {} } do
 		local c = table.clone(ok)
 		c.story = bad
 		assert(Guard.request(c) == nil, "accepted story " .. tostring(bad))

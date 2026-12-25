@@ -134,7 +134,7 @@ elseif what == "story" then
 	assert(l.run(200, function() return c.state == "menu" end), "the story fight did not end")
 	l.tick = nil
 	l.run(1.5) shot("after") print(table.concat(l.texts(), "|"):sub(1, 400))
-	for _ = 1, 14 do if l.find("NEXT FIGHT") or l.find("AGAIN") then break end tap("ButtonA") l.run(0.6) end
+	for _ = 1, 14 do if l.find("NEXT MISSION") or l.find("AGAIN") then break end tap("ButtonA") l.run(0.6) end
 	shot("card") print(table.concat(l.texts(), "|"):sub(1, 400))
 	tap("ButtonA") l.run(1.5)
 	shot("next") print("state", c.state, table.concat(l.texts(), "|"):sub(1, 300))

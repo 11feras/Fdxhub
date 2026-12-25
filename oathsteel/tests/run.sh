@@ -12,8 +12,9 @@ python3 ../tools/uploads.py test > /dev/null
 for m in still broken uploaded; do run "$m" lune run art.luau "$m" & done
 for m in pause training lock unplug; do run "$m" lune run modes.luau "$m" & done; wait
 run controller lune run controller.luau & run controllerx lune run controller.luau xbox &
+for k in 0 1 2; do run "story$k" lune run story.luau 5 2 4 $k 3 & done; wait
 for m in story brawl rematch queue slow; do run "$m" lune run modes.luau "$m" & done; wait
 run dominion lune run modes.luau dominion 5 & run dominion7 lune run modes.luau dominion 7 & run frontfold lune run front.luau fold Moongarden 5 & run frontphone lune run front.luau phone Frosthold 4 & wait
 for g in "Frosthold Dominion" "Frosthold Duel" "Moongarden Dominion" "Moongarden Duel"; do run "scene_$(echo $g | tr -d ' ')" lune run scene.luau $g shots/scene.json & run "real_$(echo $g | tr -d ' ')" lune run scene.luau $g shots/scene_real.json real & done; wait
 head -1 shots/unit.txt
-grep -h "^ok\|^controller\|^over\|^art ok" shots/*.txt
+grep -h "^ok\|^story ok\|^controller\|^over\|^art ok" shots/*.txt
