@@ -26,6 +26,9 @@ local KINDS = {
 	blaze = { tex = "fire_main.dds", col = { rgb(255, 196, 96), rgb(236, 66, 12) }, size = seq(0.55, 1.15, 0.1), trans = seq(0.12, 0.3, 1), life = { 0.16, 0.42 }, speed = { 1, 4 }, spread = 40, drag = 1, acc = V3(0, 13, 0), glow = 1 },
 	cinder = { tex = "sparkles_main.dds", col = { rgb(255, 214, 120), rgb(255, 92, 20) }, size = seq(0.2, 0.03), trans = seq(0, 1), life = { 0.3, 0.8 }, speed = { 3, 11 }, spread = 120, drag = 1.5, acc = V3(0, 6, 0), glow = 1 },
 	frost = { tex = "sparkles_main.dds", col = { rgb(226, 246, 255), rgb(130, 200, 235) }, size = seq(0.3, 0.05), trans = seq(0.1, 1), life = { 0.3, 0.8 }, speed = { 3, 10 }, spread = 90, drag = 2, acc = V3(0, -6, 0), glow = 0.7 },
+	-- chips of wood, and snow that is kicked up
+	splinter = { tex = "smoke_main.dds", col = { rgb(150, 112, 76), rgb(84, 60, 42) }, size = seq(0.24, 0.12), trans = seq(0, 0.1, 1), life = { 0.4, 0.9 }, speed = { 8, 24 }, spread = 75, drag = 1.6, acc = V3(0, -44, 0), glow = 0 },
+	snow = { tex = "smoke_main.dds", col = { rgb(240, 246, 255), rgb(206, 218, 236) }, size = seq(0.35, 1.5), trans = seq(0.35, 0.6, 1), life = { 0.35, 0.8 }, speed = { 3, 9 }, spread = 60, drag = 2.4, acc = V3(0, -12, 0), glow = 0.1 },
 	gold = { tex = "sparkles_main.dds", col = { rgb(255, 224, 140), rgb(255, 160, 40) }, size = seq(0.4, 0.06), trans = seq(0.1, 1), life = { 0.4, 1.0 }, speed = { 6, 18 }, spread = 90, drag = 2, acc = V3(0, 10, 0), glow = 1 },
 }
 
@@ -116,6 +119,13 @@ function Effects:shine(pos, size, time)
 		TweenService:Create(pic, TweenInfo.new(time, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { ImageTransparency = 1 }):Play()
 		TweenService:Create(g, TweenInfo.new(time, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(size * 1.25, size * 1.25) }):Play()
 	end)
+end
+
+-- dust takes the colour of the ground it comes from
+function Effects:ground(a, b)
+	for _, q in self.pools.dust do
+		if type(q) == "table" then q[2].Color = ColorSequence.new(a, b) end
+	end
 end
 
 function Effects:flash(pos, color, power, time)

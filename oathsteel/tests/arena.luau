@@ -27,7 +27,7 @@ p.side(l.m.fighters[2].guard % 3 + 1) l.run(0.2) p.act("light") l.run(0.42) p.ac
 l.run(1.6) shot("blow")
 -- a touch screen has arrows on the line itself
 if o.touch then
-	for _, b in c.bar.box:GetDescendants() do if b:IsA("TextButton") and b.Text == ">" and b.Parent.Position.Y.Offset == 0 then l.click(b) break end end
+	for _, b in c.bar.box:GetDescendants() do if b:IsA("TextButton") and b.Text == ">" and b.Parent.Position.Y.Offset == 0 then l.tap(b) break end end
 	l.run(0.4) assert(l.m.partner.rules.act == "light", "the arrow on the screen does nothing: " .. l.m.partner.rules.act)
 end
 shot("orders")

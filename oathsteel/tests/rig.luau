@@ -539,7 +539,7 @@ return function(o)
 		for _, t in host:GetDescendants() do if t:IsA("TextLabel") and t.Text ~= "" and seen(t) and t.TextTransparency < 0.9 then table.insert(out, plain(t.Text)) end end
 		return out
 	end
-	function l.click(b) sigOf(b, "Activated"):fire() end
+	function l.tap(b) sigOf(b, "Activated"):fire() end
 	function l.press(text)
 		local b = assert(l.find(text), "no button says " .. text)
 		sigOf(b, "Activated"):fire()

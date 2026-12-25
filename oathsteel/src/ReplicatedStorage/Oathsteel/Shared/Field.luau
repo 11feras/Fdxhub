@@ -225,6 +225,38 @@ function Field:height(x, z)
 	return best
 end
 
+-- is a point at height y inside something solid?
+function Field:inside(x, z, y)
+	local radius = self.radius
+	if radius then return y < 6 and x * x + z * z > (radius + 1) ^ 2 and not self:open(x, z) end
+	for _, s in self.cells[floor(x / CELL) * 4096 + floor(z / CELL)] or {} do
+		if not s.pit and s.h > y and touch(s, x, z, 0) then return true end
+	end
+	return y < 9 and (abs(x) > (self.hx or huge) or abs(z) > (self.hz or huge)) and not self:void(x, z)
+end
+-- is there nothing under this place?
+function Field:void(x, z)
+	local radius = self.radius
+	if radius then return x * x + z * z > (radius + 2) ^ 2 end
+	for _, s in self.cells[floor(x / CELL) * 4096 + floor(z / CELL)] or {} do
+		if s.pit and touch(s, x, z, 0) then return true end
+	end
+	return false
+end
+
+-- how far the nearest wall is, if it is within reach (less than 0 inside it), and whether a drop is as near
+function Field:beside(x, z, reach)
+	local d, deep = nil, false
+	for _, s in self.solids do
+		if abs(x - s.x) < s.ex + reach and abs(z - s.z) < s.ez + reach then
+			local gap = touch(s, x, z, reach)
+			if gap and s.pit then deep = true
+			elseif gap then d = min(d or huge, reach - gap) end
+		end
+	end
+	return d, deep
+end
+
 ---------------------------------------------------------------- finding the way
 local BODY = 2.1 -- a little more than a body, so nobody scrapes along a corner
 -- shortest ways between all points, worked out once, on the first question

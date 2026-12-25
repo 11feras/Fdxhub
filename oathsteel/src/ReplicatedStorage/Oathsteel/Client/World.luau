@@ -74,21 +74,25 @@ local function brazier(parent, cf, size)
 	l.Parent = coal
 	return m
 end
+-- returns its moving pieces as { part, how far down (0 to 1), place under the rod }
 local function banner(parent, cf, w, h, color, sign)
+	local out = {}
+	local function keep(p, u) out[#out + 1] = { p, u, cf:ToObjectSpace(p.CFrame) } end
 	local c = Color3.fromRGB(color[1], color[2], color[3])
 	local cloth = c:Lerp(Color3.new(), 0.35)
 	disc(parent, cf * CF(0, 0.15, 0) * A(0, 0, rad(90)), 0.14, w + 1, M.Wood, Color3.fromRGB(70, 48, 34))
 	for i = 0, 4 do
 		local u = (i + 0.5) / 5
-		part(parent, { Size = V3(w - 0.05 * i, h / 5 + 0.05, 0.1), CFrame = cf * CF(0, -h * u, math.sin(u * 5) * 0.22) * A(math.cos(u * 5) * 0.12, 0, 0), Material = M.Fabric, Color = cloth })
+		keep(part(parent, { Size = V3(w - 0.05 * i, h / 5 + 0.05, 0.1), CFrame = cf * CF(0, -h * u, math.sin(u * 5) * 0.22) * A(math.cos(u * 5) * 0.12, 0, 0), Material = M.Fabric, Color = cloth }), u)
 	end
-	for _, s in { -1, 1 } do part(parent, { Shape = Enum.PartType.Wedge, Size = V3(0.1, 1.4, w / 2), CFrame = cf * CF(s * w / 4, -h - 0.68, 0.1) * A(rad(180), rad(-90 * s), 0), Material = M.Fabric, Color = cloth }) end
+	for _, s in { -1, 1 } do keep(part(parent, { Shape = Enum.PartType.Wedge, Size = V3(0.1, 1.4, w / 2), CFrame = cf * CF(s * w / 4, -h - 0.68, 0.1) * A(rad(180), rad(-90 * s), 0), Material = M.Fabric, Color = cloth }), 1) end
 	-- the emblem hangs on the side that faces the ring
 	local k = w * 0.37
 	for _, s in Emblems[sign] do
 		local dx, dy = (s[3] - s[1]) * k, (s[4] - s[2]) * k
-		part(parent, { Name = "Emblem", CastShadow = false, Size = V3(math.sqrt(dx * dx + dy * dy) + w * 0.06, w * 0.075 * s[5], 0.08), CFrame = cf * CF((s[1] + s[3]) / 2 * k, -h * 0.45 + (s[2] + s[4]) / 2 * k, 0.29) * A(0, 0, math.atan2(dy, dx)), Material = M.Metal, Color = c:Lerp(Color3.new(1, 1, 1), 0.22) })
+		keep(part(parent, { Name = "Emblem", CastShadow = false, Size = V3(math.sqrt(dx * dx + dy * dy) + w * 0.06, w * 0.075 * s[5], 0.08), CFrame = cf * CF((s[1] + s[3]) / 2 * k, -h * 0.45 + (s[2] + s[4]) / 2 * k, 0.29) * A(0, 0, math.atan2(dy, dx)), Material = M.Metal, Color = c:Lerp(Color3.new(1, 1, 1), 0.22) }), 0.45 - (s[2] + s[4]) / 2 * k / h)
 	end
+	return out
 end
 local function tower(parent, cf, r, h)
 	disc(parent, cf * CF(0, h / 2, 0), r, h, M.Slate, Color3.fromRGB(56, 52, 58))

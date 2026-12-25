@@ -8,6 +8,7 @@ local Maps = require(Shared.Maps)
 local World = require(script.Parent.World)
 local Scenery = require(script.Parent.Scenery)
 local Land = require(script.Parent.Land)
+local Dressing = require(script.Parent.Dressing)
 local V3, CF, A, rad = Vector3.new, CFrame.new, CFrame.Angles, math.rad
 local M = Enum.Material
 local rgb = Color3.fromRGB
@@ -21,42 +22,12 @@ local STONE, STONE2, IRON = rgb(118, 118, 126), rgb(84, 84, 94), rgb(58, 54, 56)
 local PLASTER, RED, TILE = rgb(214, 208, 194), rgb(134, 40, 34), rgb(56, 74, 78)
 
 ---------------------------------------------------------------- building blocks
--- a sloped plane between two heights: from the eave (x = w) up to the ridge (x = 0), running along z
-local function slope(c, at, w, len, low, high, thick, mat, color)
-	local rise = high - low
-	local s = math.sqrt(w * w + rise * rise)
-	for _, k in { -1, 1 } do
-		part(c, { Size = V3(s + 0.6, thick, len), CFrame = at * CF(k * w / 2, (low + high) / 2, 0) * A(0, 0, -k * math.atan2(rise, w)), Material = mat, Color = color })
-	end
-end
+local slope, hip, light, real = Dressing.slope, Dressing.hip, Dressing.light, Dressing.real
 -- the triangle that closes a roof at its end
 local function gable(c, at, w, low, high, thick, mat, color)
 	for _, k in { -1, 1 } do
 		part(c, { Shape = Enum.PartType.Wedge, Size = V3(thick, high - low, w), CFrame = at * CF(k * w / 2, (low + high) / 2, 0) * A(0, rad(-90 * k), 0), Material = mat, Color = color })
 	end
-end
--- a pointed roof with four sides
-local function hip(c, at, hx, hz, low, high, mat, color)
-	for i = 0, 3 do
-		local odd = i % 2 == 1
-		local w = Instance.new("CornerWedgePart")
-		w.Anchored, w.CanCollide, w.CanTouch, w.CanQuery = true, false, false, false
-		w.Size = odd and V3(hz, high - low, hx) or V3(hx, high - low, hz)
-		w.CFrame = at * CF(0, (low + high) / 2, 0) * A(0, rad(90 * i), 0) * CF(-w.Size.X / 2, 0, w.Size.Z / 2)
-		w.Material, w.Color, w.Parent = mat, color, c
-	end
-end
-local function light(p, color, range, power)
-	local l = Instance.new("PointLight")
-	l.Color, l.Range, l.Brightness, l.Shadows = color, range, power, false
-	l.Parent = p
-	return l
-end
--- a real piece when there is one; true when it stands
-local function real(c, name, at, size)
-	local p = Scenery.piece(name, at, size)
-	if p then p.Parent = c end
-	return p ~= nil
 end
 -- copies of a piece `long` studs wide, side by side along a wall
 local function row(c, name, at, half, long, high)
@@ -232,17 +203,12 @@ function P.Tree(c, s, at)
 		part(c.root, { Shape = Enum.PartType.Ball, CastShadow = i % 2 == 0, Size = V3(1, 1, 1) * (8.5 + i % 3), CFrame = CF(at.X + math.cos(a) * 5.2, 17 + i % 2 * 2.6, at.Z + math.sin(a) * 5.2), Material = M.LeafyGrass, Color = rgb(196, 108, 128):Lerp(rgb(226, 160, 172), i / 6) })
 	end
 end
-function P.Pond(c, s, at)
-	for _, k in { -1, 1 } do
-		part(c.root, { Size = V3(s.hx * 2, 1.1, 0.9), CFrame = at * CF(0, 0.5, k * (s.hz - 0.45)), Material = M.Granite, Color = STONE })
-		part(c.root, { Size = V3(0.9, 1.1, s.hz * 2 - 1.8), CFrame = at * CF(k * (s.hx - 0.45), 0.5, 0), Material = M.Granite, Color = STONE })
-	end
-	part(c.root, { Size = V3(s.hx * 2 - 1.8, 0.5, s.hz * 2 - 1.8), CFrame = at * CF(0, 0.3, 0), Material = M.Glass, Color = rgb(34, 66, 78), Reflectance = 0.35, CastShadow = false })
-end
-function P.Hedge(c, s, at)
-	part(c.root, { Size = V3(s.hx * 2 - 0.4, s.h, s.hz * 2 - 0.4), CFrame = at * CF(0, s.h / 2 - 0.1, 0), Material = M.LeafyGrass, Color = rgb(64, 92, 62) })
-	part(c.root, { Size = V3(s.hx * 2, s.h * 0.5, s.hz * 2), CFrame = at * CF(0, s.h * 0.4, 0), Material = M.LeafyGrass, Color = rgb(54, 82, 56) })
-end
+function P.Pond(c, s, at) Dressing.pond(c.root, s, at, c.rng) end
+function P.Hedge(c, s, at) Dressing.hedge(c.root, s, at, c.rng) end
+function P.Dock(c, s, at) Dressing.crane(c.root, at) end
+function P.Forge(c, s, at) Dressing.forge(c.root, at) end
+function P.Bell(c, s, at) Dressing.bell(c.root, at) end
+function P.Elder(c, s, at) if not Dressing.elder(c.root, at, c.rng) then P.Tree(c, s, at) end end
 -- the edge of a drop, marked so nobody has to guess where it begins
 function P.Pit(c, s, at)
 	local hx, hz = s.hx, s.hz
@@ -321,7 +287,9 @@ local function pines(c, g, n, y)
 		local far = c.rng:NextNumber(14, 34)
 		local x, z = math.cos(a), math.sin(a)
 		local k = math.min((g.hx + far) / math.max(math.abs(x), 0.01), (g.hz + far) / math.max(math.abs(z), 0.01))
-		local at, s = CF(x * k, y(x * k, z * k), z * k) * A(0, a * 7, 0), c.rng:NextNumber(0.8, 1.5)
+		local s, h = c.rng:NextNumber(0.8, 1.5), y(x * k, z * k)
+		if not h or c.cold and h < 3 then continue end -- the gorge and the shelves beyond it stay open
+		local at = CF(x * k, h - 0.6, z * k) * A(0, a * 7, 0)
 		if not real(c.root, c.cold and "PineSnow" or "Pine", at, V3(s, s, s)) then
 			disc(c.root, at * CF(0, 3 * s, 0), 0.5 * s, 8 * s, M.Wood, LOG2)
 			for q = 0, 1 do hip(c.root, at, (4.4 - q * 1.3) * s, (4.4 - q * 1.3) * s, (4 + q * 6) * s, (14 + q * 6) * s, M.LeafyGrass, rgb(38, 56, 50)) end
@@ -330,14 +298,26 @@ local function pines(c, g, n, y)
 end
 
 ---------------------------------------------------------------- zones: a ring on the ground and two standards
-local function standard(c, at)
+local function standard(c, at, letter)
 	local pole = {}
 	if not real(c.root, "Standard", at) then
 		disc(c.root, at * CF(0, 0.4, 0), 1.1, 0.8, M.Slate, STONE2)
 		disc(c.root, at * CF(0, 7.5, 0), 0.22, 14.5, M.Metal, IRON)
 		disc(c.root, at * CF(0, 13.9, 0) * A(0, 0, rad(90)), 0.13, 5, M.Metal, IRON)
 	end
-	for i = 0, 3 do pole[i + 1] = part(c.root, { Name = "Cloth", Size = V3(4, 1.72, 0.1), Material = M.Fabric, Color = Grounds.Colour.none }) end
+	-- a long cloth of five strips that ends in two tails, with the letter of the zone on both sides
+	for i = 1, 5 do pole[i] = { part(c.root, { Name = "Cloth", Size = V3(3.4, 1.32, 0.09), Material = M.Fabric, Color = Grounds.Colour.none }), i - 0.5, CF(), i == 1 and 0.45 or 0.12 } end
+	for _, k in { -1, 1 } do pole[#pole + 1] = { part(c.root, { Name = "Cloth", Shape = Enum.PartType.Wedge, Size = V3(0.09, 1.7, 1.7), Material = M.Fabric, Color = Grounds.Colour.none }), 5.6, CF(k * 0.85, 0, 0) * A(math.pi, rad(90 * k), 0), 0.12 } end
+	for _, face in { "Front", "Back" } do
+		local g = Instance.new("SurfaceGui")
+		g.Face, g.SizingMode, g.PixelsPerStud, g.LightInfluence = Enum.NormalId[face], Enum.SurfaceGuiSizingMode.PixelsPerStud, 40, 1
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency, t.Size, t.Text, t.TextScaled = 1, UDim2.fromScale(1, 1), letter, true
+		t.Font, t.TextColor3, t.AutoLocalize = Enum.Font.Garamond, rgb(245, 238, 220), false
+		pcall(function() t.FontFace = Font.new("rbxasset://fonts/families/GrenzeGotisch.json", Enum.FontWeight.Bold) end)
+		t.Parent = g
+		g.Parent = pole[3][1]
+	end
 	return { at = at, cloth = pole, up = 0 }
 end
 local function zone(c, z, field)
@@ -351,7 +331,7 @@ local function zone(c, z, field)
 	-- to the left and right of the way the teams come from, just outside the ring
 	for i, side in { -1, 1 } do
 		local x = z.x + side * (z.r + 1.6)
-		flags[i] = standard(c, CF(x, field:height(x, z.z), z.z))
+		flags[i] = standard(c, CF(x, field:height(x, z.z), z.z), z.id)
 	end
 	return { ring = ring, flags = flags, x = z.x, z = z.z, r = z.r, tone = Grounds.Colour.none, cap = 0 }
 end
@@ -371,7 +351,7 @@ function Grounds.zones(list, mine)
 end
 
 ---------------------------------------------------------------- opening and closing
-local function weather(c, cold)
+local function weather(c, cold, field)
 	local p = part(c.root, { Name = "Weather", Size = V3(90, 1, 90), Transparency = 1, CastShadow = false })
 	local e = Instance.new("ParticleEmitter")
 	e.Texture = "rbxasset://textures/particles/" .. (cold and "smoke_main.dds" or "sparkles_main.dds")
@@ -382,7 +362,16 @@ local function weather(c, cold)
 	e.SpreadAngle, e.Acceleration, e.Rate = Vector2.new(24, 24), cold and V3(1.6, 0, 0.8) or V3(0.7, 0, 0.3), cold and 150 or 26
 	e.LightEmission, e.LightInfluence = cold and 0 or 0.7, cold and 1 or 0
 	e.Parent = p
-	return p
+	-- drifting snow, or the mist of the lake, low over the ground
+	local low = part(c.root, { Name = "Mist", Size = V3(130, 1, 130), CFrame = CF(0, cold and 1 or 0, 0), Transparency = 1, CastShadow = false })
+	local m = Instance.new("ParticleEmitter")
+	m.Texture, m.Color = "rbxasset://textures/particles/smoke_main.dds", ColorSequence.new(cold and rgb(236, 242, 252) or rgb(150, 172, 206))
+	m.Size, m.Lifetime, m.Rate = NumberSequence.new(6, 10), NumberRange.new(5, 8), cold and 12 or 9
+	m.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, cold and 0.9 or 0.92), NumberSequenceKeypoint.new(0.7, 0.92), NumberSequenceKeypoint.new(1, 1) })
+	m.EmissionDirection, m.Speed, m.SpreadAngle = Enum.NormalId.Right, cold and NumberRange.new(5, 9) or NumberRange.new(0.6, 1.6), Vector2.new(12, 12)
+	m.Rotation, m.RotSpeed, m.LightInfluence = NumberRange.new(0, 360), NumberRange.new(-14, 14), 1
+	m.Parent = low
+	return p, low
 end
 
 local away = {}
@@ -414,10 +403,11 @@ function Grounds.open(id, mode, field)
 	end
 	for _, r in g.rises or {} do rise(c, r) end
 	RIM[g.rim](c, g)
+	Dressing.put(c, id, g, field)
 	-- a round place of old stone in the middle, or the terrace over the lake
 	local paved = real(model, (cold or g.zones) and "Court" or "Terrace", CF(0, -0.11, 0))
 	if paved and cold and not g.zones then disc(model, CF(0, -0.42, 0), 3.05, 1, M.Slate, STONE) end
-	local set = { c = c, model = model, field = field, cold = cold }
+	local set = { c = c, model = model, field = field, cold = cold, banners = {} }
 	local fires = {}
 	if g.zones then
 		set.zones = {}
@@ -438,7 +428,8 @@ function Grounds.open(id, mode, field)
 	for _, k in { 1, -1 } do
 		for _, x in { -14, 14 } do
 			local z = g.zones and k * (g.gate + 2.2) or k * (g.hz + 0.1)
-			World.banner(model, CF(x, 10.6, z) * A(0, k > 0 and math.pi or 0, 0), 3.4, 6.4, color, nation)
+			local at = CF(x, 10.6, z) * A(0, k > 0 and math.pi or 0, 0)
+			set.banners[#set.banners + 1] = { at = at, list = World.banner(model, at, 3.4, 6.4, color, nation) }
 		end
 	end
 	if not cold and not g.zones then
@@ -449,9 +440,19 @@ function Grounds.open(id, mode, field)
 			for _, x in { -9, 9 } do P.Lantern(c, {}, CF(x, -2, 72 * k)) end
 		end
 	end
-	if cold then pines(c, g, g.zones and 46 or 30, function() return g.zones and 16 or 14 end)
-	elseif g.zones then pines(c, g, 26, function() return -4 end) end
-	set.weather = weather(c, cold)
+	if cold then pines(c, g, g.zones and 54 or 34, function(x, z) return Land.slope(g, x, z) end)
+	else
+		-- pines on top of the pillars in the lake
+		for i, q in Land.pillars(id, mode) do
+			for k = 0, i % 3 do
+				local a, s = i * 2.1 + k * 2.4, c.rng:NextNumber(0.9, 1.6)
+				local d = k == 0 and 0 or q[3] * 0.42
+				real(c.root, "Pine", CF(q[1] + math.cos(a) * d, (g.zones and -80 or -24) + q[4] - 2 - k * 1.5, q[2] + math.sin(a) * d) * A(0, a, 0), V3(s, s, s))
+			end
+		end
+		if g.zones then pines(c, g, 26, function() return -4 end) end
+	end
+	set.weather, set.mist = weather(c, cold)
 	model.Parent = world
 	Land.lay(id, mode, paved)
 	Grounds.now, Grounds.set = key, set
@@ -461,6 +462,7 @@ end
 function Grounds.close()
 	if not Grounds.now then return end
 	Grounds.set.model:Destroy()
+	Dressing.clear()
 	Grounds.now, Grounds.set = nil, nil
 	for _, o in away do o[1].Parent = o[2] end
 	table.clear(away)
@@ -474,7 +476,7 @@ function Grounds.detail(low)
 	local set = Grounds.set
 	if not set then return end
 	for _, i in set.model:GetDescendants() do
-		if i:IsA("PointLight") or i:IsA("ParticleEmitter") and i.Parent == set.weather then i.Enabled = not low end
+		if i:IsA("PointLight") or i:IsA("ParticleEmitter") and (i.Parent == set.weather or i.Parent == set.mist or i.Name == "Smoke") then i.Enabled = not low end
 	end
 end
 
@@ -482,7 +484,10 @@ end
 function Grounds.step(dt, eye, clock)
 	local set = Grounds.set
 	if not set then return end
-	if eye then set.weather.CFrame = CF(eye + V3(0, 16, 0)) end
+	if eye then
+		set.weather.CFrame = CF(eye + V3(0, 16, 0))
+		set.mist.CFrame = CF(eye.X, set.cold and 1.2 or 0.6, eye.Z)
+	end
 	for _, z in set.zones or {} do
 		if not z.goal then continue end
 		local k = 1 - math.exp(-6 * dt)
@@ -505,11 +510,25 @@ function Grounds.step(dt, eye, clock)
 		for _, f in z.flags do
 			-- a cloth right in front of the camera must not hide the fight
 			local thin = eye and 0.85 * math.clamp((13 - (f.at.Position + V3(0, top - 2.5, 0) - eye).Magnitude) / 5, 0, 1) or 0
-			for i, p in f.cloth do
-				local u = i - 0.5
-				p.CFrame = f.at * CF(0, top - u * 1.66, 0.5 + math.sin(clock * 2.4 - u * 0.9 + z.x) * 0.09 * u) * A(math.cos(clock * 2.4 - u * 0.9 + z.x) * 0.07 * u, 0, 0)
-				p.Color = z.side
+			local wind = clock * 2.4 + z.x
+			if eye and (f.at.Position - eye).Magnitude > 120 and set.turn and (set.turn + z.x) % 4 >= 1 then continue end
+			for _, q in f.cloth do
+				local p, u = q[1], q[2]
+				local lift = wind - u * 0.85
+				p.CFrame = f.at * CF(0, top - u * 1.3, 0.5 + math.sin(lift) * 0.11 * u) * A(math.cos(lift) * 0.09 * u, math.sin(lift * 0.7) * 0.04 * u, 0) * q[3]
+				p.Color = z.side:Lerp(Color3.new(), q[4])
 				if p.Transparency ~= thin then p.Transparency = thin end
+			end
+		end
+	end
+	Dressing.step(clock, eye)
+	-- the banners of the nation move in the same wind, one of them each frame and only where they are seen
+	set.turn = (set.turn or 0) + 1
+	for i, b in set.banners do
+		if (set.turn + i) % 3 == 0 and (not eye or (b.at.Position - eye).Magnitude < 90) then
+			for _, q in b.list do
+				local lift = clock * 1.9 + b.at.X - q[2] * 3.2
+				q[1].CFrame = b.at * CF(0, 0, math.sin(lift) * 0.24 * q[2]) * A(math.cos(lift) * 0.1 * q[2], 0, 0) * q[3]
 			end
 		end
 	end

@@ -155,6 +155,7 @@ function AudioKit.step(pos, run)
 	-- armour moves with every step; dry snow and grass add a rustle of their own
 	if run or kind == "snow" or kind == "grass" then play("cloth", { pos = pos, vol = run and 0.08 or 0.05, rate = kind == "snow" and 2.2 or 1.6, cut = 0.16 }) end
 	if run then play("draw", { pos = pos, vol = 0.03, rate = 2.6, cut = 0.08, high = 4 }) end
+	return kind
 end
 function AudioKit.one(kind, pos)
 	if kind == "dodge" then play("cloth", { pos = pos, vol = 0.35, rate = 1.35, cut = 0.35 }) play("slash", { pos = pos, vol = 0.12, rate = 0.7, high = -8 })
@@ -174,6 +175,18 @@ function AudioKit.one(kind, pos)
 	elseif kind == "dry" then play("click", { pos = pos, vol = 0.6, rate = 0.8 })
 	elseif kind == "reload" then play("switch", { pos = pos, vol = 0.5, rate = 1.1 })
 	elseif kind == "fall" then play("land", { pos = pos, vol = 0.9, rate = 0.5, low = 6 })
+	-- things that break: boards, clay, a piece that comes down somewhere, a bell
+	elseif kind == "wood" then
+		play("collide", { pos = pos, vol = 0.85, rate = 1.3, low = 5, high = -2 })
+		play("hit", { pos = pos, vol = 0.55, rate = 0.85, high = -6 })
+		for i = 1, 3 do task.delay(0.12 + i * 0.13, function() play("collide", { pos = pos, vol = 0.24 - i * 0.05, rate = rng:NextNumber(1.7, 2.4), cut = 0.2 }) end) end
+	elseif kind == "clay" then
+		play("flash", { pos = pos, vol = 0.6, rate = 0.8, high = -4 })
+		play("collide", { pos = pos, vol = 0.45, rate = 2.1 })
+		for i = 1, 3 do task.delay(0.1 + i * 0.1, function() play("click", { pos = pos, vol = 0.3, rate = rng:NextNumber(0.9, 1.6) }) end) end
+	elseif kind == "knock" then play("collide", { pos = pos, vol = 0.16, rate = rng:NextNumber(1.6, 2.4), cut = 0.18 })
+	elseif kind == "bell" then for i, q in { { 0.32, 0.8 }, { 0.64, 0.4 }, { 0.87, 0.3 }, { 1.3, 0.16 } } do task.delay(i * 0.004, function() play("ping", { pos = pos, vol = q[2], rate = q[1], vary = 0, low = 4 }) end) end play("collide", { pos = pos, vol = 0.5, rate = 0.8 })
+	elseif kind == "stone" then play("collide", { pos = pos, vol = 0.4, rate = 1.1 }) play("draw", { pos = pos, vol = 0.35, rate = 1.9, cut = 0.2, high = 4 })
 	elseif kind == "stance" then play("draw", { pos = pos, vol = 0.25, rate = 1.25, cut = 0.3 })
 	elseif kind == "feint" then play("cloth", { pos = pos, vol = 0.22, rate = 1.7, cut = 0.2 })
 	-- Dominion: feats, soldiers and helping hands

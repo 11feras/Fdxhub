@@ -28,10 +28,19 @@ local g = Maps.ground(id, mode)
 local clock = os.clock()
 Grounds.open(id, mode, Field.new(g))
 local took = os.clock() - clock
+local Land = l.cache[base .. "Client/Land"]
+assert(l.run(20, function() return not Land.busy end), "the mountains never stand")
+print("land after", os.clock() - clock)
 if g.zones then
 	Grounds.zones({ { owner = 1, cap = 1 }, { owner = 0, cap = 0.5 }, { owner = 2, cap = -1 } }, 1)
 	for _ = 1, 200 do Grounds.step(0.05, roblox.Vector3.zero, 0) end
 end
+-- what can be broken stands where the game puts it
+local Loose, Dressing = l.req(base .. "Client/Loose"), l.cache[base .. "Client/Dressing"]
+local field = Field.new(g)
+local loose = Loose.new(l.workspace.OathWorld, function() return 0 end, function(...) return field:hold(...) end)
+for _, s in Dressing.spots(id, mode, field) do loose:stand(s[1], s[2], l.cache[base .. "Client/Scenery"].piece) end
+if id == "Causeway" then Dressing.ring(loose.folder) end
 -- men: a few soldiers in the middle, one step into their march
 if process.args[5] == "men" then
 	local troops = l.req(base .. "Client/Soldiers").new(l.workspace.OathWorld, function() return 0 end, 1)

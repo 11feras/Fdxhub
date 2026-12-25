@@ -19,6 +19,8 @@ local Sprites = require(script.Parent.Sprites)
 local Animator = require(script.Parent.Animator)
 local World = require(script.Parent.World)
 local Grounds = require(script.Parent.Grounds)
+local Loose = require(script.Parent.Loose)
+local Dressing = require(script.Parent.Dressing)
 local Soldiers = require(script.Parent.Soldiers)
 local FeatFx = require(script.Parent.FeatFx)
 local Front = require(script.Parent.Front)
@@ -200,6 +202,7 @@ function Core:quality(name)
 	local q = World.quality(name)
 	self.fx.amount = q.Particles
 	self.low = name == "Low"
+	if self.loose then self.loose.low = self.low end
 	Scenery.detail(self.low)
 	Grounds.detail(self.low)
 	-- on a small screen nobody can tell half-size pictures from full ones
@@ -311,6 +314,8 @@ function Core:clear()
 		r.rig:destroy()
 	end
 	table.clear(self.rigs)
+	if self.loose then self.loose:destroy() end
+	self.loose = nil
 	table.clear(self.snaps)
 	table.clear(self.beats)
 	table.clear(self.echo)
@@ -436,6 +441,7 @@ function on.match(self, m)
 	self.field, self.dominion, self.map, self.seen, self.frame = Field.new(ground), dominion, map, {}, 0
 	Grounds.open(map.id, m.mode, self.field)
 	Scenery.show()
+	self:scatter(map.id)
 	if self.model then
 		self.fx:detach(self.model)
 		self.model:destroy()
@@ -454,14 +460,21 @@ function on.match(self, m)
 		rig.model.Parent = self.folder
 		local entry = { rig = rig, hero = Heroes.ById[r.hero], team = r.team, pos = V3(0, FloorY, 0), yaw = 0, last = {}, fall = 0, slot = i }
 		rig.onStep = function(run)
-			Audio.step(entry.pos, run)
-			if run then self.fx:burst("dust", entry.pos, V3(0, 1, 0), 2) end
+			local soft = Audio.step(entry.pos, run) == "snow"
+			if soft and self.loose then
+				local f = rig.m.down
+				self.loose:print(f and f.at or entry.pos, f and f.yaw or entry.yaw, rig.m.downLeft, rig.scale)
+				self.fx:burst("snow", f and f.at or entry.pos, V3(0, 1, 0), run and 4 or 1)
+			elseif run then
+				self.fx:burst("dust", entry.pos, V3(0, 1, 0), 2)
+			end
 		end
 		rig.onFall = function(at)
 			Audio.one("fall", at)
 			self.fx:burst("dust", at, V3(0, 1, 0), 12)
 		end
 		rig.onDrop = function(at) Audio.one("clatter", at) end
+		rig.wall = function(x, z, R) return self.field:hold(x, z, R, true) end
 		self.fx:attachTrail(rig)
 		entry.aura = self.fx:aura(rig)
 		entry.shade = self.fx:shadow(rig)
@@ -517,6 +530,7 @@ function Core:muster(ground)
 		local me = self.rigs[self.you]
 		local far = me and (me.pos - at).Magnitude or 99
 		if far < 40 then self.cam:shake(power * (1 - far / 40)) end
+		if power > 0.25 then self.loose:blast(at, 8, power * 2) end
 	end)
 end
 function on.enter(self, m)
@@ -578,6 +592,7 @@ function on.round(self, m)
 	self.score = m.score
 	self.hud:score(m.score, m.round)
 	if self.curtain.shut then Scenery.show() end
+	if self.loose then self.loose:mend(Scenery.piece) end
 	self:intro(m.round, m.intro)
 	self.curtain:open(0.35)
 end
@@ -868,7 +883,12 @@ function fxOn.swing(self, e, r)
 	self.fx:swish(r.rig, heavy and 0.24 or 0.17, m.burn and FIRE or r.last.ub and Color3.fromRGB(255, 122, 26) or r.hero.faction == "Rime" and ICE or nil)
 	if m.aoe then self.fx:ring(r.pos, m.burn and FIRE or STEEL, m.range or 10, 0.4) end
 	if m.a == "slam" or m.a == "shieldslam" then
-		self.fx:burst("dust", r.pos + CFrame.Angles(0, r.yaw, 0).LookVector * 4, V3(0, 1, 0), 12)
+		local at = r.pos + CFrame.Angles(0, r.yaw, 0).LookVector * 4
+		self.fx:burst("dust", at, V3(0, 1, 0), 12)
+		if self.loose then
+			self.loose:blast(at, 6, 0.7)
+			self.loose:chips(at, V3(), 8)
+		end
 		if mine(self, e) then self.cam:shake(0.3) end
 	end
 end
@@ -1061,6 +1081,7 @@ function fxOn.wrath(self, e, r)
 	self.fx:ring(r.pos, Ui.C.gold, Config.Wrath.Blast, 0.5)
 	self.fx:burst("gold", chest(r), V3(0, 1, 0), 40)
 	self.fx:burst("dust", r.pos, V3(0, 1, 0), 18)
+	if self.loose then self.loose:blast(r.pos, 11, 0.9) end
 	self.fx:flash(chest(r), Color3.fromRGB(255, 190, 90), 10, 0.5)
 	Audio.one("wrath", chest(r))
 	if not self.dominion or (r.pos - self.rigs[self.you].pos).Magnitude < 24 then
@@ -1072,6 +1093,7 @@ end
 function fxOn.wall(self, e, r)
 	Audio.one("wall", r.pos)
 	self.fx:burst("dust", chest(r), V3(0, 1, 0), 14)
+	if self.loose then self.loose:chips(chest(r), CFrame.Angles(0, r.yaw, 0).LookVector, 9) end
 	r.rig:shove(CFrame.Angles(0, r.yaw, 0).LookVector, 1.3, 1)
 	if mine(self, e) then self.cam:shake(0.45) end
 end
@@ -1433,6 +1455,60 @@ function Core:sample(slot, time)
 	return ra, x, z, yaw, math.max(0, math.min(time - a.time, 0.15))
 end
 
+-- what stands around on this map and can be broken; only this screen knows about it
+local FLAT = V3(1, 0, 1)
+function Core:scatter(id)
+	local field = self.field
+	local loose = Loose.new(self.folder, function(x, z) return not field:void(x, z) and self:floor(x, z) - 0.1 or nil end, function(...) return field:hold(...) end, self.fx, Audio.one)
+	loose.low = self.low
+	self.loose = loose
+	local look = Dressing.Ground[id]
+	loose.soft, loose.rubble = look.soft, look.rubble
+	self.fx:ground(look.dust[1], look.dust[2])
+	for i, s in Dressing.spots(id, self.mode, field) do
+		if not self.low or i % 2 == 0 then loose:stand(s[1], s[2], Scenery.piece) end
+	end
+	for _, h in Dressing.hung() do loose:hang(table.unpack(h)) end
+	if id == "Causeway" then Dressing.ring(loose.folder) end
+end
+
+-- a blade that sweeps through a barrel bursts it, and so does a body that is thrown into one
+function Core:stir(dt, r, s)
+	local loose = self.loose
+	if not loose or dt <= 0 then return end
+	local at = r.pos
+	if r.rig.m.doll then
+		local h = r.rig:bone("Hips").Position
+		at = V3(h.X, at.Y, h.Z)
+	end
+	local v = r.felt and (at - r.felt) * FLAT / dt or V3()
+	r.felt = at
+	if v.Magnitude < 70 then loose:body(at, v, r.rig.m.doll ~= nil or s.st == S.Thrown or s.st == S.Dodge or s.running and v.Magnitude > 14) end
+	if s.st ~= S.Attack or s.t < s.wind - 0.12 or s.t > s.wind + 0.16 then
+		r.tip = nil
+		return
+	end
+	local hand = r.rig:bone("WeapR")
+	local tip = hand.Position + hand.UpVector * (r.rig.grip.len * r.rig.scale)
+	if r.tip then
+		local m = s.move
+		local heavy = m and m.k ~= "light"
+		loose:slash(hand.Position, tip, tip - r.tip, heavy and 1 or 0.5, r.slot * 256 + s.seq)
+		-- steel that meets a wall or the ground: sparks, chips and a hard sound, once for every blow
+		if r.struck ~= s.seq then
+			local low = tip.Y - self:floor(tip.X, tip.Z)
+			if self.field:inside(tip.X, tip.Z, low) or low < 0.15 and heavy then
+				r.struck = s.seq
+				self.fx:burst("spark", tip, r.tip - tip + V3(0, 0.4, 0), 9)
+				loose:chips(tip, (r.tip - tip).Magnitude > 0.01 and (r.tip - tip).Unit or V3(0, 1, 0), heavy and 6 or 3)
+				Audio.one("stone", tip)
+				if r.slot == self.you then self.cam:shake(0.12) end
+			end
+		end
+	end
+	r.tip = tip
+end
+
 -- one fighter on the screen. s: what the animation needs; row: health, marks and other shared facts
 function Core:draw(dt, i, r, s, row)
 	-- eyes stay on the enemy
@@ -1450,6 +1526,7 @@ function Core:draw(dt, i, r, s, row)
 		dt, r.debt = math.min(r.debt, 0.1), 0
 	end
 	r.rig:update(dt, s, CF(r.pos) * CFrame.Angles(0, r.yaw, 0))
+	self:stir(dt, r, s)
 	self.fx:auraStep(r.aura, row)
 	self.fx:ignite(r.rig, s.st == S.Attack and row.ub == true and s.t < s.wind + 0.12)
 	local at = r.rig.m.doll and V3(1, 0, 1) * r.rig:bone("Hips").Position + V3(0, r.pos.Y, 0) or r.pos
@@ -1700,7 +1777,9 @@ function Core:step(dt)
 		self.cam:step(dt, { centre = roster.on and roster.centre or self.menu.page.Visible and self.menu.centre or 0.5, near = roster.on and 1 or 0 })
 	elseif self.ready then
 		self:stepMatch(dt)
-		Grounds.step(dt, self.env.camera and self.env.camera.CFrame.Position, self.clock)
+		local eye = self.env.camera and self.env.camera.CFrame.Position
+		Grounds.step(dt, eye, self.clock)
+		if self.loose then self.loose:step(dt, eye) end
 	end
 	self.fx:trailStep(dt)
 	Audio.update(dt)

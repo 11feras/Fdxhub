@@ -125,7 +125,10 @@ function Motion.feet(m, p, cf, scale, v, dt, run, quick)
 			out[s] = want + f.slip
 		else
 			if f.free then f.at, f.yaw, f.free, f.y = f.free, face, nil, 0 end
-			landed = foot(f, m[s == "R" and "L" or "R"], at, face, flow, dt, run, quick) or landed
+			if foot(f, m[s == "R" and "L" or "R"], at, face, flow, dt, run, quick) then
+				landed = true
+				m.down, m.downLeft = f, s == "L" -- the foot that has just touched the ground
+			end
 			local l = turn:Inverse() * (cf:PointToObjectSpace(f.at) / scale)
 			out[s] = V3(l.X, f.y + math.max(0, want.Y), l.Z)
 			out["y" .. s] = f.yaw - face
@@ -265,7 +268,9 @@ local function pull(p, a, b, want, u)
 	p[a], p[b] = p[a] + d * i, p[b] - d * j
 end
 
-local function step(d, floor, aim, hold)
+-- what a wall can hold up
+local FIRM = { "HD", "N", "W", "SL", "SR", "HL", "HR", "KL", "KR", "AL", "AR", "EL", "ER" }
+local function step(d, floor, aim, hold, wall)
 	local p, o, k = d.p, d.o, d.k
 	for n, x in p do
 		local v = (x - o[n]) * 0.996
@@ -316,6 +321,20 @@ local function step(d, floor, aim, hold)
 			end
 		end
 	end
+	-- a body thrown against a house slides down its wall instead of sinking into it
+	if wall then
+		for _, n in FIRM do
+			local at = p[n]
+			local x, z, met = wall(at.X, at.Z, 0.3 * k)
+			if met == "wall" then
+				local out = V3(x - at.X, 0, z - at.Z)
+				p[n] = at + out
+				local v = p[n] - o[n] - out
+				local face = out.Magnitude > 1e-4 and out.Unit or ZERO
+				o[n] = p[n] - (v - face * math.min(0, v:Dot(face)) * 1.15) * 0.9
+			end
+		end
+	end
 end
 
 local function across(v, axis)
@@ -346,7 +365,7 @@ function Motion.limp(m, rig, cf, dt, floor)
 				local off = (palm - (p.G1 + (p.T1 - p.G1).Unit * (d.tail * k))) * 0.25
 				p.G1, p.T1 = p.G1 + off, p.T1 + off
 			end
-			step(d, floor, aim, hold)
+			step(d, floor, aim, hold, rig.wall)
 		end
 		for n, x in p do moved = math.max(moved, (x - d.o[n]).Magnitude) end
 		d.calm = (floor and d.age > 1.2 and moved < 0.004) and d.calm + dt or 0

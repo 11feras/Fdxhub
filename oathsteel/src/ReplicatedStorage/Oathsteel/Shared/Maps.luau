@@ -13,8 +13,9 @@ local function wall(p, x1, z1, x2, z2, h, thick)
 	local dx, dz = x2 - x1, z2 - z1
 	return box(p, (x1 + x2) / 2, (z1 + z2) / 2, math.sqrt(dx * dx + dz * dz) / 2, thick or 1.4, h, math.atan2(-dz, dx))
 end
--- the same things again, turned by half a circle around the middle
-local function turned(list)
+-- the same things again, turned by half a circle around the middle. other: what stands there instead, if it is
+-- something else of the same size
+local function turned(list, other)
 	local out = {}
 	for _, s in list do
 		out[#out + 1] = s
@@ -22,6 +23,7 @@ local function turned(list)
 		if s.x then
 			t.x, t.z = -s.x, -s.z
 			if s.a then t.a = s.a + pi end
+			t.p = other and other[s.p] or s.p
 			if s.x ~= 0 or s.z ~= 0 then out[#out + 1] = t end
 		else
 			t[1], t[2] = -s[1], -s[2]
@@ -64,7 +66,8 @@ Maps.List = {
 				pit(-93, -51, 11, 7), pit(-61, -51, 11, 7),
 				round("Rock", -88, -32, 3.6, 8), box("Crates", -55, -27, 3, 2.4, 4), round("Runestone", -58, 32, 1.6, 11), round("Runestone", -57, -8, 1.6, 11),
 				box("Sled", -91, 63, 3.6, 2, 4, 0.5), box("Barricade", -17, 34, 3.4, 1, 4, 0.35), box("Logs", 15, 66, 4, 2, 4, 0.2),
-			}),
+				round("Fire", -34, 97, 2.2, 3), box("Dock", -87.5, 37, 3, 3, 12),
+			}, { Dock = "Forge" }),
 			rises = turned({ { x = -72, z = 12, r0 = 11.6, r1 = 15, h = 1.2 }, { x = -77, z = -51, hx = 5, hz = 9, a = 0, h = 1.5 } }),
 			nodes = turned({
 				{ 0, 92 }, { -40, 92 }, { -73, 91 }, { 40, 92 }, { 71, 91 }, { -73, 74 }, { 0, 74 }, { -40, 72 }, { 36, 72 }, { 77, 72 }, { 77, 62 }, { 77, 40 },
@@ -96,10 +99,10 @@ Maps.List = {
 				-- the walled garden of the old tree: a moon gate to the court, one to the pond, a path along the cliff
 				wall("GardenWall", -38, 41, -38, 15, 11), wall("GardenWall", -38, -1, -38, -44, 11), wall("GardenWall", -92, -44, -74, -44, 11), wall("GardenWall", -60, -44, -38, -44, 11),
 				pit(-101, 12, 9, 50), round("Rock", -98, -45, 6, 9),
-				round("Tree", -84, 22, 1.9, 24), round("Rock", -46, -34, 3.4, 6), round("Lantern", -48, 30, 1.5, 9), round("Lantern", -83, -30, 1.5, 9),
+				round("Elder", -84, 22, 1.9, 24), round("Rock", -46, -34, 3.4, 6), round("Lantern", -48, 30, 1.5, 9), round("Lantern", -83, -30, 1.5, 9),
 				round("Pavilion", -30, -62, 7, 17), box("Pond", -68, -66, 11, 6, 1), round("Tree", -91, -56, 1.9, 24), round("Tree", -50, -51, 1.9, 24),
 				round("Lantern", -18, 19, 1.5, 9), round("Lantern", -18, -19, 1.5, 9), box("Hedge", -23, 45, 7, 1.8, 4), box("Hedge", -26, -38, 1.8, 7, 4),
-			}),
+			}, { Elder = "Bell" }),
 			rises = turned({ { x = -66, z = -4, r0 = 11.6, r1 = 15, h = 1.2 } }),
 			nodes = turned({
 				{ 0, 91 }, { -30, 90 }, { -53, 90 }, { 30, 90 }, { 53, 90 }, { -53, 72 }, { 0, 72 }, { -30, 72 }, { 53, 72 }, { 46, 62 }, { 86, 72 }, { 84, 54 }, { 67, 54 }, { 67, 38 }, { 52, 54 },
