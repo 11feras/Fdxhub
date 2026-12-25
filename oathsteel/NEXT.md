@@ -15,7 +15,7 @@ Everything below is in this branch. Nothing here has been played in Roblox itsel
 
 ## Next
 1. Table: reference numbers, ours, what changed. README still has old numbers.
-2. Picture quality: the detailed heroes and 4K materials are baked but not uploaded; `tools/cloud.py` needs a "resolve" step that fills `use`. Ask the owner before uploading.
+2. Picture quality: the detailed heroes and 4K materials were baked on the work machine only (about 330 MB, not in this repository, so they have to be baked again with `art/` if that machine is gone) and are not uploaded; `tools/cloud.py` needs a "resolve" step that fills `use`. Ask the owner before uploading.
 3. Hero levels and reputation, gear and perks, executions to choose, emotes, dyes.
 4. Match search across servers and groups with friends.
 5. Better voices. Live test in Studio.
