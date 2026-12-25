@@ -14,6 +14,7 @@ Pause.Buttons = {
 	{ "guard", "GUARD SIDE", "Point it at the red side to block" },
 	{ "light", "LIGHT ATTACK", "Fast, little damage" },
 	{ "heavy", "HEAVY ATTACK", "Slow, strong. On a white flash it PARRIES" },
+	{ "fire", "FIRE STRIKE", "A light, then at once a heavy: it burns and cannot be blocked" },
 	{ "zone", "ZONE ATTACK", "Hits everybody around you, costs much stamina" },
 	{ "gb", "GUARDBREAK", "Beats a guard. Press it again to throw, or to escape one" },
 	{ "bash", "BASH", "A shove that stops them. No guard holds it" },

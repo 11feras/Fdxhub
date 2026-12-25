@@ -528,6 +528,25 @@ hero({
 	exec = "hammer",
 })
 
+-- a light blow followed at once by a heavy one: every hero ends that chain with a burning blade no guard
+-- can stop. It is the second heavy of the hero, a little weaker and never quicker than an eye can follow.
+local FIRE = {
+	Bellwarden = "Burning Toll", Candlebearer = "Votive Flame", Portcullis = "Siege Fire", Quillon = "Forge Cut",
+	Floebreaker = "Red Ice", Sealhunter = "Hot Blood", Runewife = "Ember Rune", Harpooner = "Whale Oil Fire",
+	EmberLantern = "Falling Ember", PaperCrane = "Burning Fold", IronJailer = "Branding Iron", GaleReaper = "Fire Wind",
+	Wukong = "Furnace Swing", Nezha = "Samadhi Flame", IronFan = "Flaming Mountain", BullKing = "Red Horn",
+	Saltcrow = "Powder Burn", SamoomFaris = "Samoom Fire", NightJasmine = "Burnt Petal", Anchorman = "Hot Tar",
+}
+for _, h in list do
+	local first = h.moves[h.open.light]
+	local m = table.clone(h.moves[first.nxt.heavy])
+	m.En, m.ub, m.need, m.spend, m.enter = FIRE[h.id], true, nil, nil, nil
+	m.t, m.d = math.max(0.9, m.t + 0.04), m.d * 0.86
+	h.moves.Fire = m
+	first.nxt = table.clone(first.nxt)
+	first.nxt.heavy = "Fire"
+end
+
 Heroes.List = list
 Heroes.ById = {}
 for i, h in list do

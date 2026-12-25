@@ -9,35 +9,35 @@ local rgb = Color3.fromRGB
 local WAYS = { "LEFT", "UP", "RIGHT", "DOWN" } -- the four feats, clockwise on the directional buttons
 local PINK, SKY, ROSE, MINT, GREY = rgb(226, 148, 208), rgb(132, 178, 240), rgb(246, 112, 110), rgb(92, 214, 172), rgb(206, 208, 216)
 -- shape, name, colour, sign. Shapes: cross, ring, box, tri, stick (5th: 1 pushed up, -1 pulled down), dpad,
--- pill (text on a rounded bar), key, pair (the two actions named in the 4th, side by side)
+-- pill (text on a rounded bar), key, pair (the two actions named in the 4th, side by side; 5th: the sign between)
 local PS = {
 	move = { "stick", "LEFT STICK", GREY, "L" }, guard = { "stick", "RIGHT STICK", GREY, "R" }, look = { "stick", "RIGHT STICK", GREY, "R" },
 	light = { "pill", "R1", GREY }, heavy = { "pill", "R2", GREY }, gb = { "box", "SQUARE", PINK }, dodge = { "cross", "CROSS", SKY },
 	feint = { "ring", "CIRCLE", ROSE }, special = { "pill", "L1", GREY }, wrath = { "tri", "TRIANGLE", MINT }, lock = { "pill", "L2", GREY },
 	sprint = { "stick", "L3", GREY, "L3" }, target = { "stick", "R3", GREY, "R3" }, menu = { "pill", "SHARE", GREY },
 	pick = { "cross", "CROSS", SKY }, back = { "ring", "CIRCLE", ROSE }, prev = { "pill", "L1", GREY }, next = { "pill", "R1", GREY },
-	up = { "stick", "LEFT STICK UP", GREY, "L", 1 }, full = { "stick", "RIGHT STICK DOWN", GREY, "R", -1 },
-	zone = { "pair", "R1 + R2", GREY, { "light", "heavy" } }, bash = { "pair", "LEFT STICK UP + SQUARE", PINK, { "up", "gb" } },
+	fire = { "pair", "R1, THEN R2", C.orange, { "light", "heavy" }, ">" }, up = { "stick", "LEFT STICK UP", GREY, "L", 1 }, full = { "stick", "RIGHT STICK DOWN", GREY, "R", -1 },
+	zone = { "pair", "R1 + R2, OR L1 + R1", GREY, { "light", "heavy" } }, bash = { "pair", "LEFT STICK UP + SQUARE", PINK, { "up", "gb" } },
 }
 local XBOX = {
 	move = PS.move, guard = PS.guard, look = PS.look, sprint = { "stick", "LEFT STICK CLICK", GREY, "LS" }, target = { "stick", "RIGHT STICK CLICK", GREY, "RS" },
 	light = { "pill", "RB", GREY }, heavy = { "pill", "RT", GREY }, gb = { "letter", "X", SKY }, dodge = { "letter", "A", MINT },
 	feint = { "letter", "B", ROSE }, special = { "pill", "LB", GREY }, wrath = { "letter", "Y", rgb(240, 200, 90) }, lock = { "pill", "LT", GREY },
 	menu = { "pill", "VIEW", GREY }, pick = { "letter", "A", MINT }, back = { "letter", "B", ROSE }, prev = { "pill", "LB", GREY }, next = { "pill", "RB", GREY },
-	up = PS.up, full = PS.full, zone = { "pair", "RB + RT", GREY, { "light", "heavy" } }, bash = { "pair", "LEFT STICK UP + X", SKY, { "up", "gb" } },
+	fire = { "pair", "RB, THEN RT", C.orange, { "light", "heavy" }, ">" }, up = PS.up, full = PS.full, zone = { "pair", "RB + RT, OR LB + RB", GREY, { "light", "heavy" } }, bash = { "pair", "LEFT STICK UP + X", SKY, { "up", "gb" } },
 }
 local KEYS = {
 	move = { "key", "WASD", GREY }, guard = { "key", "MOUSE", GREY }, look = { "key", "MOUSE", GREY }, light = { "key", "LEFT CLICK", GREY, "LMB" }, heavy = { "key", "RIGHT CLICK", GREY, "RMB" },
 	gb = { "key", "E", GREY }, dodge = { "key", "SPACE", GREY }, feint = { "key", "Q", GREY }, special = { "key", "F", GREY }, wrath = { "key", "R", GREY },
 	lock = { "key", "TAB", GREY }, target = { "key", "T", GREY }, sprint = { "key", "SHIFT", GREY }, menu = { "key", "M", GREY }, pick = { "key", "ENTER", GREY }, back = { "key", "BACKSPACE", GREY },
 	prev = { "key", "Z", GREY }, next = { "key", "C", GREY },
-	full = { "key", "C", GREY }, zone = { "key", "Z", GREY }, bash = { "pair", "SPACE FORWARD, THEN E", GREY, { "dodge", "gb" } },
+	fire = { "pair", "LEFT CLICK, THEN RIGHT CLICK", C.orange, { "light", "heavy" }, ">" }, full = { "key", "C", GREY }, zone = { "key", "Z", GREY }, bash = { "pair", "SPACE FORWARD, THEN E", GREY, { "dodge", "gb" } },
 }
 local TOUCH = {
 	move = { "word", "THE LEFT STICK", GREY, "STICK" }, guard = { "word", "THE GUARD PAD", C.gold, "GUARD" }, look = { "word", "A DRAG", GREY, "DRAG" }, light = { "word", "LIGHT", GREY }, heavy = { "word", "HEAVY", C.red },
 	gb = { "word", "BREAK", C.orange }, dodge = { "word", "DODGE", C.blue }, feint = { "word", "FEINT", GREY }, special = { "word", "SKILL", C.gold }, wrath = { "word", "REVENGE", C.gold },
 	lock = { "word", "LOCK", C.green }, target = { "word", "LOCK", C.green }, sprint = { "word", "PUSH THE STICK FAR", GREY, "PUSH" }, menu = { "word", "MENU", GREY },
-	full = { "word", "THE GUARD PAD, PULLED DOWN", C.gold, "FULL" }, zone = { "word", "ZONE", C.red }, bash = { "pair", "DODGE FORWARD, THEN BREAK", C.orange, { "dodge", "gb" } },
+	fire = { "pair", "LIGHT, THEN HEAVY", C.orange, { "light", "heavy" }, ">" }, full = { "word", "THE GUARD PAD, PULLED DOWN", C.gold, "FULL" }, zone = { "word", "ZONE", C.red }, bash = { "pair", "DODGE FORWARD, THEN BREAK", C.orange, { "dodge", "gb" } },
 }
 
 for i, w in WAYS do
@@ -91,7 +91,7 @@ function Glyph.icon(parent, action, h, props)
 		for k, v in props or {} do f[k] = v end
 		local s = h * 0.86
 		local _, a = Glyph.icon(f, g[4][1], s, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), ZIndex = f.ZIndex })
-		Ui.text({ Position = UDim2.fromOffset(a, 0), Size = UDim2.new(0, h * 0.4, 1, 0), Text = "+", FontFace = Ui.Bold, TextSize = h * 0.5, TextWrapped = false, ZIndex = f.ZIndex, Parent = f })
+		Ui.text({ Position = UDim2.fromOffset(a, 0), Size = UDim2.new(0, h * 0.4, 1, 0), Text = g[5] or "+", FontFace = Ui.Bold, TextSize = h * 0.5, TextWrapped = false, ZIndex = f.ZIndex, Parent = f })
 		local _, b = Glyph.icon(f, g[4][2], s, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, a + h * 0.4, 0.5, 0), ZIndex = f.ZIndex })
 		f.Size = UDim2.fromOffset(a + b + h * 0.4, h)
 		return f, a + b + h * 0.4

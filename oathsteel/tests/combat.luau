@@ -257,6 +257,27 @@ T["light and heavy together make a zone attack"] = function()
 	s:lock("a", "b") s:setGuard("a", 2) s:press("a", "zone") run(s, 1)
 	assert(s.f.b.hp < s.f.b.maxHp and s.f.c.hp < s.f.c.maxHp, "all around")
 end
+T["a light and at once a heavy end in a burning blow"] = function()
+	for _, h in Heroes.List do
+		for _, gap in { 0.13, 0.3, 0.5 } do
+			for _, guard in { 1, 3 } do -- open to the light, and blocking it (the side is mirrored)
+				local s, a, b = duel(h.id, "Quillon")
+				s:setGuard("a", 2) s:setGuard("b", guard) run(s, 0.2)
+				s:press("a", "light") run(s, gap) s:press("a", "heavy")
+				local seen
+				for _ = 1, 60 do
+					run(s, 1 / 60)
+					if a.move and a.move.id == "Fire" and a.st == S.Attack then seen = true break end
+				end
+				assert(seen and s:unblockable(a), h.id .. (" %.2f s, guard %d"):format(gap, guard))
+				assert(a.move.t >= 0.9 and a.move.feint, h.id .. " burns too quickly")
+				local hp = b.hp
+				s:setGuard("b", 3) run(s, a.wind + 0.05)
+				assert(b.hp < hp, h.id .. ": a guard stopped the burning blow")
+			end
+		end
+	end
+end
 T["the full guard is held and let go"] = function()
 	for _, h in Heroes.List do
 		local s, a, b = duel("Quillon", h.id)

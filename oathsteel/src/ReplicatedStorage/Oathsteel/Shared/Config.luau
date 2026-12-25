@@ -55,6 +55,7 @@ Config.Combat = {
 	FeintLock = 0.26, -- no feint in the last part of a heavy windup
 	FeintTime = 0.24,
 	RecoilLight = 0.52,
+	RecoilChain = 0.2, -- after a blocked light the chain goes on from here
 	RecoilHeavy = 0.36,
 	ParriedLight = 1.05, -- off balance after a light was parried: time to start any heavy, which then lands
 	ParriedHeavy = 0.78, -- after a heavy was parried: time to start a light

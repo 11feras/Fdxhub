@@ -54,7 +54,7 @@ c.menu:change("rumble", 1) c.menu:change("dead", 0.2) c.menu:change("swift", 1) 
 c.menu:open("Play") c.menu.set.strength = 1 l.run(0.3)
 l.press("FIGHT")
 assert(l.run(14, function() return c.phase == "fight" end), "no fight")
-for _, f in l.m.fighters do f.brainOff = true end
+for _, b in l.m.bots do function b.step() end end -- the opponent stands still while the buttons are tried
 local me = l.m.fighters[1]
 local sent = {}
 local act = c.press
@@ -71,7 +71,15 @@ local function pair(a, b, gap)
 	return table.concat(sent, " ")
 end
 assert(pair("ButtonR1", "ButtonR2", 0.05) == "light zone") assert(pair("ButtonR2", "ButtonR1", 0.05) == "heavy zone")
-assert(pair("ButtonR1", "ButtonR2", 0.3) == "light heavy", "two blows in a row became a zone attack")
+assert(pair("ButtonL1", "ButtonR1", 0.05) == "special zone") assert(pair("ButtonR1", "ButtonL1", 0.05) == "light zone")
+-- light, then at once heavy: the burning blow, however early the second button comes
+for _, gap in { 0.15, 0.3, 0.45 } do
+	l.m.fighters[2].hp = l.m.fighters[2].maxHp
+	l.run(1.2)
+	assert(pair("ButtonR1", "ButtonR2", gap) == "light heavy", "two blows in a row became a zone attack")
+	assert(l.run(0.8, function() return me.move and me.move.id == "Fire" end), ("no burning blow %.2f s after the light: %s %s sta %d hp %d"):format(gap, tostring(me.st), me.move and me.move.id or "-", me.sta, me.hp))
+	l.run(1.5)
+end
 -- the left stick pushed up makes a bash of the guardbreak
 l.down("ButtonL2") l.stick(1, 0, 1) l.run(0.1) table.clear(sent) tap("ButtonX") l.stick(1, 0, 0) l.run(0.5)
 assert(table.concat(sent, " ") == "bash", "stick up and break gives " .. table.concat(sent, " "))

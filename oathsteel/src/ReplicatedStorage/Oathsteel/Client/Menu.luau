@@ -231,6 +231,7 @@ local function kit(h)
 	end
 	local l2, h2 = M[M[h.open.light].nxt.light], M[M[h.open.heavy].nxt.heavy]
 	if l2.nxt.light then put("{light}  {light}  {light}", l2.nxt.light) end
+	put("{fire}", "Fire")
 	put("{light}  {light}  {heavy}", l2.nxt.heavy)
 	put("{heavy}  {heavy}", h2.id)
 	if h2.nxt and h2.nxt.heavy then put("{heavy}  {heavy}  {heavy}", h2.nxt.heavy) end

@@ -1,8 +1,8 @@
 -- OATHSTEEL input: PlayStation and Xbox pads, mouse and keyboard, and a two-thumb touch layout.
 -- It follows whatever the player used last and speaks to the game in actions, never in buttons.
 --
--- Pad:      L2 lock on, right stick guard side (down: full guard), R1 light, R2 heavy and parry, R1 and R2
---           together zone attack, Square guardbreak (left stick up and Square: bash), Cross dodge, Circle feint,
+-- Pad:      L2 lock on, right stick guard side (down: full guard), R1 light, R2 heavy and parry, R1 together
+--           with R2 or L1 zone attack, Square guardbreak (left stick up and Square: bash), Cross dodge, Circle feint,
 --           Triangle revenge, L1 skill, L3 sprint, R3 next enemy, Share pause; in Dominion the directional
 --           buttons call the four feats
 -- Keyboard: mouse guard side, left and right click (both: zone attack, also Z), E guardbreak, Space dodge, C full
@@ -23,8 +23,8 @@ local PAD = { [K.ButtonR1] = "light", [K.ButtonR2] = "heavy", [K.ButtonX] = "gb"
 local MENU = { [K.ButtonA] = "pick", [K.Return] = "pick", [K.KeypadEnter] = "pick", [K.ButtonB] = "back", [K.Backspace] = "back", [K.ButtonL1] = "prev", [K.ButtonR1] = "next", [K.Z] = "prev", [K.C] = "next" }
 local WAY = { [K.DPadUp] = "up", [K.DPadDown] = "down", [K.DPadLeft] = "left", [K.DPadRight] = "right", [K.Up] = "up", [K.Down] = "down", [K.Left] = "left", [K.Right] = "right" }
 local FEAT = { [K.DPadLeft] = 1, [K.DPadUp] = 2, [K.DPadRight] = 3, [K.DPadDown] = 4, [K.One] = 1, [K.Two] = 2, [K.Three] = 3, [K.Four] = 4 }
-local TWIN = { light = "heavy", heavy = "light" }
-local CHORD = 0.11 -- light and heavy pressed this close together are one zone attack
+local TWIN = { light = { "heavy", "special" }, heavy = { "light" }, special = { "light" } } -- R1 with R2, or R1 with L1
+local CHORD = 0.11 -- two of them pressed this close together are one zone attack
 local PAUSE = { [K.ButtonSelect] = true, [K.M] = true, [K.P] = true }
 
 -- a push of the stick, a finger or the mouse (x right, y down) as a guard side. Up is a wide cone, and
@@ -49,7 +49,7 @@ function Input.new(hooks, touch)
 		dead = 0.2, swift = 1, -- the right stick: how far it may rest from the middle, and how quickly it answers
 		move = Vector2.zero, look = Vector2.zero, cursor = Vector2.zero, stick1 = Vector2.zero, stick2 = Vector2.zero,
 		sprint = false, keys = {}, conns = {}, buttons = {}, navT = 0,
-		clock = 0, hit = { light = -1, heavy = -1 }, down = nil, braced = false, -- down: since when the stick or finger is pulled down
+		clock = 0, hit = { light = -1, heavy = -1, special = -1 }, down = nil, braced = false, -- down: since when the stick or finger is pulled down
 	}, Input)
 	local start = touch and "touch" or "keys"
 	pcall(function()
@@ -130,10 +130,11 @@ end
 -- an attack button. The first of two acts at once, so nothing feels late; the second one, when it follows
 -- closely enough, turns the blow into a zone attack
 function Input:strike(a)
-	local other = TWIN[a]
-	local both = self.clock - self.hit[other] <= CHORD
-	self.hit[a] = self.clock
-	if both then self.hit[a], self.hit[other] = -1, -1 end
+	local both = false
+	for _, other in TWIN[a] do
+		if self.clock - self.hit[other] <= CHORD then both, self.hit[other] = true, -1 end
+	end
+	self.hit[a] = both and -1 or self.clock
 	self:act(both and "zone" or a)
 end
 -- guardbreak; with the left stick pushed up it is the bash of the hero

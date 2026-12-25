@@ -207,8 +207,8 @@ function Sim:press(id, action, arg)
 		if f.parry then return end
 		-- the first of the two buttons has already begun its own blow: it turns into the zone attack
 		local m = f.move
-		if f.st == S.Attack and not f.done and f.fresh and f.t <= C.ZoneMerge + (f.ease or 0) and not m.zone and (m.k == "light" or m.k == "heavy") then
-			f.sta = min(f.maxSta, f.sta + (m.k == "light" and ST.Light or ST.Heavy))
+		if f.st == S.Attack and not f.done and f.fresh and f.t <= C.ZoneMerge + (f.ease or 0) and not m.zone then
+			f.sta = min(f.maxSta, f.sta + (m.cost or m.k == "light" and ST.Light or ST.Heavy))
 			setState(f, S.Idle)
 		end
 	end
@@ -568,6 +568,9 @@ function Sim:act(f)
 			self:beginDodge(f)
 			used = true
 		end
+	elseif f.st == S.Recoil then
+		-- the light was blocked: the next blow of the chain follows all the same
+		if f.move and f.t >= C.RecoilChain and f.move.nxt and f.move.nxt[a] then used = self:use(f, f.move.nxt[a]) end
 	elseif f.st == S.Feint and f.t > 0.12 then
 		if a == "gb" then self:beginGrab(f) used = true
 		elseif a == "dodge" and f.sta > 0 then self:beginDodge(f) used = true end
@@ -685,7 +688,11 @@ function Sim:resolve(f, v)
 			self:gainWrath(v, W.PerBlock)
 			if m.k == "heavy" then self:hurt(v, m.d * C.ChipHeavy, f, "chip") end
 			self:emit("block", { id = v.id, by = f.id, dir = f.dir, heavy = m.k == "heavy" })
-			if m.k == "light" then setState(f, S.Recoil, C.RecoilLight) knock(self, f, v, KN.Recoil) end
+			if m.k == "light" then
+				setState(f, S.Recoil, C.RecoilLight)
+				f.move, f.done = m, true -- a guard stops the blow, not the chain
+				knock(self, f, v, KN.Recoil)
+			end
 			knock(self, v, f, m.k == "heavy" and KN.BlockHeavy or KN.Block)
 			if full and v.winded and not v.dead then self:stagger(v, 0.8) end
 			return "block"
@@ -854,7 +861,9 @@ end
 function Sim:stepFighter(f, dt)
 	f.t = f.t + dt
 	f.guardT = f.guardT + dt
-	f.bufT = f.bufT - dt
+	-- the next blow of a chain may be asked for at any moment of the blow before it; it waits for its turn
+	local m = (f.st == S.Attack or f.st == S.Recoil) and f.move
+	if not (m and m.nxt and f.buf and m.nxt[f.buf] and not (m.soft and m.soft[f.buf])) then f.bufT = f.bufT - dt end
 	if f.bufT <= 0 then f.buf = nil end
 	f.ripT = max(0, f.ripT - dt)
 	f.dodgedT = f.dodgedT + dt

@@ -74,14 +74,15 @@ function Predict:adopt(row, age)
 	local h = f.hero
 	f.st, f.t, f.len, f.wind = row.st, row.t + age, row.len, row.wind
 	f.seq = (f.seq + 1) % 256
-	f.move = row.st == S.Attack and row.move > 0 and h.moves[h.moveIds[row.move]] or nil
+	f.move = (row.st == S.Attack or row.st == S.Recoil) and row.move > 0 and h.moves[h.moveIds[row.move]] or nil
 	f.dir, f.done = math.max(1, row.dir), row.st ~= S.Attack or row.t >= row.wind
 	f.stance, f.stanceT = row.stance > 0 and h.stances[h.stanceIds[row.stance]] or nil, 0
 	f.dead = row.st == S.Dead or row.st == S.Executed
 	f.other = (row.st == S.Held or row.st == S.Holding) and (row.target > 0 and row.target or "?") or nil
 	if row.st == S.Revive then f.other = (self.sim:fallen(f) or { id = "?" }).id end
 	if row.st == S.Dodge then f.dx, f.dz, f.dside, f.dahead = 0, 0, 0, 0 end
-	f.buf, f.wx, f.wz, f.vT = nil, 0, 0, 0
+	if row.st ~= S.Recoil then f.buf = nil end -- a blow of the chain may already be waiting
+	f.wx, f.wz, f.vT = 0, 0, 0
 	self.own, self.bound = false, true
 end
 

@@ -256,7 +256,7 @@ function Bot:step(sim, dt)
 			end
 			sim:press(self.id, throw and "gb" or "heavy")
 		end)
-	elseif me.st == S.Attack and me.done and self.chainSeq ~= me.seq then
+	elseif (me.st == S.Attack or me.st == S.Recoil) and me.move and me.done and self.chainSeq ~= me.seq then
 		self.chainSeq = me.seq
 		local nxt = me.move.nxt
 		if nxt and me.sta > 22 and self:chance(self.lv.chain) then
