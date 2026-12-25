@@ -345,7 +345,7 @@ function PAGES.Learn(self, p)
 	for i, r in {
 		{ C.red, "RED: BLOCK", "One blade of the sign over the enemy turns red. Point your guard, the small gold blade, to that side with {guard}." },
 		{ C.white, "WHITE: PARRY", "The red blade flashes white just before it lands. Press {heavy} at that moment. Parry a LIGHT attack and your next {heavy} is free." },
-		{ C.orange, "ORANGE: DODGE", "It cannot be blocked. Push {move} to a side and press {dodge}." },
+		{ C.orange, "ORANGE: DODGE", "It burns and no guard stops it. Push {move} to a side and press {dodge}, or parry it with {heavy} on the white flash." },
 	} do
 		local box = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.raised, BackgroundTransparency = 0.45, LayoutOrder = 2 + i, Parent = p }, { Ui.corner(3), Ui.pad(12, 8), Ui.list(2), Ui.stroke(r[1], 1.5, 0.35) })
 		Ui.text({ Size = UDim2.new(1, 0, 0, 20), Text = r[2], FontFace = Ui.Bold, TextSize = 15, TextColor3 = r[1], TextXAlignment = LEFT, LayoutOrder = 1, Parent = box })
@@ -353,10 +353,12 @@ function PAGES.Learn(self, p)
 	end
 	head(p, "HOW TO WIN", 6)
 	para(p, "Attack from a side the enemy is NOT guarding. The shining blade of the sign is the side they guard.\n\nEnemy blocks everything? Break the guard with {gb}, then press {heavy}, or {gb} again to throw.\n\nSomebody breaks yours? Press {gb} the moment it lands.\n\nGreen bar empty? You are slow now. Back away and breathe.", 7, C.text, 14)
-	head(p, "DOMINION 4v4", 8)
-	para(p, "Three zones: A, B and C. Stand in a ring until its colour is full.\n\nA and C earn points while they are yours. In B two armies meet: every soldier you cut down is worth " .. Config.Dominion.Soldier .. " points.\n\nAt " .. Config.Dominion.Goal .. " points the other side BREAKS and nobody of them comes back. They rally by taking a zone.\n\nPress {gb} next to a fallen friend to help them up.\n\nRenown opens four feats. Call them with {feat1} {feat2} {feat3} {feat4}.", 9, C.text, 14)
-	head(p, "ALL BUTTONS", 10)
-	Pause.list(p, { LayoutOrder = 11 }, self.inner, 42, 2)
+	head(p, "STRONGER STRIKES", 8)
+	para(p, "FIRE STRIKE: {light} and at once {heavy}. It burns and cannot be blocked.\n\n{special} is a strike that only your hero has.\n\nDEFLECT, for most heroes: dodge with {dodge} towards the side the blow comes from, just before it lands. Then press {light} to strike back.\n\n{zone} hits everybody around you.\n\nNo time to read the side? Hold {full}: it covers all three while stamina lasts.", 9, C.text, 14)
+	head(p, "DOMINION 4v4", 10)
+	para(p, "Three zones: A, B and C. Stand in a ring until its colour is full.\n\nA and C earn points while they are yours. In B two armies meet: every soldier you cut down is worth " .. Config.Dominion.Soldier .. " points.\n\nAt " .. Config.Dominion.Goal .. " points the other side BREAKS and nobody of them comes back. They rally by taking a zone.\n\nPress {gb} next to a fallen friend to help them up.\n\nRenown opens four feats. Call them with {feat1}, {feat2}, {feat3} and {feat4}.", 11, C.text, 14)
+	head(p, "ALL BUTTONS", 12)
+	Pause.list(p, { LayoutOrder = 13 }, self.inner, 42, 2)
 end
 function PAGES.Settings(self, p)
 	local s = self.set
