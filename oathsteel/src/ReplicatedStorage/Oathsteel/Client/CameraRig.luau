@@ -37,11 +37,14 @@ function Rig:step(dt, c)
 	if self.mode == "menu" then
 		local focus = Config.Stage + V3(0, 0.95, 0)
 		local sway = math.sin(self.t * 0.21) * 0.1
-		local eye = focus + V3(math.sin(sway) * 14.5, 4.6 + math.sin(self.t * 0.33) * 0.12, math.cos(sway) * 14.5)
-		goal = CFrame.lookAt(eye, focus + V3(0, 3.35, 0))
+		-- c.near: the hero select stands closer, with room for the buttons under the feet
+		local near = c.near or 0
+		local far = 14.5 - 0.9 * near
+		local eye = focus + V3(math.sin(sway) * far, 4.6 - near * 0.7 + math.sin(self.t * 0.33) * 0.12, math.cos(sway) * far)
+		goal = CFrame.lookAt(eye, focus + V3(0, 3.35 - near * 0.75, 0))
 		-- c.centre: where across the screen (0 to 1) the hero stands, so the page never covers them
 		local v = self.cam.ViewportSize
-		goal = goal - goal.RightVector * ((c.centre or 0.5) - 0.5) * 2 * 14.5 * math.tan(math.rad(20)) * (v.X / math.max(v.Y, 1))
+		goal = goal - goal.RightVector * ((c.centre or 0.5) - 0.5) * 2 * far * math.tan(math.rad(20)) * (v.X / math.max(v.Y, 1))
 		fov, k = 40, 4
 	elseif self.mode == "intro" and c.me and c.foe then
 		-- slow pass across both fighters before the first blow

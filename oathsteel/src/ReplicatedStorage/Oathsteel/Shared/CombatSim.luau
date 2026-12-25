@@ -601,6 +601,7 @@ function Sim:hurt(v, n, by, kind)
 		local s = min(v.shield, n)
 		v.shield, n = v.shield - s, n - s
 	end
+	if v.keep then n = min(n, max(0, v.hp - 1)) end -- in the training arena nobody falls
 	v.hp = v.hp - n
 	self:gainWrath(v, n * W.PerDamage)
 	if v.hp <= 0 then

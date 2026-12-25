@@ -30,6 +30,8 @@ local Predict = require(script.Parent.Predict)
 local Hud = require(script.Parent.Hud)
 local Menu = require(script.Parent.Menu)
 local Pause = require(script.Parent.Pause)
+local ArenaBar = require(script.Parent.ArenaBar)
+local Practice = require(Shared.Practice)
 local Ui = require(script.Parent.UiKit)
 local Glyph = require(script.Parent.Glyph)
 local Focus = require(script.Parent.Focus)
@@ -90,6 +92,7 @@ function Core.start(env)
 		cancel = function() self.waitUntil = nil env.send.lobby("leave") end,
 		hero = function(id, skin) self:display(id, skin) self:remember() end,
 		show = function(id, skin) self:display(id, skin) end,
+		perform = function(move, stance) self:perform(move, stance) end,
 		quality = function(q) self:quality(q) self:remember() end,
 		set = function(name, v) self:apply(name, v) self:remember() end,
 	}, env.touch)
@@ -99,6 +102,10 @@ function Core.start(env)
 		get = function() return self.menu.set end,
 		hints = function(on) Audio.ui("click") self.menu:change("hints", on) end,
 		change = function(name, v) self.menu:change(name, v) end,
+		-- the training arena: new orders for the partner, everybody back to the start, another hero for one side
+		rules = function() self:order() end,
+		again = function() env.send.lobby("again") end,
+		swap = function(who, id) self:swap(who, id) end,
 		-- sent once the dial settles, or when the menu closes
 		strength = function(n) Audio.ui("click") self.menu:change("strength", n) self.dialAt = self.wall + 0.25 end,
 	})
@@ -209,7 +216,7 @@ function Core:navigate(what, v)
 	if self.panel.on then
 		if what == "move" then if Focus.move(v) then Audio.ui("hover") end
 		elseif what == "pick" then Focus.press()
-		elseif what == "back" then self:resume() end
+		elseif what == "back" then if self.panel:back() then Audio.ui("click") else self:resume() end end
 	elseif self.state == "menu" and not self.entering and not self.curtain.shut then
 		self.menu:ui(what, v)
 	end
@@ -232,7 +239,9 @@ function Core:display(id, skin)
 		self.shown = true
 		self.menu:loading(false)
 		Scenery.warm() -- the arena follows as soon as there is somebody to look at
+		self.acting = nil
 		if self.model then
+			self.fx:detach(self.model)
 			self.model:destroy()
 			self.fx:burst("dust", Config.Stage + V3(0, 1.2, 0), V3(0, 1, 0), 10)
 		end
@@ -241,6 +250,39 @@ function Core:display(id, skin)
 		rig:update(0, { st = S.Idle, t = 0, len = 0, wind = 0, seq = 0, dir = 1, guard = 1, show = "hero" }, self.modelFrame)
 		rig.model.Parent = self.folder
 	end)
+end
+-- the hero in the hall shows one of their moves, or a stance
+function Core:perform(name, stance)
+	local rig = self.model
+	if not rig or self.state ~= "menu" then return end
+	local m = name and rig.hero.moves[name]
+	self.acts = (self.acts or 0) + 1
+	if m then
+		if not self.fx.trails[rig] then self.fx:attachTrail(rig) end
+		self.acting = { move = m, t = -0.12, seq = self.acts, len = m.t + m.r }
+	elseif stance then
+		self.acting = { stance = stance, t = 0, seq = self.acts, len = 2.4 }
+	end
+end
+-- how the hero in the hall stands this moment
+function Core:posing(dt)
+	local a = self.acting
+	if a then
+		a.t = a.t + dt
+		if a.t >= a.len then self.acting, a = nil, nil end
+	end
+	if a and a.stance then return { st = S.Idle, t = a.t, len = 0, wind = 0, seq = a.seq, dir = 1, guard = 1, stance = a.stance } end
+	if a and a.t >= 0 then
+		local m = a.move
+		if not a.told and a.t >= m.t * 0.92 then
+			a.told = true
+			local at = self.model:bone("Chest").Position
+			self.fx:swish(self.model, m.k == "heavy" and 0.24 or 0.17, (m.burn or m.ub) and Color3.fromRGB(255, 122, 26) or nil)
+			Audio.swing(self.model.class, m.k == "heavy", at)
+		end
+		return { st = S.Attack, t = a.t, len = a.len, wind = m.t, seq = a.seq, dir = m.dir or 3, guard = 3, move = m }
+	end
+	return { st = S.Idle, t = 0, len = 0, wind = 0, seq = self.acts or 0, dir = 1, guard = 1, show = not a and "hero" or nil }
 end
 function Core:toMenu()
 	self.state = "menu"
@@ -272,6 +314,10 @@ function Core:clear()
 	table.clear(self.snaps)
 	table.clear(self.beats)
 	table.clear(self.echo)
+	if self.bar then
+		self.bar:destroy()
+		self.bar, self.hud.onLayout, self.hud.roof = nil, nil, nil
+	end
 	if self.dominion then
 		self.input:rest(false)
 		self.hud.onLayout, self.hud.roof, self.hud.wall, self.hud.nook = nil, nil, nil, nil
@@ -299,7 +345,11 @@ function Core:pause(force)
 	Audio.ui("page")
 	self.input:pause(true)
 	if self:alone() then self.env.send.lobby("pause", true) end
-	self.panel:open({ solo = self:alone(), bots = self:alone() and self.mode ~= "Training" })
+	local P = self.menu.practice
+	self.panel:open({
+		solo = self:alone(), bots = self:alone() and self.mode ~= "Training" and self.mode ~= "Arena",
+		arena = self.mode == "Arena" and { rules = P.rules, hero = self.menu.sel.hero, foe = P.foe } or nil,
+	})
 end
 function Core:resume()
 	if not self.panel.on then return end
@@ -307,6 +357,23 @@ function Core:resume()
 	self.input:pause(false)
 	self:dialed()
 	if self:alone() then self.env.send.lobby("pause", false) end
+end
+-- the training arena: tells the server and the screen what the partner does from now on
+function Core:order()
+	local rules = self.menu.practice.rules
+	self.env.send.lobby("rules", rules)
+	if self.bar then self.bar:set(rules) end
+end
+function Core:swap(who, id)
+	local sel, P = self.menu.sel, self.menu.practice
+	if who == "foe" then P.foe, P.foeSkin = id, 1 else
+		sel.hero, sel.skin, sel.faction = id, 1, Heroes.ById[id].faction
+		self:remember()
+	end
+	self.input:pause(false)
+	self.panel:close()
+	self.dialAt = nil
+	self:play(self.menu:wish())
 end
 function Core:dialed()
 	if not self.dialAt then return end
@@ -329,7 +396,10 @@ function on.match(self, m)
 	self.waitUntil, self.result, self.drill = nil, nil, nil
 	local got = os.clock()
 	self.entering = true
+	self.input:pause(false)
+	self.panel:close()
 	self:dark(0.22, true)
+	self.ready = false -- another match may still be on the screen
 	local map, dominion = Maps.ById[m.map] or Maps.List[1], m.mode == "Dominion"
 	local ground = Maps.ground(map.id, m.mode)
 	local sides = { mine = {}, foes = {}, map = map.En, dominion = dominion }
@@ -339,7 +409,7 @@ function on.match(self, m)
 		table.insert(list, i == m.you and 1 or #list + 1, { hero = h.En, name = r.name, color = BANNER[h.faction], sign = h.faction })
 	end
 	self.you, self.roster, self.mode = m.you, m.roster, m.mode
-	if m.mode == "Training" then sides.note = "TRAINING"
+	if m.mode == "Training" or m.mode == "Arena" then sides.note = "TRAINING"
 	elseif self:alone() then
 		local n = self.menu.set.strength
 		sides.note = "BOT STRENGTH " .. n .. ": " .. Config.Strength.Names[n]:upper()
@@ -366,8 +436,12 @@ function on.match(self, m)
 	self.field, self.dominion, self.map, self.seen, self.frame = Field.new(ground), dominion, map, {}, 0
 	Grounds.open(map.id, m.mode, self.field)
 	Scenery.show()
-	if self.model then self.model:destroy() self.model = nil end
-	self.modelId = nil
+	if self.model then
+		self.fx:detach(self.model)
+		self.model:destroy()
+		self.model = nil
+	end
+	self.modelId, self.acting = nil, nil
 	self.menu:show(false)
 	self.state = "match"
 	self.team = m.roster[m.you].team
@@ -397,6 +471,23 @@ function on.match(self, m)
 	-- the same ground and the same rules the server plays by
 	self.pred = Predict.new(m.roster[m.you].hero, self.team, { field = self.field, sight = dominion and Config.Dominion.Sight or nil, revives = Config.Modes[m.mode].Size > 1 })
 	self.hud:begin(m.roster, m.you, m.mode)
+	if m.mode == "Arena" then
+		self.bar = ArenaBar.new(self.hud.root, self.hud.layer, {
+			turn = function(key, by)
+				Audio.ui("click")
+				Practice.turn(self.menu.practice.rules, key, by)
+				self:order()
+			end,
+			again = function() Audio.ui("click") self.env.send.lobby("again") end,
+		})
+		self.menu.practice.rules = Practice.clean(m.rules)
+		self.bar:set(self.menu.practice.rules)
+		self.hud.onLayout = function()
+			self.bar:layout(self.hud.device)
+			self.hud.roof = self.bar.bottom
+		end
+		self.hud.onLayout()
+	end
 	if dominion then self:muster(ground) end
 	-- the server holds the fight until every screen says this
 	self.callAt = self.wall
@@ -463,6 +554,8 @@ function Core:intro(round, time)
 		self.hud:goal(step.boss and "BOSS" or step.stand and "SURVIVE" or step.friends and "TOGETHER" or "MISSION")
 	elseif self.mode == "Training" then
 		self.hud:banner("TRAINING", "Follow the card at the top", Ui.C.gold, time - 1.4)
+	elseif self.mode == "Arena" then
+		self.hud:banner("TRAINING", "The line at the top says what the other one does", Ui.C.gold, 1.6)
 	elseif self.dominion then
 		self.hud:banner(self.map.En, "Hold the zones A, B and C. First to " .. Config.Dominion.Goal .. " points", Ui.C.gold, time - 1.4)
 	else
@@ -472,7 +565,7 @@ function Core:intro(round, time)
 	for _, r in self.rigs do r.fall, r.last, r.struck, r.gone, r.rig.wasExecuted = 0, {}, nil, nil, false end
 	if self.dominion then
 		self:after(time - 1.7, function() self:speak(self.you, "intro") end)
-	elseif round == 1 and self.mode ~= "Training" then
+	elseif round == 1 and self.mode ~= "Training" and self.mode ~= "Arena" then
 		-- both sides speak before the first round
 		local foe
 		for i, r in self.rigs do if r.team ~= self.team then foe = foe or i end end
@@ -497,7 +590,7 @@ function on.fight(self, m)
 	Audio.music("fight")
 	-- newcomers keep the list of buttons on the screen; everyone else sees it for a moment
 	local p = self.profile
-	local green = self.mode == "Training" or not p.trained and p.wins + p.losses < 3
+	local green = self.mode == "Training" or self.mode == "Arena" or not p.trained and p.wins + p.losses < 3
 	if self.hud.hints and (green or not self.told) then
 		self.hud:buttons(true)
 		if not green then self:after(12, function() self.hud:buttons(false) end) end
@@ -572,6 +665,10 @@ function on.drill(self, d)
 		Audio.ui("click")
 	end
 end
+function on.rules(self, rules)
+	-- the server's word is the one that counts
+	if self.bar then self.menu.practice.rules = rules self.bar:set(rules) end
+end
 function on.profile(self, p)
 	self.profile = p
 	local first = not self.profileIn
@@ -606,6 +703,10 @@ function Core:close(e)
 end
 function Core:show(e)
 	local h = self.fxOn[e.e]
+	if self.bar then
+		local mine = (e.e == "start" or e.e == "miss") and e.id == self.you or e.by == self.you
+		self.bar:see(e, self.rigs[self.you].hero, mine)
+	end
 	if h and self.rigs[e.id] then h(self, e, self.rigs[e.id], e.by and self.rigs[e.by], e.on and self.rigs[e.on]) end
 end
 -- Events are handled strictly in order, one at a time, because entering a match has to wait for the
@@ -676,6 +777,17 @@ function Core:word(text, color)
 end
 -- calls on feat n (1 to 4)
 function Core:feat(n)
+	if self.bar and self.phase == "fight" and not self.paused then
+		-- in the training these buttons change what the partner does
+		if n == 4 then self.env.send.lobby("again")
+		else
+			Practice.turn(self.menu.practice.rules, n == 2 and "guard" or "act", n == 1 and -1 or 1)
+			self:order()
+		end
+		Audio.ui("click")
+		Haptics.play("tap")
+		return
+	end
 	local front = self.front
 	if not front or self.phase ~= "fight" or self.paused or not self.ready or self.cine or not front.slots[n] then return end
 	if self.pred.f.dead then return end
@@ -1423,6 +1535,10 @@ function Core:stepMatch(dt)
 	if self.cine and self.clock > self.cine.till + 0.3 then self:endCine() end
 
 	if self.dominion then self:stepFront(dt, me, rows) end
+	if self.bar then
+		self.bar:step(dt)
+		self.bar:show(not self.cine and self.phase ~= "intro")
+	end
 
 	-- close to death: colour drains and the heart is heard and felt
 	local low = 0
@@ -1482,7 +1598,7 @@ function Core:tell(dt, me, rows, low)
 	local hurt = live and f.st == S.Idle and self.pred.sim.revives and self.pred.sim:fallen(f) or nil
 	local quiet = self.cine ~= nil or self.phase == "intro" and (self.cam.mode == "intro" or self.cam.mode == "march")
 	hud:update(dt, {
-		lead = DELAY + self.rtt, rows = rows, low = low, over = self.phase == "end", live = live, foe = self.foe, left = self.mode ~= "Training" and self.left or nil,
+		lead = DELAY + self.rtt, rows = rows, low = low, over = self.phase == "end", live = live, foe = self.foe, left = self.mode ~= "Training" and self.mode ~= "Arena" and self.left or nil,
 		cine = quiet, finish = live and me.exec, unlocked = input.free, hold = input.lockMode == "Hold", mates = mates,
 		posOf = function(i) return self.rigs[i].pos end, project = project,
 		side = live and me.hp > 0 and self:flank(rows) or nil,
@@ -1573,10 +1689,15 @@ function Core:step(dt)
 	if self.state == "menu" then
 		self.input:step(dt)
 		if self.model then
-			self.model.eye = self.env.camera and self.env.camera.CFrame.Position or nil
-			self.model:update(dt, { st = S.Idle, t = 0, len = 0, wind = 0, seq = 0, dir = 1, guard = 1, show = "hero" }, CF(Config.Stage + V3(0, 0.95, 0)) * CFrame.Angles(0, math.pi + 0.28 + math.sin(self.clock * 0.25) * 0.1, 0))
+			local roster = self.menu.roster
+			local want = roster.on and roster.turn or 0
+			self.spin = (self.spin or 0) + (want - (self.spin or 0)) * (1 - math.exp(-14 * dt))
+			-- somebody who is turned away does not twist their neck to look back
+			self.model.eye = math.cos(self.spin) > 0.3 and not self.acting and self.env.camera and self.env.camera.CFrame.Position or nil
+			self.model:update(dt, self:posing(dt), CF(Config.Stage + V3(0, 0.95, 0)) * CFrame.Angles(0, math.pi + 0.28 + self.spin + math.sin(self.clock * 0.25) * 0.1, 0))
 		end
-		self.cam:step(dt, { centre = self.menu.page.Visible and self.menu.centre or 0.5 })
+		local roster = self.menu.roster
+		self.cam:step(dt, { centre = roster.on and roster.centre or self.menu.page.Visible and self.menu.centre or 0.5, near = roster.on and 1 or 0 })
 	elseif self.ready then
 		self:stepMatch(dt)
 		Grounds.step(dt, self.env.camera and self.env.camera.CFrame.Position, self.clock)

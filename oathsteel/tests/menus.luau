@@ -15,6 +15,11 @@ local function shot(what)
 	for _, b in bad do print(name, what, b) end
 end
 shot("Play")
+menu.sel.mode = "Arena"
+menu:open("Play")
+l.run(0.4)
+shot("Arena")
+menu.sel.mode = "Duel"
 for _, s in { "Story", "Heroes", "Style", "Learn", "Settings" } do
 	menu:open(s)
 	l.run(0.4)

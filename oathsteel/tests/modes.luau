@@ -124,6 +124,62 @@ elseif what == "training" then
 	l.run(1) shot("ready")
 	print(table.concat(l.texts(), "|"):sub(1, 300))
 	assert(table.find(l.texts(), "YOU ARE READY"), "no closing card")
+elseif what == "arena" then
+	-- the training arena by pad: another opponent from the hero select, new orders in the fight, another hero, out
+	click("Arena") l.run(0.3)
+	click("foe") l.run(0.8)
+	assert(c.menu.roster.on, "the hero select did not open")
+	shot("roster")
+	tap("ButtonR1") l.run(0.3)
+	local shown = c.menu.roster.hero
+	l.stick(2, 1, 0) l.run(0.5) l.stick(2, 0, 0)
+	assert(math.abs(c.menu.roster.turn) > 0.5, "the hero does not turn")
+	tap("DPadDown") l.run(1)
+	assert(c.menu.roster.hero ~= shown, "walking down the list shows the next hero")
+	click("move2") l.run(0.3)
+	assert(c.acting and c.acting.move, "the hero does not show the move")
+	l.run(2)
+	local foe = c.menu.roster.hero
+	nav("pick" .. foe) tap("ButtonA") l.run(0.4)
+	assert(not c.menu.roster.on and c.menu.practice.foe == foe, "the choice was not kept")
+	shot("page")
+	click("go") fight()
+	local m = match()
+	assert(m.modeName == "Arena" and m.seats[2].hero == foe, "wrong opponent " .. m.seats[2].hero)
+	l.down("ButtonL2") l.run(1)
+	shot("start")
+	local order = {}
+	for i = 1, 9 do
+		tap("DPadRight") l.run(0.4)
+		order[i] = m.partner.rules.act
+		assert(c.menu.practice.rules.act == order[i], "screen and server differ")
+		local seen = 0
+		local from = m.sim.emit
+		m.sim.emit = function(s, k, d) if (k == "start" or k == "grab") and d.id == "s2" then seen += 1 end return from(s, k, d) end
+		l.run(7)
+		m.sim.emit = from
+		print(order[i], "blows", seen, "hp", math.floor(m.fighters[1].hp), math.floor(m.fighters[2].hp))
+		assert(seen >= 1, "the partner does nothing: " .. order[i])
+		assert(not m.fighters[1].dead, "somebody fell in the endless training")
+		if i == 3 then shot("heavy") end
+	end
+	tap("DPadLeft") l.run(0.3)
+	tap("DPadUp") l.run(0.3)
+	print("defence", m.partner.rules.guard)
+	shot("defence")
+	tap("DPadDown") l.run(0.2)
+	assert(math.abs(m.fighters[1].z - 7) < 2, "nobody went back to the start " .. m.fighters[1].z)
+	tap("ButtonSelect") l.run(0.4) shot("pause")
+	click("swaphero") l.run(0.3) shot("swap")
+	click("nationTide") l.run(0.2)
+	click("swapAnchorman")
+	l.run(1) fight() l.run(1)
+	assert(match() ~= m and match().seats[1].hero == "Anchorman" and match().seats[2].hero == foe, "the hero was not changed")
+	assert(match().partner.rules.guard == m.partner.rules.guard, "the orders were lost")
+	shot("again")
+	tap("ButtonSelect") l.run(0.3) click("leave")
+	assert(l.run(6, function() return c.state == "menu" end), "leaving did not return to the menu")
+	l.run(1) shot("menu")
 elseif what == "story" then
 	click("tabStory") l.run(0.2) shot("page")
 	click("go") l.run(1) shot("scene")

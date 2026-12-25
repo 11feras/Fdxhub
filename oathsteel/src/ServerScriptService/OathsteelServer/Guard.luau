@@ -6,6 +6,7 @@ local Config = require(Shared.Config) :: any
 local Heroes = require(Shared.Heroes) :: any
 local Story = require(Shared.Story) :: any
 local Maps = require(Shared.Maps) :: any
+local Practice = require(Shared.Practice) :: any
 
 local Guard = {}
 Guard.now = os.clock -- tests run on their own clock
@@ -82,6 +83,8 @@ function Guard.request(r: any): any?
 		level = Guard.strength(r.level) or Config.Strength.Default,
 		online = r.online == true and not mode.Hidden,
 		foe = foe,
+		foeSkin = (r.foeSkin == 2 or r.foeSkin == 3) and r.foeSkin or 1,
+		rules = r.mode == "Arena" and Practice.clean(r.rules) or nil,
 		story = story,
 		-- the wished battlefield; nil lets the server pick one
 		map = if type(r.map) == "string" and Maps.fits(r.map, r.mode) then r.map else nil,

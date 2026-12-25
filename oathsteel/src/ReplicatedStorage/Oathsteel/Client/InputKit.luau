@@ -319,6 +319,7 @@ function Input:step(dt)
 			end
 		end
 		if math.abs(self.stick2.Y) > 0.25 then self.hooks.ui("scroll", self.stick2.Y * dt * 900) end
+		if math.abs(self.stick2.X) > 0.2 then self.hooks.ui("turn", self.stick2.X * dt * 3.4) end
 		return
 	end
 	-- the default camera script may release the mouse; a fight needs it captured

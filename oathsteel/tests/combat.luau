@@ -24,7 +24,94 @@ local function saw(s, kind)
 	for _, e in s.events do if e.e == kind then return e end end
 end
 
+-- the training arena: "a" is the player, "b" the partner. each(s, x, y, t) plays the player
+local Practice, Partner = require(Shared.Practice), require(game:GetService("ServerScriptService").OathsteelServer.Partner)
+local SPOTS = { a = { 0, 4, 0 }, b = { 0, -4, math.pi } }
+local function taught(rules, seconds, each, hero, foe)
+	local s, x, y = duel(hero, foe)
+	local p = Partner.new("b", "a", rules, 5, 3)
+	local seen, t = {}, 0
+	while t < seconds do
+		if each then each(s, x, y, t) end
+		p:step(s, DT, SPOTS) s:step(DT) t += DT
+		for _, e in s:drain() do seen[#seen + 1] = e end
+	end
+	return seen, s, p
+end
+local function count(seen, kind, id, test)
+	local n = 0
+	for _, e in seen do if e.e == kind and (id == nil or e.id == id or e.by == id) and (not test or test(e)) then n += 1 end end
+	return n
+end
+
 local T = {}
+T["training: every order is carried out by every hero, and nobody dies"] = function()
+	for _, h in Heroes.List do
+		for _, act in Practice.Acts do
+			local seen, s = taught({ act = act.id, pace = "fast" }, 9, nil, "Quillon", h.id)
+			local function named(k) return function(e) return h.moves[h.moveIds[e.move]].k == k end end
+			local lights, heavies, all = count(seen, "start", "b", named("light")), count(seen, "start", "b", named("heavy")), count(seen, "start", "b")
+			local grabs = count(seen, "grab", "b") + count(seen, "gbstart", "b")
+			local what = h.id .. " " .. act.id .. " " .. lights .. " " .. heavies .. " " .. all
+			if act.id == "stand" then assert(all == 0, what)
+			elseif act.id == "light" then assert(lights >= 3 and heavies == 0, what)
+			elseif act.id == "chain" then assert(lights >= 5, what)
+			elseif act.id == "heavy" then assert(heavies >= 2 and lights == 0, what)
+			elseif act.id == "fire" then assert(count(seen, "start", "b", function(e) return e.ub end) >= 2, what)
+			elseif act.id == "gb" then assert(s.f.a.hp < s.f.a.maxHp or grabs > 0 or all > 0, what)
+			else assert(all >= 1, what) end
+			assert(not s.f.a.dead and not s.f.b.dead, what .. " somebody died")
+		end
+	end
+end
+T["training: the partner defends as told"] = function()
+	local function hits(guard, act, hero)
+		local last = 0
+		local seen = taught({ act = "stand", guard = guard }, 24, function(s, x, y, t)
+			if x.st ~= S.Idle or t - last < 1.6 then return end
+			last = t
+			s:setGuard("a", math.floor(t) % 3 + 1)
+			s:setMove("a", 0, s:dist(x, y) > 8 and -1 or 0, false)
+			s:press("a", act)
+		end, hero)
+		return count(seen, "hit", nil, function(e) return e.by == "a" end), seen
+	end
+	assert(hits("open", "light") >= 8, "no guard: lights must land")
+	assert(hits("block", "light") == 0 and hits("block", "heavy") == 0, "blocks all: nothing may land")
+	local n, seen = hits("parry", "heavy")
+	assert(n == 0 and count(seen, "parry") >= 4, "parries heavies: " .. count(seen, "parry"))
+	assert(hits("dodge", "heavy") <= 3, "sidesteps: heavies must miss, " .. hits("dodge", "heavy") .. " landed")
+end
+T["training: an escape from every plain guardbreak, a hold when told nothing"] = function()
+	local function held(guard)
+		local last, long, best = 0, 0, 0
+		taught({ act = "stand", guard = guard }, 14, function(s, x, y, t)
+			long = y.st == S.Held and long + DT or 0
+			best = math.max(best, long)
+			if x.st == S.Idle and t - last > 1.6 then last = t s:press("a", "gb") end
+		end)
+		return best
+	end
+	assert(held("break") < 0.45, "the partner stayed held for " .. held("break"))
+	assert(held("hold") > 0.5, "the guardbreak never held: " .. held("hold"))
+end
+T["training: health comes back, a death stands up again, revenge stays ready"] = function()
+	local seen, s = taught({ act = "stand", wrath = true, health = false }, 8, function(s, x, y, t)
+		if t < DT * 2 then y.hp = 1 s:setGuard("a", 3) s:setGuard("b", 1) s:press("a", "light") end
+	end)
+	assert(count(seen, "hit") >= 1 and not s.f.b.dead and s.f.b.hp == s.f.b.maxHp, "a fallen partner must be back")
+	assert(math.abs(s.f.a.z - 4) < 1.5, "both back at the start")
+	assert(s.f.a.wrath == Config.Wrath.Max, "revenge was not ready")
+	local _, two = taught({ act = "stand" }, 6, function(s, x, y, t) if t < DT * 2 then x.hp = 5 x.hurtT = 0 end end)
+	assert(two.f.a.hp == two.f.a.maxHp, "health must come back")
+end
+T["training: wishes from outside are cleaned"] = function()
+	local r = Practice.clean({ act = "explode", guard = "parry", side = 7, pace = "fast", health = "yes", stamina = false, evil = true })
+	assert(r.act == "stand" and r.guard == "parry" and r.side == "any" and r.pace == "fast" and r.health == true and r.stamina == false and r.evil == nil)
+	assert(Practice.clean(nil).act == "stand" and Practice.clean("x").act == "stand")
+	assert(Practice.turn(Practice.clean(nil), "act", -1).act == "fight" and Practice.turn(Practice.clean(nil), "act", 1).act == "light")
+	assert(Practice.Default.act == "stand", "the default was changed by a wish")
+end
 T["hero data has no dangling references"] = function()
 	local bad = Heroes.validate()
 	assert(#bad == 0, table.concat(bad, "; "))

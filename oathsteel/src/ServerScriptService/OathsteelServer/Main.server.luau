@@ -91,13 +91,15 @@ local function open(modeName, people, level, foe)
 		end
 	elseif modeName == "Training" then
 		seats[2] = { hero = "Quillon", skin = 1, team = 2, name = "Trainer" }
+	elseif modeName == "Arena" then
+		seats[2] = { hero = foe or randomHero(seats), skin = own.foeSkin, team = 2, level = level }
 	end
 	while #seats < mode.Teams * mode.Size do
 		seats[#seats + 1] = { hero = (#seats == 1 and foe) or randomHero(seats), skin = rng:NextInteger(1, 3), level = level }
 	end
 	nextId = nextId + 1
 	local step = modeName == "Story" and Story.Steps[own.story]
-	local m = Match.new(nextId, modeName, seats, net, step and Story.Chapters[step.chapter].map or pickMap(modeName, people), step and step.stand)
+	local m = Match.new(nextId, modeName, seats, net, step and Story.Chapters[step.chapter].map or pickMap(modeName, people), step and step.stand, own.rules)
 	m.story = own.story
 	matches[nextId] = m
 	for _, p in people do matchOf[p.player] = m end
@@ -146,7 +148,12 @@ Remotes.Lobby.OnServerEvent:Connect(function(player, what, data)
 	end
 	if what == "play" then
 		local r = Guard.request(data)
-		if not r or matchOf[player] then return end
+		if not r then return end
+		if matchOf[player] then
+			-- in the training arena the heroes can be changed at any moment: a new match takes the place of the old one
+			if r.mode ~= "Arena" or matchOf[player].modeName ~= "Arena" then return end
+			leave(player)
+		end
 		if r.story then
 			-- saved progress may still be loading when an eager player presses the button
 			if waiting[player] then return end
@@ -164,7 +171,7 @@ Remotes.Lobby.OnServerEvent:Connect(function(player, what, data)
 			end
 		end
 		unqueue(player)
-		local ticket = { player = player, story = r.story, hero = r.hero, skin = r.skin, level = r.level, map = r.map, at = os.clock() }
+		local ticket = { player = player, story = r.story, hero = r.hero, skin = r.skin, level = r.level, map = r.map, foeSkin = r.foeSkin, rules = r.rules, at = os.clock() }
 		if r.online then
 			local q = queues[r.mode] or {}
 			queues[r.mode] = q
@@ -190,6 +197,12 @@ Remotes.Lobby.OnServerEvent:Connect(function(player, what, data)
 	elseif what == "strength" then
 		local n, m = Guard.strength(data), matchOf[player]
 		if n and m then m:setStrength(n) end
+	elseif what == "rules" then
+		local m = matchOf[player]
+		if m and m.partner then m:setRules(data) end
+	elseif what == "again" then
+		local m = matchOf[player]
+		if m then m:again() end
 	end
 end)
 

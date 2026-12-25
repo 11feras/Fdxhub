@@ -142,12 +142,12 @@ function Hud:begin(roster, you, mode)
 	self.myTeam = roster[you].team
 	self.dominion = mode == "Dominion"
 	self:layout()
-	local training, story = mode == "Training", mode == "Story"
+	local training, story = mode == "Training" or mode == "Arena", mode == "Story"
 	self.single = training or story or self.dominion
 	for team = 1, 2 do for _, p in self.pips[team] do p.Visible = not self.single end end
 	self.drillBox.Visible, self.lastDrill = false, nil
 	self:score({ 0, 0 }, 1)
-	if self.single then self.roundText.Text = training and "TRAINING" or story and "STORY" or "" end
+	if self.single then self.roundText.Text = mode == "Training" and "TRAINING" or story and "STORY" or "" end
 	self.root.Visible = true
 	self.cueBox.Visible, self.cueKey = false, nil
 	self.painV, self.shown = 0, nil

@@ -70,6 +70,7 @@ const land = Buffer.concat([u32([P.length / 3, I.length]), f32(P), f32(N), f32(K
 const page_ = `<body style="margin:0"><script type="importmap">{"imports":{"three":"http://film/three/three.module.js"}}</script><script type=module>
 import * as T from "three"
 const MOOD = {
+	arena: { sun: [.55, .30, -.55], light: 0xffba78, power: 3.0, top: [.26, .20, .30], low: [.80, .50, .38], glow: [.9, .5, .3], hemi: [0xb49a9c, 0x6a4a44, 1.0], fog: [0xa87866, 60, 620], exposure: 1.0 },
 	frost: { sun: [.5, .72, .48], light: 0xf0f4ff, power: 3.0, top: [.42, .54, .74], low: [.78, .84, .92], glow: [.5, .5, .5], hemi: [0xc4d2ec, 0x8890a4, 1.15], fog: [0xb8c4d6, 40, 520], exposure: .92 },
 	moon: { sun: [.70, .62, .35], light: 0xaac4ff, power: 2.5, top: [.03, .05, .12], low: [.13, .19, .33], glow: [.5, .6, .8], hemi: [0x6c86c8, 0x28304a, 1.1], fog: [0x26344f, 40, 430], exposure: 1.25 },
 }

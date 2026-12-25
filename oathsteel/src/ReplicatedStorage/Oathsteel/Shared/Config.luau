@@ -147,7 +147,8 @@ Config.Modes = {
 	Brawl = { Teams = 2, Size = 2, Rounds = 3, En = "BRAWL 2v2", note = "Two on two, first to two rounds", Ready = true },
 	Dominion = { Teams = 2, Size = 4, Rounds = 1, En = "DOMINION 4v4", note = "Hold three zones, break the enemy team", Ready = true },
 	Story = { Teams = 2, Size = 1, Rounds = 1, En = "STORY", Ready = true, Hidden = true },
-	Training = { Teams = 2, Size = 1, Rounds = 1, En = "TRAINING", note = "A partner teaches you every move", Ready = true, Hidden = true },
+	Training = { Teams = 2, Size = 1, Rounds = 1, En = "LESSONS", note = "A partner teaches you every move", Ready = true, Hidden = true },
+	Arena = { Teams = 2, Size = 1, Rounds = 1, En = "TRAINING", note = "Any hero against any hero, and the other one does what you say", Ready = true, Hidden = true },
 }
 -- Dominion, four against four. Points come from zones and fallen soldiers; at Goal the other team breaks
 -- and stays down until it takes ground back.

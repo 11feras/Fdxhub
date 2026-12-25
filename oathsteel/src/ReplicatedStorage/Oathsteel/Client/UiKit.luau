@@ -129,24 +129,26 @@ function Ui.track(b, item)
 end
 
 -- one line with a name on the left and a value between two arrows; left and right on a pad change it.
--- o: label, value() -> text, nudge(-1 or 1), share() -> 0..1 for a filled bar (optional), order, key
+-- o: label, value() -> text, nudge(-1 or 1), share() -> 0..1 for a filled bar (optional), order, key,
+-- split: where the value begins (0.5), inner: how wide the line is, to fit long values
 function Ui.stepper(parent, o)
-	local C, z = Ui.C, o.z or 1
+	local C, z, at = Ui.C, o.z or 1, o.split or 0.5
 	local line = new("TextButton", { Name = o.label, Text = "", Size = UDim2.new(1, 0, 0, 46), BackgroundColor3 = C.raised, BackgroundTransparency = 0.45, LayoutOrder = o.order or 0, ZIndex = z, Parent = parent }, { Ui.corner(3) })
 	line.Selectable = false
-	Ui.text({ Position = UDim2.fromOffset(12, 0), Size = UDim2.new(0.5, -12, 1, 0), Text = o.label, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z + 1, Parent = line })
-	local box = new("Frame", { Position = UDim2.new(0.5, 44, 0.5, -15), Size = UDim2.new(0.5, -88, 0, 30), BackgroundColor3 = C.black, BackgroundTransparency = 0.5, ZIndex = z + 1, Parent = line }, { Ui.corner(3) })
+	Ui.text({ Position = UDim2.fromOffset(12, 0), Size = UDim2.new(at, -12, 1, 0), Text = o.label, TextSize = o.inner and math.min(15, (o.inner * at - 14) / (#o.label * 0.7)) or 15, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z + 1, Parent = line })
+	local box = new("Frame", { Position = UDim2.new(at, 44, 0.5, -15), Size = UDim2.new(1 - at, -88, 0, 30), BackgroundColor3 = C.black, BackgroundTransparency = 0.5, ZIndex = z + 1, Parent = line }, { Ui.corner(3) })
 	local fill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.gold, BackgroundTransparency = 0.35, ZIndex = z + 2, Parent = box }, { Ui.corner(3) })
 	local val = Ui.text({ Size = UDim2.fromScale(1, 1), Text = "", FontFace = Ui.Bold, TextSize = 14, TextWrapped = false, ZIndex = z + 3, Parent = box })
 	local function show()
 		val.Text = o.value()
+		if o.inner then val.TextSize = math.min(14, (o.inner * (1 - at) - 94) / (#val.Text * 0.7)) end
 		fill.Size = UDim2.fromScale(o.share and math.clamp(o.share(), 0, 1) or 0, 1)
 	end
 	local function nudge(d)
 		o.nudge(d)
 		show()
 	end
-	Ui.button({ text = "<", plain = true, Position = UDim2.new(0.5, 2, 0.5, -18), Size = UDim2.fromOffset(38, 36), ZIndex = z + 1, Parent = line, onClick = function() nudge(-1) end })
+	Ui.button({ text = "<", plain = true, Position = UDim2.new(at, 2, 0.5, -18), Size = UDim2.fromOffset(38, 36), ZIndex = z + 1, Parent = line, onClick = function() nudge(-1) end })
 	Ui.button({ text = ">", plain = true, Position = UDim2.new(1, -40, 0.5, -18), Size = UDim2.fromOffset(38, 36), ZIndex = z + 1, Parent = line, onClick = function() nudge(1) end })
 	Ui.track(line, { key = o.key or o.label, adjust = nudge, click = function() nudge(1) end })
 	show()

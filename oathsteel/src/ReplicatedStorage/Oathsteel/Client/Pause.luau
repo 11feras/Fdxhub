@@ -5,7 +5,13 @@ local Glyph = require(script.Parent.Glyph)
 local Focus = require(script.Parent.Focus)
 local Audio = require(script.Parent.AudioKit)
 local Haptics = require(script.Parent.Haptics)
+local Practice = require(script.Parent.Parent.Shared.Practice)
+local Heroes = require(script.Parent.Parent.Shared.Heroes)
 local new, C = Ui.new, Ui.C
+local function rgb(h)
+	for _, f in Heroes.Factions do if f.id == h.faction then return Color3.fromRGB(table.unpack(f.color)) end end
+	return C.gold
+end
 local Pause = {}
 Pause.__index = Pause
 
@@ -38,7 +44,8 @@ function Pause.list(parent, props, wide, h, z)
 		local col, row = (i - 1) // rows, (i - 1) % rows
 		local line = new("Frame", { BackgroundTransparency = 1, Position = UDim2.new(col / cols, 0, 0, row * h), Size = UDim2.new(1 / cols, -10, 0, h), ZIndex = z, Parent = f })
 		local g = math.min(30, h - 8)
-		local _, w = Glyph.icon(line, b[1], g, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 39, 0.5, 0), ZIndex = z })
+		local sign, w = Glyph.icon(line, b[1], g, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 39, 0.5, 0), ZIndex = z })
+		if w > 76 then sign.Position = UDim2.new(0, w / 2 + 1, 0.5, 0) end -- two buttons side by side
 		local x = math.max(84, w + 10)
 		Ui.text({ Position = UDim2.fromOffset(x, h / 2 - 17), Size = UDim2.new(1, -x, 0, 18), Text = b[2], FontFace = Ui.Bold, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = false, ZIndex = z, Parent = line })
 		Ui.text({ Position = UDim2.fromOffset(x, h / 2), Size = UDim2.new(1, -x, 0, 17), Text = b[3], TextSize = 12, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z, Parent = line })
@@ -83,6 +90,48 @@ function Pause.pad(parent, o)
 	end
 end
 
+-- The rows that say what the partner in the training arena does, the same in the menu and in the fight.
+-- o: rules (changed in place), changed(), redraw(), dial(order), order, z, inner (how wide a line is)
+function Pause.arena(parent, o)
+	local r, n = o.rules, o.order
+	local function done(again)
+		Audio.ui("click")
+		if o.changed then o.changed() end
+		if again and o.redraw then task.defer(o.redraw) end
+	end
+	local function note(list, id)
+		local _, x = Practice.find(list, id)
+		return x.note
+	end
+	for _, row in Practice.Rows do
+		local key, list = row[1], row[3]
+		if r.act ~= "fight" or key == "act" then
+			if not (key == "pace" and r.act == "stand") then
+				Ui.stepper(parent, { label = row[2], order = n, key = "arena" .. key, z = o.z, split = 0.36, inner = o.inner, value = function() local _, x = Practice.find(list, r[key]) return x.En end, nudge = function(d)
+					Practice.turn(r, key, d)
+					done(true)
+				end })
+				n = n + 1
+			end
+			if key == "act" or key == "guard" then
+				Ui.text({ Size = UDim2.new(1, 0, 0, 16), Text = note(list, r[key]) .. ".", TextSize = 12, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = false, LayoutOrder = n, ZIndex = o.z, Parent = parent })
+				n = n + 1
+			end
+		end
+	end
+	if r.act == "fight" and o.dial then
+		o.dial(n)
+		n = n + 1
+	end
+	for _, s in Practice.Switches do
+		Ui.stepper(parent, { label = s[2], order = n, key = "arena" .. s[1], z = o.z, value = function() return r[s[1]] and "ON" or "OFF" end, nudge = function()
+			r[s[1]] = not r[s[1]]
+			done()
+		end })
+		n = n + 1
+	end
+end
+
 -- hooks: close(), leave(), strength(n), hints(on), change(name, value), get() -> the settings
 function Pause.new(hooks)
 	local layer = Ui.layer("OathPause", 12)
@@ -93,9 +142,9 @@ function Pause.new(hooks)
 	return self
 end
 
--- info: solo (the fight is stopped), bots (their strength can change)
+-- info: solo (the fight is stopped), bots (their strength can change), arena ({ rules, hero, foe }: the training)
 function Pause:open(info)
-	self.info, self.on = info, true
+	self.info, self.on, self.choose = info, true, nil
 	self.root.Visible = true
 	self:draw()
 	Focus.push(self.root, "resume")
@@ -119,25 +168,93 @@ function Pause:draw()
 	local x = math.max(22, (L.h - h) / 2 + 12 < L.top and L.left + 12 - (L.w - w) / 2 or 0)
 	Ui.text({ Position = UDim2.fromOffset(x, 12), Size = UDim2.new(1, -x - 22, 0, 40), Text = info.solo and "PAUSED" or "MENU", FontFace = Ui.Title, TextSize = 34, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3, Parent = box })
 	if not info.solo then Ui.text({ Position = UDim2.fromOffset(x + 98, 20), Size = UDim2.new(1, -x - 118, 0, 26), Text = "The fight goes on!", TextSize = 15, TextColor3 = C.orange, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3, Parent = box }) end
+	if self.choose then return self:heroes(box, w, h) end
 	-- left column: actions; right column (or below on a narrow screen): the buttons
 	local colW = wide and 360 or w - 40
 	local col = new("ScrollingFrame", { Position = UDim2.fromOffset(20, 60), Size = UDim2.new(0, colW, 1, -76), BackgroundTransparency = 1, ScrollBarThickness = 4, ScrollBarImageColor3 = C.gold, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y, ZIndex = 3, Parent = box }, { Ui.list(8), Ui.pad(4, 4) })
 	Ui.button({ text = "RESUME", key = "resume", primary = true, Size = UDim2.new(1, 0, 0, 50), LayoutOrder = 1, ZIndex = 4, Parent = col, onClick = function() self.hooks.close() end })
+	local arena = info.arena
+	if arena then
+		for i, k in { "hero", "foe" } do
+			local who = Heroes.ById[arena[k]]
+			local b = Ui.button({ text = who.En, sub = i == 1 and "YOUR HERO: PRESS TO CHANGE" or "OPPONENT: PRESS TO CHANGE", key = "swap" .. k, small = true, Size = UDim2.new(1, 0, 0, 50), LayoutOrder = 1 + i, ZIndex = 4, Parent = col, onClick = function()
+				Audio.ui("click")
+				self.choose, self.nation = k, who.faction
+				self:draw()
+			end })
+			b:SetAttribute("Rest", rgb(who):Lerp(C.ink, 0.6))
+			b.BackgroundColor3 = b:GetAttribute("Rest")
+		end
+		Ui.button({ text = "BACK TO START", key = "again", small = true, Size = UDim2.new(1, 0, 0, 38), LayoutOrder = 4, ZIndex = 4, Parent = col, onClick = function() self.hooks.again() self.hooks.close() end })
+		Pause.arena(col, { rules = arena.rules, order = 5, z = 4, inner = colW - 8, changed = function() self.hooks.rules(arena.rules) end, redraw = function() if self.on then self:draw() end end, dial = function(n)
+			Ui.strength(col, { get = function() return self.hooks.get().strength end, set = function(v) self.hooks.strength(v) end, order = n, z = 4 })
+		end })
+	end
 	if info.bots then
 		Ui.strength(col, { get = function() return self.hooks.get().strength end, set = function(n) self.hooks.strength(n) end, order = 2, z = 4 })
 	end
-	Ui.stepper(col, { label = "HINTS IN THE FIGHT", key = "hints", order = 3, z = 4, value = function() return self.hooks.get().hints and "ON" or "OFF" end, nudge = function() self.hooks.hints(not self.hooks.get().hints) end })
+	Ui.stepper(col, { label = "HINTS IN THE FIGHT", key = "hints", order = 23, z = 4, value = function() return self.hooks.get().hints and "ON" or "OFF" end, nudge = function() self.hooks.hints(not self.hooks.get().hints) end })
 	if Glyph.device == "pad" then
-		Ui.text({ Size = UDim2.new(1, 0, 0, 26), Text = "CONTROLLER SETTINGS", FontFace = Ui.Bold, TextSize = 14, TextColor3 = C.gold, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 4, ZIndex = 4, Parent = col })
-		Pause.pad(col, { get = self.hooks.get, change = self.hooks.change, order = 5, z = 4 })
+		Ui.text({ Size = UDim2.new(1, 0, 0, 26), Text = "CONTROLLER SETTINGS", FontFace = Ui.Bold, TextSize = 14, TextColor3 = C.gold, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 24, ZIndex = 4, Parent = col })
+		Pause.pad(col, { get = self.hooks.get, change = self.hooks.change, order = 25, z = 4 })
 	end
-	Ui.button({ text = "LEAVE THE FIGHT", key = "leave", Size = UDim2.new(1, 0, 0, 46), LayoutOrder = 30, ZIndex = 4, Parent = col, onClick = function() self.hooks.leave() end })
+	Ui.button({ text = arena and "LEAVE THE TRAINING" or "LEAVE THE FIGHT", key = "leave", Size = UDim2.new(1, 0, 0, 46), LayoutOrder = 40, ZIndex = 4, Parent = col, onClick = function() self.hooks.leave() end })
 	if wide then
-		Pause.list(box, { Position = UDim2.fromOffset(402, 58), Size = UDim2.new(1, -420, 1, -70) }, 500, math.min(42, (h - 72) / #Pause.Buttons), 4)
+		-- a low screen shows the list at a size that can be read, and lets the thumb move it
+		local each = math.min(42, (h - 72) / #Pause.Buttons)
+		local place = { Position = UDim2.fromOffset(402, 58), Size = UDim2.new(1, -420, 1, -70) }
+		if each >= 32 then Pause.list(box, place, 500, each, 4)
+		else
+			local roll = new("ScrollingFrame", { BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 4, ScrollBarImageColor3 = C.gold, CanvasSize = UDim2.fromOffset(0, #Pause.Buttons * 38), Selectable = false, ZIndex = 4, Parent = box })
+			roll.Position, roll.Size = place.Position, place.Size
+			Pause.list(roll, nil, 500, 38, 4)
+		end
 	else
-		Pause.list(col, { LayoutOrder = 31 }, colW, 40, 4)
+		Pause.list(col, { LayoutOrder = 41 }, colW, 40, 4)
 	end
 	if self.on then Focus.restore() end
+end
+
+-- another hero for one side of the training, without leaving it
+function Pause:heroes(box, w, h)
+	local arena, who = self.info.arena, self.choose
+	local small = w < 600
+	Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -20, 0, 20), Size = UDim2.new(0.6, 0, 0, 26), Text = who == "foe" and "CHOOSE YOUR OPPONENT" or "CHOOSE YOUR HERO", FontFace = Ui.Bold, TextSize = small and 14 or 17, TextColor3 = C.gold, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false, ZIndex = 4, Parent = box })
+	local tw = (w - 40 - 4 * 6) / 5
+	for i, f in Heroes.Factions do
+		local tone = Color3.fromRGB(table.unpack(f.color))
+		local b = Ui.button({ text = f.id:upper(), key = "nation" .. f.id, small = true, Position = UDim2.fromOffset(20 + (i - 1) * (tw + 6), 62), Size = UDim2.fromOffset(tw, 60), ZIndex = 4, Parent = box, onClick = function()
+			Audio.ui("page")
+			self.nation = f.id
+			self:draw()
+		end })
+		b.Main.Position, b.Main.Size, b.Main.TextSize = UDim2.new(0, 2, 1, -23), UDim2.new(1, -4, 0, 20), small and 11 or 13
+		Ui.emblem(b, f.id, 28, tone:Lerp(C.white, 0.25), { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 7), ZIndex = 6 })
+		Ui.mark(b, self.nation == f.id, tone)
+	end
+	local gh = math.min(140, (h - 62 - 70 - 64 - 24) / 2)
+	for i, o in Heroes.ofFaction(self.nation) do
+		local x, y = (i - 1) % 2, (i - 1) // 2
+		local b = Ui.button({ text = o.En, sub = o.person, key = "swap" .. o.id, Position = UDim2.new(x * 0.5, x == 0 and 20 or 4, 0, 132 + y * (gh + 8)), Size = UDim2.new(0.5, -24, 0, gh), ZIndex = 4, Parent = box, onClick = function()
+			Audio.ui("go")
+			self.hooks.swap(who, o.id)
+		end })
+		b.Main.TextSize = math.min(18, (w / 2 - 40) / (#o.En * 0.7))
+		Ui.mark(b, arena[who] == o.id, rgb(o))
+	end
+	Ui.button({ text = "BACK", key = "swapBack", Position = UDim2.new(0, 20, 1, -62), Size = UDim2.new(1, -40, 0, 46), ZIndex = 4, Parent = box, onClick = function()
+		Audio.ui("click")
+		self.choose = nil
+		self:draw()
+	end })
+	Focus.restore("swap" .. arena[who])
+end
+-- circle: out of the hero list first, then out of the menu
+function Pause:back()
+	if not self.choose then return false end
+	self.choose = nil
+	self:draw()
+	return true
 end
 
 return Pause

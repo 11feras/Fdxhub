@@ -12,6 +12,7 @@ local Dominion = require(Shared.Dominion)
 local BotBrain = require(script.Parent.BotBrain)
 local BotOrders = require(script.Parent.BotOrders)
 local Trainer = require(script.Parent.Trainer)
+local Partner = require(script.Parent.Partner)
 
 local Match = {}
 Match.__index = Match
@@ -24,8 +25,9 @@ local function fieldOf(ground)
 end
 
 -- seats: { {player=Player?, hero, skin, level, team?, power?, wrath?, name?}, ... }; without a team
--- they are filled 1,2,1,2... stand: the first team wins by staying alive for that many seconds
-function Match.new(id, modeName, seats, net, map, stand)
+-- they are filled 1,2,1,2... stand: the first team wins by staying alive for that many seconds.
+-- rules: what the partner in the training arena does
+function Match.new(id, modeName, seats, net, map, stand, rules)
 	local mode = Config.Modes[modeName]
 	map = Maps.fits(map, modeName) and map or Maps.of(modeName)[1]
 	local ground = Maps.ground(map, modeName)
@@ -49,6 +51,8 @@ function Match.new(id, modeName, seats, net, map, stand)
 		if self.dom then self.dom:join(fid) end
 		if not seat.player and modeName == "Training" then
 			self.trainer = Trainer.new(fid, seats[1].id, function(d) self:send("drill", d) end)
+		elseif not seat.player and modeName == "Arena" then
+			self.partner = Partner.new(fid, seats[1].id, rules, seat.level, os.time() * 31 + id * 101)
 		elseif not seat.player then
 			BotBrain.shape(self.fighters[i], self:recruit(seat, seat.level, os.time() * 31 + i * 7919 + id * 101).level)
 		end
@@ -81,11 +85,22 @@ function Match:pause(on)
 end
 function Match:setStrength(n)
 	if not self:solo() then return end
+	if self.partner then self.partner:setStrength(n) end
 	for _, b in self.bots do
 		local seat = self.seats[self.slots[b.id]]
 		b:setStrength(n + (seat.shift or 0))
 		BotBrain.shape(self.sim.f[b.id], b.level)
 	end
+end
+
+-- the training arena: new orders for the partner, or everybody back to the start
+function Match:setRules(rules)
+	if not self.partner then return end
+	self.partner:tell(rules)
+	self:send("rules", self.partner.rules)
+end
+function Match:again()
+	if self.partner and self.phase == "fight" then self.partner:again(self.sim, self.spots) end
 end
 
 function Match:send(...)
@@ -105,7 +120,7 @@ end
 function Match:begin()
 	for _, seat in self.seats do
 		if seat.player then
-			self.net.event(seat.player, "match", { mode = self.modeName, map = self.map, you = seat.slot, roster = self:roster(), score = self.score, round = self.round, intro = self.clock })
+			self.net.event(seat.player, "match", { mode = self.modeName, map = self.map, you = seat.slot, roster = self:roster(), score = self.score, round = self.round, intro = self.clock, rules = self.partner and self.partner.rules })
 		end
 	end
 end
@@ -123,7 +138,7 @@ end
 
 function Match:startRound()
 	self.round = self.round + 1
-	self.phase, self.clock = "intro", self.dom and Config.Dominion.Intro or self.round == 1 and Config.EntranceTime or Config.IntroTime
+	self.phase, self.clock = "intro", self.dom and Config.Dominion.Intro or self.partner and 1.6 or self.round == 1 and Config.EntranceTime or Config.IntroTime
 	self.sim.frozen = true
 	if self.dom then
 		self.sim:drain()
@@ -136,7 +151,9 @@ function Match:startRound()
 		local side = team == 1 and 1 or -1
 		local x = (placed[team] - (size[team] - 1) / 2) * 7
 		placed[team] = placed[team] + 1
-		self.sim:reset(seat.id, x, side * self.ground.spawn, side == 1 and 0 or math.pi)
+		self.spots = self.spots or {}
+		self.spots[seat.id] = { x, side * (self.partner and math.min(self.ground.spawn, 7) or self.ground.spawn), side == 1 and 0 or math.pi }
+		self.sim:reset(seat.id, table.unpack(self.spots[seat.id]))
 		local f = self.sim.f[seat.id]
 		-- story opponents may be tougher; health travels in one byte, so it is capped
 		f.maxHp = math.min(250, math.floor(f.maxHp * (seat.power or 1)))
@@ -230,6 +247,7 @@ function Match:tick(dt)
 		for _, c in self.captains or {} do c:step(dt) end
 		for _, b in self.bots do b:step(self.sim, dt) end
 		if self.trainer then self.trainer:step(self.sim, dt) end
+		if self.partner and self.phase == "fight" then self.partner:step(self.sim, dt, self.spots) end
 	end
 	self.sim:step(dt)
 	local ev = self.sim:drain()
@@ -251,6 +269,8 @@ function Match:tick(dt)
 		if self.dom.winner then self:endRound(self.dom.winner) end
 	elseif self.phase == "fight" and self.trainer then
 		if self.trainer.finished and not self:executing() then self:endRound(1) end
+	elseif self.phase == "fight" and self.partner then
+		self.clock = Config.RoundTime -- it ends when the player has had enough
 	elseif self.phase == "fight" then
 		local a, ha = self:alive(1)
 		local b, hb = self:alive(2)

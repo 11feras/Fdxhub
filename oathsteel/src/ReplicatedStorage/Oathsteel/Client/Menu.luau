@@ -12,6 +12,8 @@ local Builder = require(script.Parent.HeroBuilder)
 local Glyph = require(script.Parent.Glyph)
 local Focus = require(script.Parent.Focus)
 local Pause = require(script.Parent.Pause)
+local Roster = require(script.Parent.Roster)
+local Practice = require(script.Parent.Parent.Shared.Practice)
 local new, C = Ui.new, Ui.C
 local LEFT, RIGHT, TOP = Enum.TextXAlignment.Left, Enum.TextXAlignment.Right, Enum.TextYAlignment.Top
 local Menu = {}
@@ -29,14 +31,14 @@ local TAB = { Crown = "CROWN", Rime = "RIME", Lantern = "LANTERN", Jade = "JADE"
 local FAC = {}
 for _, f in Heroes.Factions do FAC[f.id] = Color3.fromRGB(table.unpack(f.color)) end
 
--- hooks: play(request), hero(id, skin), show(id, skin), quality(name), set(name, value), cancel()
+-- hooks: play(request), hero(id, skin), show(id, skin), perform(move, stance), quality(name), set(name, value), cancel()
 function Menu.new(hooks, touch)
 	local layer = Ui.layer("OathMenu", 5)
 	local self = setmetatable({
 		hooks = hooks, touch = touch, layer = layer, root = layer.root, device = touch and "touch" or "keys", centre = 0.7,
 		sel = { hero = "Wukong", skin = 1, mode = "Duel", online = false, faction = "Jade" },
 		set = { Music = 0.6, Sfx = 1, Voice = 1, sens = 1, strength = Config.Strength.Default, lock = "Hold", icons = "Auto", models = "Auto", rumble = 1, dead = 0.2, swift = 1, hints = true },
-		quality = touch and "Low" or "High", nav = {}, prof = { story = 0, wins = 0, losses = 0, trained = false },
+		practice = { foe = "Quillon", foeSkin = 1, rules = Practice.clean(nil) }, quality = touch and "Low" or "High", nav = {}, prof = { story = 0, wins = 0, losses = 0, trained = false },
 	}, Menu)
 	local root = layer.root
 	self.shade = new("Frame", { Name = "Shade", Size = UDim2.new(0.74, 0, 1, 0), BackgroundColor3 = C.black, BackgroundTransparency = 0.25, Parent = root }, { new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(0.65, 0.4), NumberSequenceKeypoint.new(1, 1) }) }) })
@@ -57,6 +59,8 @@ function Menu.new(hooks, touch)
 	self.wait = Ui.text({ AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 0, 0, -4), Size = UDim2.new(1, 0, 0, 20), Text = "", FontFace = Ui.Bold, TextSize = 13, TextColor3 = C.gold, TextXAlignment = RIGHT, TextStrokeTransparency = 0.6, TextWrapped = false, Parent = self.plate })
 	self.record = Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -24, 0, 16), Size = UDim2.fromOffset(240, 24), Text = "", FontFace = Ui.Bold, TextSize = 14, TextColor3 = C.dim, TextXAlignment = RIGHT, TextStrokeTransparency = 0.7, TextWrapped = false, Parent = root })
 	self.help = new("Frame", { Name = "Help", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -22, 1, -14), Size = UDim2.fromOffset(300, 24), BackgroundTransparency = 1, Visible = false, Parent = root })
+	self.roster = Roster.new(root, layer, { show = function(id, skin) self.hooks.show(id, skin) end, perform = function(m, stance) self.hooks.perform(m, stance) end })
+	self.roster.device = self.device
 	layer.onFit = function() self:fit() end
 	self:fit()
 	self:open("Play")
@@ -108,12 +112,15 @@ function Menu:fit()
 	self.inner = pw - 32
 	self.centre = (px + pw + w) / 2 / w
 	if self.section then self:refresh() end
+	self.roster:draw()
 end
 
 function Menu:use(device)
 	self.device = device
+	self.roster.device = device
+	self.roster:draw()
 	self.help:ClearAllChildren()
-	self.help.Visible = device == "pad"
+	self.help.Visible = device == "pad" and not self.roster.on
 	if device == "pad" then
 		local x = 0
 		for _, k in { { "back", "BACK" }, { "pick", "SELECT" }, { "next", "" }, { "prev", "PAGES" } } do
@@ -158,6 +165,64 @@ function Menu:choice(parent, h, order, list, now, pick)
 	return r
 end
 
+-- one hero as a wide button: who it is, and a way to the hero select
+function Menu:warrior(p, order, id, skin, key, open)
+	local h = Heroes.ById[id]
+	local b = Ui.button({ Size = UDim2.new(1, 0, 0, 64), text = h.En, sub = Builder.skinName(id, skin):upper() .. "   /   " .. h.person, key = key, LayoutOrder = order, Parent = p, onClick = function()
+		Audio.ui("click")
+		open()
+	end })
+	b.Main.TextXAlignment, b.Main.Position, b.Main.Size = LEFT, UDim2.fromOffset(64, 9), UDim2.new(1, -170, 0, 26)
+	b.Main.TextSize = math.min(20, (self.inner - 180) / (#h.En * 0.7))
+	b.Sub.TextXAlignment, b.Sub.Position, b.Sub.Size, b.Sub.TextWrapped = LEFT, UDim2.fromOffset(64, 36), UDim2.new(1, -170, 0, 18), false
+	b.Sub.TextSize = math.min(12, (self.inner - 180) / (#b.Sub.Text * 0.62))
+	Ui.emblem(b, h.faction, 38, FAC[h.faction]:Lerp(C.white, 0.25), { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 33, 0.5, 0), ZIndex = b.ZIndex + 1 })
+	Ui.text({ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0), Size = UDim2.fromOffset(90, 24), Text = "CHANGE  >", FontFace = Ui.Bold, TextSize = 13, TextColor3 = C.gold, TextXAlignment = RIGHT, TextWrapped = false, ZIndex = b.ZIndex + 1, Parent = b })
+	Ui.mark(b, true, FAC[h.faction])
+	return b
+end
+-- the hero select on top of everything. who: "hero", "foe" (the opponent in the training), "browse" (the HEROES tab)
+function Menu:cast(who)
+	local foe = who == "foe"
+	self:chrome(false)
+	local function back()
+		self.hooks.show(self.sel.hero, self.sel.skin)
+		self:chrome(true)
+		if self.section == "Heroes" then self:open("Play") end
+		Focus.restore(foe and "foe" or who == "browse" and "go" or "hero")
+	end
+	self.roster:open({
+		title = foe and "CHOOSE YOUR OPPONENT" or who == "browse" and "HEROES" or "CHOOSE YOUR HERO", word = foe and "FIGHT THIS ONE" or "SELECT",
+		hero = foe and self.practice.foe or self.sel.hero, skin = foe and self.practice.foeSkin or self.sel.skin,
+		back = back,
+		pick = function(id, skin)
+			if foe then self.practice.foe, self.practice.foeSkin = id, skin
+			else
+				self.sel.hero, self.sel.skin, self.sel.faction = id, skin, Heroes.ById[id].faction
+				self.hooks.hero(id, skin)
+			end
+			back()
+		end,
+	})
+end
+
+-- the training arena: both heroes, and what the other one does
+function Menu:training(p)
+	head(p, "YOUR HERO", 6)
+	self:warrior(p, 7, self.sel.hero, self.sel.skin, "hero", function() self:cast("hero") end)
+	head(p, "OPPONENT", 8)
+	self:warrior(p, 9, self.practice.foe, self.practice.foeSkin, "foe", function() self:cast("foe") end)
+	head(p, "WHAT THE OPPONENT DOES", 10)
+	Pause.arena(p, { rules = self.practice.rules, order = 11, z = 1, inner = self.inner, redraw = function() self:refresh() end, dial = function(order) self:dial(p, order) end })
+	Ui.button({ Size = UDim2.new(1, 0, 0, 54), text = "LESSONS FOR BEGINNERS", sub = #Drills .. " short lessons, one button at a time", key = "learn", small = true, LayoutOrder = 40, Parent = p, onClick = function() self:lesson() end })
+end
+function Menu:lesson()
+	local mode = self.sel.mode
+	self.sel.mode = "Training"
+	self:start()
+	self.sel.mode = mode
+end
+
 -- five faction tabs and the four heroes of the open faction
 function Menu:picker(p, order)
 	local tabs = row(p, 56, order, 5)
@@ -186,96 +251,24 @@ function Menu:picker(p, order)
 	end
 end
 
--- how a move is done, read from the move tables themselves so it can never be out of date
-local ORDER = { "light", "heavy", "special", "gb", "dodge" }
-local function how(h, id)
-	local function find(t)
-		for _, a in ORDER do
-			local ref = t and t[a]
-			if ref == id or type(ref) == "table" and ref.stance == id then return a end
-		end
-		return nil
-	end
-	local a = find(h.open)
-	if a then return "Press {" .. a .. "}" end
-	a = find(h.dodge)
-	if a then return "{dodge}, then {" .. a .. "}" end
-	if h.deflect == id then return "{dodge} into the blow, then {light}" end
-	a = find(h.riposte)
-	if a then return "After a parry, {" .. a .. "}" end
-	if h.sprint == id then return "{sprint}, then {heavy}" end
-	for _, s in h.stances or {} do
-		a = find(s.open)
-		if a then return s.En .. ", then {" .. a .. "}" end
-	end
-	for _, name in h.moveIds do
-		local m = h.moves[name]
-		a = find(m.nxt)
-		if a then return (m.k == "light" and "{light}" or "{heavy}") .. ", then {" .. a .. "}" end
-	end
-	for _, name in h.moveIds do
-		a = find(h.moves[name].soft)
-		if a then return "{heavy}, then {" .. a .. "} before it lands" end
-	end
-	return nil
-end
-Menu.how = how
--- everything a hero can do, in the order it is learned: { buttons, name, move }
-local TAGS = { { "ub", "UNBLOCKABLE", C.orange }, { "ud", "UNDODGEABLE", C.blue }, { "ha", "HYPER ARMOUR", C.text }, { "bleed", "BLEED", C.red }, { "burn", "FIRE", C.orange }, { "down", "KNOCKDOWN", C.gold }, { "sup", "BLOCKS TOO", C.green } }
-local function called(m) return (m.En or m.id:gsub("(%l)(%u)", "%1 %2")):upper() end
-local function kit(h)
-	local out, M = {}, h.moves
-	local function put(keys, ref)
-		local m = type(ref) == "string" and M[ref] or type(ref) == "table" and ref.stance and h.stances[ref.stance]
-		if m then out[#out + 1] = { keys, called(m), m } end
-	end
-	local l2, h2 = M[M[h.open.light].nxt.light], M[M[h.open.heavy].nxt.heavy]
-	if l2.nxt.light then put("{light}  {light}  {light}", l2.nxt.light) end
-	put("{fire}", "Fire")
-	put("{light}  {light}  {heavy}", l2.nxt.heavy)
-	put("{heavy}  {heavy}", h2.id)
-	if h2.nxt and h2.nxt.heavy then put("{heavy}  {heavy}  {heavy}", h2.nxt.heavy) end
-	put("{special}", h.open.special)
-	put("{bash}", h.bash)
-	put("{zone}", h.zone)
-	put("Hold {full}", { stance = h.full })
-	put("{dodge} to a side, {light}", h.dodge.light)
-	put("{dodge} to a side, {heavy}", h.dodge.heavy)
-	put("{dodge}, then {special}", h.dodge.special)
-	put("{sprint}, then {heavy}", h.sprint)
-	if h.deflect == "grab" then out[#out + 1] = { "{dodge} into the blow, {light}", "DEFLECT: SEIZE", {} } else put("{dodge} into the blow, {light}", h.deflect) end
-	for _, a in { "light", "heavy" } do
-		if h.riposte and h.riposte[a] then put("After a parry, {" .. a .. "}", h.riposte[a]) end
-	end
-	for _, s in h.stances do
-		for _, a in ORDER do
-			if type(s.open[a]) == "string" then put(s.En .. ", {" .. a .. "}", s.open[a]) end
-		end
-	end
-	return out
-end
-Menu.kit = kit
-
 ---------------------------------------------------------------- pages
 local PAGES = {}
 function PAGES.Play(self, p)
 	local fresh = not self.prof.trained and self.prof.wins + self.prof.losses == 0
 	if fresh then
-		local b = Ui.button({ Size = UDim2.new(1, 0, 0, 66), text = "NEW HERE? LEARN TO FIGHT", sub = "Two minutes, one button at a time", key = "learn", LayoutOrder = 1, Parent = p, onClick = function()
-			self.sel.mode = "Training"
-			self:start()
-		end })
+		local b = Ui.button({ Size = UDim2.new(1, 0, 0, 66), text = "NEW HERE? LEARN TO FIGHT", sub = "Two minutes, one button at a time", key = "learn", LayoutOrder = 1, Parent = p, onClick = function() self:lesson() end })
 		b:SetAttribute("Rest", C.green:Lerp(C.ink, 0.45))
 		b.BackgroundColor3 = b:GetAttribute("Rest")
 	end
 	head(p, "MODE", 2)
-	for r, pair in { { "Dominion", "Duel" }, { "Brawl", "Training" } } do
+	for r, pair in { { "Dominion", "Duel" }, { "Brawl", "Arena" } } do
 		local list = {}
 		for i, id in pair do list[i] = { id, Config.Modes[id].En } end
 		self:choice(p, 44, 2 + r, list, self.sel.mode, function(id) self.sel.mode = id self:refresh() end)
 	end
 	para(p, Config.Modes[self.sel.mode].note .. ".", 5, C.dim, 13)
-	if self.sel.mode ~= "Training" then
+	if self.sel.mode == "Arena" then return self:training(p) end
+	do
 		head(p, "BATTLEFIELD", 6)
 		local list = { { "map", "RANDOM" } }
 		for _, id in Maps.of(self.sel.mode) do list[#list + 1] = { "map" .. id, (Maps.ById[id].En:gsub("^THE ", "")) } end
@@ -289,7 +282,7 @@ function PAGES.Play(self, p)
 		self:dial(p, 12)
 	end
 	head(p, "YOUR HERO", 13)
-	self:picker(p, 14)
+	self:warrior(p, 14, self.sel.hero, self.sel.skin, "hero", function() self:cast("hero") end)
 	if self.sel.mode == "Dominion" then
 		-- what this hero brings to the big battle
 		head(p, "THEIR FEATS", 18)
@@ -333,42 +326,6 @@ function PAGES.Story(self, p)
 		end
 	end
 end
-function PAGES.Heroes(self, p)
-	head(p, "CHOOSE A HERO", 1)
-	self:picker(p, 2)
-	local h = Heroes.ById[self.sel.hero]
-	head(p, h.En .. "  /  " .. h.person:upper(), 6)
-	para(p, h.role, 7)
-	local bars = new("Frame", { Size = UDim2.new(1, 0, 0, 66), BackgroundTransparency = 1, LayoutOrder = 8, Parent = p })
-	for i, s in { { "HEALTH", h.hp / 150, C.green }, { "STAMINA", h.st / 140, C.blue }, { "SPEED", (h.speed - 0.7) / 0.45, C.gold } } do
-		Ui.text({ Position = UDim2.fromOffset(0, (i - 1) * 22), Size = UDim2.fromOffset(80, 20), Text = s[1], FontFace = Ui.Bold, TextSize = 12, TextColor3 = C.dim, TextXAlignment = LEFT, Parent = bars })
-		local b = new("Frame", { Position = UDim2.fromOffset(86, (i - 1) * 22 + 5), Size = UDim2.new(1, -90, 0, 10), BackgroundColor3 = C.black, BackgroundTransparency = 0.5, Parent = bars }, { Ui.corner(5) })
-		new("Frame", { Size = UDim2.fromScale(math.clamp(s[2], 0.08, 1), 1), BackgroundColor3 = s[3], Parent = b }, { Ui.corner(5) })
-	end
-	head(p, "SIGNATURE MOVES", 9)
-	for i, e in h.list do
-		local m = h.moves[e[1]] or h.stances[e[1]]
-		local box = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.raised, BackgroundTransparency = 0.45, LayoutOrder = 9 + i, Parent = p }, { Ui.corner(3), Ui.pad(12, 8), Ui.list(3) })
-		Ui.text({ Size = UDim2.new(1, 0, 0, 20), Text = (m.En or e[1]):upper(), FontFace = Ui.Title, TextSize = 18, TextColor3 = FAC[h.faction]:Lerp(C.white, 0.2), TextXAlignment = LEFT, LayoutOrder = 1, Parent = box })
-		local key = how(h, e[1])
-		if key then para(box, key, 2, C.text, 14) end
-		para(box, e[2] .. ".", 3, C.dim, 13)
-	end
-	head(p, "FULL MOVESET", 20)
-	for i, e in kit(h) do
-		local box = new("Frame", { Size = UDim2.new(1, 0, 0, 46), BackgroundColor3 = C.raised, BackgroundTransparency = i % 2 == 0 and 0.75 or 0.55, LayoutOrder = 20 + i, Parent = p }, { Ui.corner(3) })
-		Ui.text({ Position = UDim2.fromOffset(12, 4), Size = UDim2.new(1, -24, 0, 19), Text = e[2], FontFace = Ui.Bold, TextSize = 14, TextXAlignment = LEFT, TextWrapped = false, Parent = box })
-		Ui.text({ Position = UDim2.fromOffset(12, 23), Size = UDim2.new(1, -24, 0, 18), Text = Glyph.text(e[1]), RichText = true, TextSize = 13, TextColor3 = C.dim, TextXAlignment = LEFT, TextWrapped = false, Parent = box })
-		local x = -10
-		for _, t in TAGS do
-			if e[3][t[1]] and x > -190 then
-				local w = #t[2] * 7.4 + 12
-				Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, x, 0, 6), Size = UDim2.fromOffset(w, 16), Text = t[2], FontFace = Ui.Bold, TextSize = 10, TextColor3 = t[3], BackgroundTransparency = 0.5, BackgroundColor3 = C.black, TextWrapped = false, Parent = box })
-				x = x - w - 5
-			end
-		end
-	end
-end
 function PAGES.Style(self, p)
 	head(p, "CHOOSE A HERO", 1)
 	self:picker(p, 2)
@@ -383,10 +340,7 @@ function PAGES.Style(self, p)
 	para(p, "Every outfit is open. It changes the colours of armour, cloth and metal.", 8, C.dim, 13)
 end
 function PAGES.Learn(self, p)
-	Ui.button({ Size = UDim2.new(1, 0, 0, 56), text = "START TRAINING", sub = #Drills .. " short lessons with a partner", key = "learn", LayoutOrder = 1, Parent = p, onClick = function()
-		self.sel.mode = "Training"
-		self:start()
-	end })
+	Ui.button({ Size = UDim2.new(1, 0, 0, 56), text = "START THE LESSONS", sub = #Drills .. " short lessons with a partner", key = "learn", LayoutOrder = 1, Parent = p, onClick = function() self:lesson() end })
 	head(p, "THE THREE RULES", 2)
 	for i, r in {
 		{ C.red, "RED: BLOCK", "One blade of the sign over the enemy turns red. Point your guard, the small gold blade, to that side with {guard}." },
@@ -446,6 +400,17 @@ end
 
 ---------------------------------------------------------------- moving through the pages
 function Menu:open(id)
+	if id == "Heroes" then
+		self.section = "Play"
+		self:refresh(true)
+		self.section = id
+		return self:cast("browse")
+	end
+	if self.roster.on then
+		self.roster:shut()
+		self.hooks.show(self.sel.hero, self.sel.skin)
+		self:chrome(true)
+	end
 	local moved = self.section ~= nil and self.section ~= id
 	self.section = id
 	self:refresh(true)
@@ -462,7 +427,7 @@ function Menu:refresh(top)
 	Ui.stroke(C.line, 1, 0.3).Parent = self.page
 	Ui.pad(16, 14).Parent = self.page
 	Ui.list(8).Parent = self.page
-	PAGES[self.section](self, self.page)
+	PAGES[self.section == "Heroes" and "Play" or self.section](self, self.page) -- the hero select has a screen of its own
 	self.page.CanvasPosition = top and Vector2.zero or at
 	for id, b in self.nav do Ui.mark(b, id == self.section) end
 	local h = Heroes.ById[self.sel.hero]
@@ -489,8 +454,9 @@ function Menu:choose(id)
 	self:refresh()
 end
 
--- pad and arrow keys. what: move, pick, back, prev, next, scroll
+-- pad and arrow keys. what: move, pick, back, prev, next, scroll, turn
 function Menu:ui(what, v)
+	if self.roster.on then return self.roster:ui(what, v) end
 	if what == "move" then
 		if Focus.move(v) then Audio.ui("hover") end
 	elseif what == "pick" then
@@ -519,14 +485,22 @@ function Menu:start()
 	Audio.ui("go")
 	local s = self.sel
 	if self.section == "Story" then return self:tell(s.step) end
-	local online = s.online and s.mode ~= "Training"
+	local online = s.online and not Config.Modes[s.mode].Hidden
 	self:waiting(online and "SEARCHING...  PRESS TO CANCEL" or "ENTERING THE ARENA...")
-	self.hooks.play({ mode = s.mode, hero = s.hero, skin = s.skin, level = self.set.strength, online = online, map = s.map and Maps.fits(s.map, s.mode) and s.map or nil })
+	self.hooks.play(self:wish(online))
+end
+-- what is asked of the server
+function Menu:wish(online)
+	local s, arena = self.sel, self.sel.mode == "Arena"
+	return {
+		mode = s.mode, hero = s.hero, skin = s.skin, level = self.set.strength, online = online or false, map = s.map and Maps.fits(s.map, s.mode) and s.map or nil,
+		foe = arena and self.practice.foe or nil, foeSkin = arena and self.practice.foeSkin or nil, rules = arena and self.practice.rules or nil,
+	}
 end
 function Menu:waiting(text)
 	self.busy = text ~= nil
 	local main = self.go.Main
-	main.Text = text or self.section == "Story" and "BEGIN" or self.section == "Play" and self.sel.mode == "Training" and "START TRAINING" or "FIGHT"
+	main.Text = text or self.section == "Story" and "BEGIN" or self.section == "Play" and self.sel.mode == "Arena" and "START TRAINING" or "FIGHT"
 	main.TextSize = text and 17 or 24
 end
 
@@ -551,6 +525,7 @@ end
 
 ---------------------------------------------------------------- story scenes
 function Menu:chrome(on)
+	self.bare = not on
 	for _, i in { self.shade, self.head, self.tabs, self.page, self.go, self.foot, self.plate, self.record } do i.Visible = on end
 	self.help.Visible = on and self.device == "pad"
 	if on then self:refresh() end
@@ -696,6 +671,7 @@ function Menu:card(r, request)
 end
 
 function Menu:show(on)
+	if not on then self.roster:shut() end
 	if not on and self.cover then
 		Focus.pop(self.cover)
 		self.cover:Destroy()
