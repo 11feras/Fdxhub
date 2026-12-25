@@ -1,0 +1,84 @@
+{
+  "name": "Oathsteel",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Oathsteel": {
+        "$path": "src/ReplicatedStorage/Oathsteel",
+        "Remotes": {
+          "$className": "Folder",
+          "Intent": {
+            "$className": "RemoteEvent"
+          },
+          "Lobby": {
+            "$className": "RemoteEvent"
+          },
+          "Event": {
+            "$className": "RemoteEvent"
+          },
+          "Move": {
+            "$className": "UnreliableRemoteEvent"
+          },
+          "Snapshot": {
+            "$className": "UnreliableRemoteEvent"
+          },
+          "Art": {
+            "$className": "RemoteFunction"
+          }
+        }
+      }
+    },
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": false
+      }
+    },
+    "Workspace": {
+      "$properties": {
+        "StreamingEnabled": false
+      }
+    },
+    "ReplicatedFirst": {
+      "$path": "src/ReplicatedFirst"
+    },
+    "ServerScriptService": {
+      "$path": "src/ServerScriptService"
+    },
+    "ServerStorage": {
+      "OathsteelArt": {
+        "$path": {
+          "optional": "build/art"
+        }
+      }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "DevTouchMovementMode": "Scriptable",
+        "DevComputerMovementMode": "Scriptable",
+        "EnableMouseLockOption": false,
+        "LoadCharacterAppearance": false
+      },
+      "StarterPlayerScripts": {
+        "$path": "src/StarterPlayer/StarterPlayerScripts"
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "Technology": "Future",
+        "LightingStyle": "Realistic",
+        "PrioritizeLightingQuality": true,
+        "GlobalShadows": true
+      }
+    },
+    "MaterialService": {
+      "$properties": {
+        "Use2022Materials": true
+      }
+    },
+    "StarterGui": {
+      "$properties": {
+        "ScreenOrientation": "LandscapeSensor"
+      }
+    }
+  }
+}

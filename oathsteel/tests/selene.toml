@@ -1,0 +1,5 @@
+std = "rbx"
+[lints]
+multiple_statements = "allow"
+mixed_table = "allow"
+shadowing = "allow"
