@@ -72,7 +72,8 @@ function Rig:step(dt, c)
 	elseif self.mode == "victory" and c.hero then
 		-- low, slow turn around whoever is still standing
 		local a = c.heroYaw + self.side * (math.rad(38) + self.t * 0.16)
-		local far = 9.2 - math.min(self.t, 4) * 0.35
+		local v = self.cam.ViewportSize
+		local far = (9.6 - math.min(self.t, 4) * 0.28) * math.clamp(v.Y / math.max(v.X, 1), 1, 1.4)
 		local eye = c.hero + V3(-math.sin(a) * far, 2.1 + math.min(self.t, 4) * 0.2, -math.cos(a) * far)
 		goal = CFrame.lookAt(eye, c.hero + V3(0, 3.7, 0))
 		fov, k = 48, 3.2
@@ -97,10 +98,10 @@ function Rig:step(dt, c)
 			-- and both faces, both weapons and the space between them stay in the open. The eye is placed first,
 			-- then turned so that our fighter ends up at `left` across the screen (0 to 1).
 			local v = self.cam.ViewportSize
-			local ratio = v.X / math.max(v.Y, 1)
+			local ratio = math.max(0.35, v.X / math.max(v.Y, 1))
 			local w = math.clamp((ratio - 1.05) / 0.7, 0, 1)
 			local near, far = math.clamp((9 - dist) / 4.8, 0, 1), math.clamp((dist - 9) / 8, 0, 1)
-			local back = 6.6 - 0.3 * w + far * 1.5 + (c.wide and 2.4 or 0)
+			local back = 6.95 - 0.3 * w + far * 1.5 + (c.wide and 2.4 or 0) + math.max(0, 1 / ratio - 1) * 4
 			local side = 4.7 + 0.7 * w + near * 0.9 - far * 0.7
 			fov, k = 54 - 2 * w, 12
 			local eye = c.me - d * back + right * side + V3(0, 4.7 + near * 0.1 + far * 0.5, 0)
@@ -153,6 +154,19 @@ function Rig:step(dt, c)
 			goal = goal.Rotation + p
 			if c.foe and self.mode == "duel" and r > lim then goal = CFrame.lookAt(p, c.me:Lerp(c.foe, 0.7) + V3(0, 3.0, 0)) end
 		end
+		-- A wall can push the eye right inside a helmet. Track the fighters from
+		-- above the shoulder as the available horizontal distance disappears.
+		if self.mode == "duel" and c.me and c.foe then
+			local reach = flat(goal.Position - c.me).Magnitude
+			local close = math.clamp((7.5 - reach) / 4.5, 0, 1)
+			if close > 0 then
+				local delta = flat(c.foe - c.me)
+				local eye = goal.Position + V3(0, close * 6.4, 0)
+				local focus = c.me + delta * math.min(0.5, 5 / math.max(1, delta.Magnitude)) + V3(0, 3, 0)
+				goal = goal.Rotation:Lerp(CFrame.lookAt(eye, focus).Rotation, close) + eye
+				fov += 11 * close
+			end
+		end
 		local u = self.snap and 1 or 1 - math.exp(-k * dt)
 		self.snap = false
 		self.cf = self.cf:Lerp(goal, u)
@@ -162,11 +176,13 @@ function Rig:step(dt, c)
 	self.shakeT = math.max(0, self.shakeT - dt * 2.4)
 	local s = self.shakeT * self.shakeT
 	local n = self.t * 24 + self.seed
-	-- two half steps keep the spring steady when the frame rate drops
-	for _ = 1, 2 do
-		self.pushV = self.pushV + (self.push * -420 - self.pushV * 26) * (dt / 2)
-		self.push = self.push + self.pushV * (dt / 2)
-	end
+	-- Integrate the damped spring exactly, even on a 100 ms phone frame.
+	local omega = math.sqrt(420 - 13 * 13)
+	local decay = math.exp(-13 * dt)
+	local cosine, wave = math.cos(omega * dt), math.sin(omega * dt) / omega
+	local pos, vel = self.push, self.pushV
+	self.push = (pos * (cosine + 13 * wave) + vel * wave) * decay
+	self.pushV = (vel * (cosine - 13 * wave) - pos * (420 * wave)) * decay
 	local out = self.cf * CF(self.push)
 	if s > 0.001 then
 		out = out * CFrame.Angles(math.noise(n, 1) * 0.06 * s, math.noise(n, 2) * 0.06 * s, math.noise(n, 3) * 0.08 * s) * CF(math.noise(n, 4) * 0.9 * s, math.noise(n, 5) * 0.9 * s, 0)

@@ -167,7 +167,7 @@ function Roster:draw()
 		local side = math.min(ch - 8, wide and 88 or 50)
 		if face then
 			new("ImageLabel", { Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(side, side), BackgroundTransparency = 1, Image = face, ZIndex = 13, Parent = b }, { Ui.corner(3) })
-		else
+		elseif not Pictures.mount(b, o.id, on and self.skin or 1, side, tone) then
 			Ui.emblem(b, o.faction, side * 0.62, FAC[o.faction]:Lerp(C.white, on and 0.4 or 0.1), { AnchorPoint = HALF, Position = UDim2.fromOffset(4 + side / 2, 4 + side / 2), ZIndex = 13 })
 		end
 		local x = wide and side + 14 or side + 6

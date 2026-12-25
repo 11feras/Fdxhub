@@ -48,6 +48,7 @@ local function setState(f, st, len)
 	f.st, f.t, f.len = st, 0, len or 0
 	f.seq = (f.seq + 1) % 256
 	if st ~= S.Attack then f.move = nil end
+	if st ~= S.Idle and st ~= S.Feint then f.parry = nil end
 	-- a swing without a lock only borrows its target
 	if st == S.Idle and f.loose then f.loose, f.target = nil, nil end
 end
@@ -202,7 +203,21 @@ function Sim:press(id, action, arg)
 		self:shake(f)
 		return
 	end
-	if action == "heavy" and (f.st == S.Idle or f.st == S.Feint) and self:tryParry(f) then return end
+	-- The two reliable presses may arrive between the same two server ticks.
+	-- Only a chord sends "zone". Preserve a released light and its queued heavy.
+	if action == "heavy" and f.st == S.Idle and f.buf == "light" and not f.exec then
+		f.bufArg = "followHeavy"
+		return
+	end
+	-- A second trigger edge in the last tick must not cancel an accepted parry.
+	if action == "heavy" and f.parry and f.parryT <= C.ParryLate + 0.05 then return end
+	if action == "heavy" and (f.st == S.Idle or f.st == S.Feint) and self:tryParry(f) then
+		f.buf = nil
+		return
+	end
+	if action == "dodge" then
+		f.dodgeX, f.dodgeZ = f.mx, f.mz
+	end
 	if action == "zone" then
 		if f.parry then return end
 		-- the first of the two buttons has already begun its own blow: it turns into the zone attack
@@ -234,17 +249,18 @@ end
 
 function Sim:tryParry(f)
 	if f.stance and not f.stance.full then return false end
+	local best, soonest = nil, math.huge
 	for _, o in self:enemies(f) do
 		local m = o.move
 		local left = self:impactIn(o)
-		if left and m.k ~= "bash" and m.k ~= "shot" and m.k ~= "grab" and o.target == f.id
-			and left <= C.ParryEarly + (f.ease or 0) and left >= C.ParryLate and f.guard == self:need(f, o) then
-			f.parry = o.id
-			f.parryT = left + 0.05
-			return true
+		if left and left < soonest and Config.canParry(m, left, f.ease) and o.target == f.id
+			and f.guard == self:need(f, o) and self:sees(f, o) then
+			best, soonest = o.id, left
 		end
 	end
-	return false
+	if not best then return false end
+	f.parry, f.parryT = best, soonest + 0.05
+	return true
 end
 
 ---------------------------------------------------------------- actions
@@ -341,7 +357,8 @@ function Sim:beginDodge(f)
 	spend(f, ST.Dodge)
 	f.stance = nil
 	setState(f, S.Dodge, C.DodgeTime)
-	local mx, mz = f.mx, f.mz
+	local mx, mz = f.dodgeX or f.mx, f.dodgeZ or f.mz
+	f.dodgeX, f.dodgeZ = nil, nil
 	if mx * mx + mz * mz < 0.05 then
 		mx, mz = sin(f.yaw), cos(f.yaw) -- no stick: hop back
 		-- a person who forgets the stick still steps out of the way of what cannot be blocked
@@ -389,7 +406,7 @@ end
 -- the answer to a deflect for heroes who take hold of the enemy instead of striking
 function Sim:seize(f)
 	local v = f.dupe and self.f[f.dupe]
-	if not v or v.dead or v.st ~= S.Parried or self:dist(f, v) > C.GrabRange + 4 then return false end
+	if not v or v.dead or v.st ~= S.Parried or self:dist(f, v) > C.GrabRange + 4 or not self:sees(f, v) then return false end
 	f.deflectT, f.vT = 0, 0
 	f.yaw = bearing(f, v)
 	self:hold(f, v, true)
@@ -469,7 +486,9 @@ function Sim:tryExecute(f)
 	v.x, v.z = self.field:hold(f.x - sin(f.yaw) * 4.2, f.z - cos(f.yaw) * 4.2, C.BodyRadius)
 	v.yaw = wrap(f.yaw + pi)
 	v.other, f.other = f.id, v.id
-	self:emit("execute", { id = f.id, on = v.id })
+	-- Both finishers share the same risk, heal and duration. The server picks
+	-- the style from the confirmed button, never from a client animation id.
+	self:emit("execute", { id = f.id, on = v.id, alternate = f.buf == "light" or nil })
 	return true
 end
 
@@ -575,7 +594,11 @@ function Sim:act(f)
 		if a == "gb" then self:beginGrab(f) used = true
 		elseif a == "dodge" and f.sta > 0 then self:beginDodge(f) used = true end
 	end
-	if used then f.buf = nil end
+	if used then
+		local chain = a == "light" and f.bufArg == "followHeavy" and f.move and f.move.id == h.open.light
+		f.buf, f.bufArg = chain and "heavy" or nil, nil
+		if chain then f.bufT = C.BufferTime end
+	end
 end
 
 ---------------------------------------------------------------- hits
@@ -674,7 +697,7 @@ function Sim:resolve(f, v)
 	end
 
 	-- 3. superior block: some attacks catch a blow from their own side
-	if directional and v.st == S.Attack and v.move.sup and not v.done and v.dir == need and v.t > 0.1 then
+	if directional and not ub and v.st == S.Attack and v.move.sup and not v.done and v.dir == need and v.t > 0.1 then
 		self:reel(f, v, "light")
 		self:emit("superior", { id = v.id, by = f.id, dir = f.dir })
 		return "superior"
@@ -949,7 +972,7 @@ function Sim:stepFighter(f, dt)
 		if not f.done and f.t >= C.GrabTime then
 			f.done = true
 			local v = f.target and self.f[f.target]
-			local ok = v and not v.dead and self:dist(f, v) <= C.GrabRange and abs(wrap(bearing(f, v) - f.yaw)) < 0.9
+			local ok = v and not v.dead and self:dist(f, v) <= C.GrabRange and self:sees(f, v) and abs(wrap(bearing(f, v) - f.yaw)) < 0.9
 			if ok and v.st == S.Grab and not v.done then
 				setState(f, S.Recoil, 0.4)
 				setState(v, S.Recoil, 0.4)

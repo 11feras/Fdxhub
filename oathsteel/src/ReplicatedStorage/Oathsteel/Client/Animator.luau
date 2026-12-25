@@ -376,6 +376,11 @@ end
 
 -- Finishers: short scripts of named beats. T top, R right, L left, P thrust, K kick, S slam, X spin, G gun
 local EXEC = {
+	-- Alternate finishes for the four weapon families.
+	sweep = { { 0.48, "K" }, { 1.22, "L" }, { 2.03, "X" } },
+	anvil = { { 0.52, "U" }, { 1.3, "X" }, { 2.12, "S" } },
+	bind = { { 0.48, "P" }, { 1.18, "U" }, { 2.02, "T" } },
+	scissor = { { 0.5, "L" }, { 1.25, "K" }, { 2.08, "C" } },
 	hammer = { { 0.55, "K" }, { 1.25, "R" }, { 2.1, "S" } },
 	ignite = { { 0.5, "L" }, { 1.0, "P" }, { 2.0, "X" } },
 	gate = { { 0.5, "B" }, { 1.1, "B" }, { 2.0, "S" } },
@@ -392,6 +397,14 @@ local EXEC = {
 }
 local BEAT = { T = { "swing", 1 }, R = { "swing", 3 }, L = { "swing", 2 }, P = { "thrust", 1 }, K = { "kick", 1 }, S = { "slam", 1 }, X = { "spin", 3 }, B = { "shieldbash", 1 }, U = { "butt", 1 }, C = { "cross", 1 }, D = { "draw", 1 }, H = { "headbutt", 1 }, G = { "shoot", 1 } }
 Animator.ExecBeats = EXEC
+local ALTERNATE = {
+	hammer = "anvil", ignite = "sweep", gate = "bind", thrust = "sweep", cleave = "bind",
+	dual = "scissor", staff = "anvil", impale = "bind", iai = "sweep", spin = "bind",
+	crush = "anvil", pillar = "bind", pistol = "sweep",
+}
+function Animator.finish(style, alternate)
+	return alternate and ALTERNATE[style] or style
+end
 
 function Animator:executeKeys(style, len)
 	local keys, last = {}, 0
@@ -514,7 +527,8 @@ function Animator:update(dt, s, cf)
 	local v = self.vel
 	local speed = V3(v.X, 0, v.Z).Magnitude
 
-	if s.seq ~= self.seq or s.st ~= self.st then
+	if s.seq ~= self.seq or s.st ~= self.st or ((s.st == S.Execute or s.st == S.Executed) and self.execStyle ~= s.execStyle) then
+		self.execStyle = s.execStyle
 		self.seq, self.st = s.seq, s.st
 		self.cur.tw = (self.cur.tw + 180) % 360 - 180
 		local keys
@@ -522,7 +536,7 @@ function Animator:update(dt, s, cf)
 		if s.st == S.Attack and s.move then
 			keys = self:attackKeys(s.move, s.dir, s.wind, math.max(0.15, s.len - s.wind))
 		elseif s.st == S.Execute then
-			keys = self:executeKeys(self.hero.exec, s.len)
+			keys = self:executeKeys(s.execStyle or self.hero.exec, s.len)
 		elseif s.st == S.Executed then
 			self.wasExecuted = true
 			keys = self:executedKeys(s.execStyle, s.len)

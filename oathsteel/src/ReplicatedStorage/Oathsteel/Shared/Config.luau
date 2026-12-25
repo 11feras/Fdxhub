@@ -85,6 +85,14 @@ Config.Combat = {
 	CastTime = 0.6,
 }
 
+-- One definition for the defender, prediction and the white timing cue.
+function Config.directional(move)
+	return move.k == "light" or move.k == "heavy"
+end
+function Config.canParry(move, remaining, ease)
+	return Config.directional(move) and remaining >= Config.Combat.ParryLate and remaining <= Config.Combat.ParryEarly + (ease or 0)
+end
+
 -- Steel has weight: every contact moves both fighters a little. Studs and seconds.
 Config.Knock = {
 	Light = 0.8, Heavy = 2.2, -- a clean hit pushes the victim

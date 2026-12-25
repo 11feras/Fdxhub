@@ -63,14 +63,21 @@ function Input.new(hooks, touch)
 end
 
 -- the player picked up another device: signs, rumble and on-screen buttons follow
+function Input:resetPresses()
+	table.clear(self.keys)
+	self.hit.light, self.hit.heavy, self.hit.special = -1, -1, -1
+	self.down, self.padSprint, self.touchSprint, self.thumb = nil, false, false, nil
+	self.move, self.stick1, self.stick2 = Vector2.zero, Vector2.zero, Vector2.zero
+	self.sprint = false
+	if self.releaseTouches then self.releaseTouches() end
+end
 function Input:use(device)
 	if self.device == device then return end
+	self:resetPresses()
 	self.device = device
 	Glyph.device = device
 	if Haptics.pad and device ~= "pad" then Haptics.stop() end
 	Haptics.pad = device == "pad"
-	if device ~= "pad" then self.stick1, self.stick2, self.padSprint = Vector2.zero, Vector2.zero, false end
-	self.down = nil
 	self.nav = device == "pad"
 	self:dress()
 	self.hooks.device(device)
@@ -100,7 +107,7 @@ function Input:dress()
 end
 function Input:enable(on)
 	self.on = on
-	self.move, self.thumb, self.padSprint = Vector2.zero, nil, false
+	self:resetPresses()
 	self.want, self.navDir = true, nil
 	self:dress()
 end
@@ -108,7 +115,7 @@ end
 function Input:pause(on)
 	self.held = on
 	self.navDir, self.navT = nil, 0.3
-	table.clear(self.keys)
+	self:resetPresses()
 	self:dress()
 end
 -- between rounds and during finishers the buttons do nothing, so they leave the screen
@@ -130,6 +137,9 @@ end
 -- an attack button. The first of two acts at once, so nothing feels late; the second one, when it follows
 -- closely enough, turns the blow into a zone attack
 function Input:strike(a)
+	-- Touch has its own Zone button. A fast thumb roll is always two presses.
+	if self.device == "touch" then return self:act(a) end
+	if not self:fighting() or self.quiet then return end
 	local both = false
 	for _, other in TWIN[a] do
 		if self.clock - self.hit[other] <= CHORD then both, self.hit[other] = true, -1 end
@@ -175,6 +185,8 @@ end
 
 ---------------------------------------------------------------- events in, actions out
 function Input:key(code, down)
+	if not down and PAD[code] and TWIN[PAD[code]] then self.hit[PAD[code]] = -1 end
+	if down and self.keys[code] and PAD[code] then return end
 	self.keys[code] = down or nil
 	local fight = self:fighting()
 	if PAUSE[code] then
@@ -265,7 +277,9 @@ function Input:listen()
 		end
 	end)
 	on(U.InputEnded, function(i)
-		if i.KeyCode.Value ~= 0 then self:key(i.KeyCode, false) end
+		if i.UserInputType == T.MouseButton1 then self.hit.light = -1
+		elseif i.UserInputType == T.MouseButton2 then self.hit.heavy = -1
+		elseif i.KeyCode.Value ~= 0 then self:key(i.KeyCode, false) end
 	end)
 	on(U.InputChanged, function(i)
 		if i.UserInputType == T.MouseMovement then
@@ -279,7 +293,7 @@ function Input:listen()
 			if self.device == "pad" then self:stick(i.KeyCode == K.Thumbstick1 and 1 or 2, v) end
 		end
 	end)
-	on(U.WindowFocusReleased, function() table.clear(self.keys) end)
+	on(U.WindowFocusReleased, function() self:resetPresses() end)
 	on(U.GamepadConnected, function()
 		self:use("pad")
 		self.greeted = false
@@ -326,6 +340,13 @@ function Input:step(dt)
 	if self.device == "keys" and UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 	end
+	self:readMove()
+	if self.free then self.look = self.look + self:swing() * dt * 2.8 end
+end
+
+-- Also sample at the button edge, before the next render frame.
+function Input:readMove()
+	local k = self.keys
 	local v = Vector2.new((k[K.D] and 1 or 0) - (k[K.A] and 1 or 0), (k[K.S] and 1 or 0) - (k[K.W] and 1 or 0))
 	local s = self.stick1
 	if s.Magnitude > 0.2 then v = s.Unit * math.clamp((s.Magnitude - 0.2) / 0.65, 0, 1) end
@@ -333,7 +354,7 @@ function Input:step(dt)
 	if v.Magnitude > 1 then v = v.Unit end
 	self.move = v
 	self.sprint = k[K.LeftShift] == true or self.padSprint == true or self.touchSprint == true
-	if self.free then self.look = self.look + self:swing() * dt * 2.8 end
+	return self.move
 end
 function Input:takeLook()
 	local l = self.look
@@ -404,6 +425,11 @@ function Input:buildTouch()
 
 	-- free look: drag anywhere on the upper right side
 	local lookTouch, lookPos
+	self.releaseTouches = function()
+		moveTouch, wheelTouch, lookTouch = nil, nil, nil
+		knob.Position, dot.Position = UDim2.fromScale(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+		run.Visible, base.Position = false, home()
+	end
 	local lookZone = new("Frame", { Name = "LookZone", BackgroundTransparency = 1, Size = UDim2.fromScale(0.5, 0.5), Position = UDim2.fromScale(0.5, 0), ZIndex = 0, Active = false, Parent = root })
 	lookZone.InputBegan:Connect(function(i)
 		if i.UserInputType == T.Touch and not lookTouch and self.free then lookTouch, lookPos = i, i.Position end

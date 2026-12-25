@@ -775,6 +775,7 @@ function Core:press(a)
 	end
 	if self.phase ~= "fight" or self.paused or not self.ready then return false end
 	self.n = (self.n + 1) % 256
+	if a == "dodge" then self.input:readMove() end
 	local x, z = self:way()
 	if a == "dodge" then
 		-- the way the stick points travels with the press, so a side dodge never comes out as a hop back
@@ -919,7 +920,7 @@ function fxOn.hit(self, e, v, by)
 	if v.hero.faction ~= "Rime" and by.hero.faction == "Rime" and heavy then self.fx:burst("frost", at, dir, 12) end
 	if e.armored then self.fx:burst("spark", at, -dir, 14) end
 	if math.random() < (heavy and 0.8 or 0.35) then Audio.grunt(v.hero.id, "hurt", at) end
-	local stop = heavy and 0.09 or 0.045
+	local stop = e.kind == "bash" and 0.055 or heavy and 0.085 or 0.042
 	v.rig:hitstop(stop)
 	by.rig:hitstop(stop)
 	-- the body gives way to the blow, and the blade is held up by what it cuts
@@ -973,7 +974,7 @@ function fxOn.parry(self, e, v, by)
 	if not by then return end
 	local at = between(v, by, 0.45) + V3(0, 0.8, 0)
 	-- time holds its breath: both stand still, the sparks hang in the air, then everything flies apart
-	local hold = mine(self, e) and (e.heavy and 0.17 or 0.21) or 0.1
+	local hold = mine(self, e) and (e.heavy and 0.12 or 0.15) or 0.08
 	self.fx:burst("ember", at, V3(0, 1, 0), 64, hold)
 	self.fx:burst("spark", at, chest(by) - chest(v) + V3(0, 1, 0), 30, hold)
 	self.fx:burst("star", at, V3(0, 1, 0), 3)
@@ -1115,7 +1116,8 @@ function fxOn.death(self, e, r, by)
 end
 function fxOn.execute(self, e, r, _, v)
 	if not v then return end
-	v.exec = r.hero.exec
+	local style = Animator.finish(r.hero.exec, e.alternate)
+	r.exec, v.exec = style, style
 	v.rig:slain(chest(v) - chest(r), 0.55)
 	-- in a big battle only the two it is about stop to watch
 	local ours = not self.dominion or mine(self, e)
@@ -1126,7 +1128,7 @@ function fxOn.execute(self, e, r, _, v)
 		self.hud:letterbox(true)
 		if not self.dominion then Audio.music(nil) end
 	end
-	local beats = Animator.ExecBeats[r.hero.exec] or Animator.ExecBeats.cleave
+	local beats = Animator.ExecBeats[style] or Animator.ExecBeats.cleave
 	for i, b in beats do
 		self:after(b[1], function()
 			local at, dir = between(v, r, 0.25), chest(v) - chest(r)
@@ -1332,7 +1334,7 @@ function Core:flank(rows)
 		if i ~= self.you and i ~= self.foe and r.team ~= self.team and row.st == S.Attack and row.target == self.you and row.wind > 0 and row.t <= row.wind + 0.03 and (not best or row.wind - row.t < best.rest) then
 			local o = P.sim.f[i]
 			local move = r.hero.moves[r.hero.moveIds[row.move]]
-			if o and move then best = { slot = i, dir = P.sim:need(P.f, { id = i, x = o.x, z = o.z, dir = math.max(1, row.dir) }), rest = row.wind - row.t, u = math.clamp((row.t + DELAY + self.rtt) / row.wind, 0, 1), ub = row.ub, body = move.k == "bash" or move.k == "shot" } end
+			if o and move then best = { slot = i, dir = P.sim:need(P.f, { id = i, x = o.x, z = o.z, dir = math.max(1, row.dir) }), rest = row.wind - row.t, u = math.clamp((row.t + DELAY + self.rtt) / row.wind, 0, 1), ub = row.ub, body = not Config.directional(move), move = move } end
 		end
 	end
 	return best
@@ -1559,6 +1561,12 @@ function Core:stepMatch(dt)
 	for i, r in self.rigs do
 		local row, x, z, yaw, ahead = self:sample(i, i == you and math.huge or base - DELAY)
 		if row then
+			-- HUD and prediction use the same sampled instant between snapshots.
+			if i ~= you and row.st == S.Attack and ahead > 0 then
+				row = table.clone(row)
+				row.t += ahead
+				ahead = 0
+			end
 			rows[i], r.last = row, row
 			if i ~= you then
 				local goal = V3(x, self:floor(x, z), z)

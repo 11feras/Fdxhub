@@ -10,5 +10,5 @@ return {
 	{ id = "dodge", need = 2, En = "Dodge 2 bashes", how = "An ORANGE ring cannot be blocked: push {move} sideways and press {dodge}." },
 	{ id = "gb", need = 1, En = "Break the enemy's guard", how = "Get close, press {gb}, then {heavy} for a free hit. {gb} again throws them where {move} points." },
 	{ id = "break", need = 1, En = "Escape a guardbreak", how = "The moment the red shield shows on you, press {gb}." },
-	{ id = "execute", need = 1, En = "Finish with an execution", how = "Kill with {heavy}, then press {heavy} again." },
+	{ id = "execute", need = 1, En = "Finish with an execution", how = "Win with {heavy}. Press {heavy} again for the main finish or {light} for the alternate." },
 }

@@ -257,7 +257,7 @@ end
 local function advice(self, d, me, foe, a)
 	local B = Config.Combat
 	if me.st == S.Held and not me.caught and me.t <= B.BreakWindow + B.Ease + 0.05 then return "break", "BREAK FREE!", C.red, { "gb" } end
-	if d.finish then return "finish", "EXECUTE", C.gold, { "heavy", "light" } end
+	if d.finish then return "finish", "FINISH • MAIN / ALT", C.gold, { "heavy", "light" } end
 	if me.st == S.Holding then return "holding", "HIT OR THROW", C.gold, { "heavy", "gb" } end
 	if me.st == S.Dead or me.st == S.Executed then return d.mates and not self.dominion and "dead" or nil, "YOUR ALLY FIGHTS ON", C.text end
 	if a.outside and (a.body or d.side.ub) then return "sidestep", "DODGE!", C.orange, { "dodge" } end
@@ -341,22 +341,25 @@ function Hud:update(dt, d)
 	local hero = foe and Heroes.ById[self.roster[d.foe].hero]
 	local move = foe and foe.st == S.Attack and hero.moves[hero.moveIds[foe.move]]
 	local lead, u = math.min(d.lead or 0, 0.3), 0
+	-- The first white frame must fall inside the server window even if
+	-- interpolation and the two network legs round in opposite directions.
+	local cueEase = math.max(0, Config.Combat.Ease - 2 * Config.Tick)
 	local mine = Heroes.ById[self.roster[self.you].hero]
 	a.myFull = me.stance > 0 and mine.stances[mine.stanceIds[me.stance]].full
 	a.foeFull = foe and foe.stance > 0 and hero.stances[hero.stanceIds[foe.stance]].full or false
 	if move and foe.wind > 0 and foe.t <= foe.wind + 0.03 then
 		local rest = foe.wind - foe.t - lead
 		a.wound, a.forMe = true, foe.target == self.you or foe.target == 0
-		a.body = move.k == "bash" or move.k == "shot" -- cannot be guarded by direction
+		a.body = not Config.directional(move) -- cannot be guarded by direction
 		a.threat = Config.Mirror[math.max(1, foe.dir)]
-		a.now = not a.body and rest <= Config.Combat.ParryEarly + Config.Combat.Ease and rest >= Config.Combat.ParryLate
+		a.now = Config.canParry(move, rest, cueEase) and a.forMe
 		u = math.clamp((foe.t + lead) / foe.wind, 0, 1)
 	end
 	-- a blow of somebody else that lands sooner counts first
 	local side = d.side
 	if side and not d.cine and (not (a.wound and a.forMe) or side.rest < foe.wind - foe.t) and not a.myFull then
 		a.outside, a.wound, a.forMe, a.body, a.threat = true, true, true, side.body, side.dir
-		a.now = not a.body and side.rest - lead <= Config.Combat.ParryEarly + Config.Combat.Ease and side.rest - lead >= Config.Combat.ParryLate
+		a.now = not a.body and Config.canParry(side.move, side.rest - lead, cueEase)
 		u = side.u
 	end
 	-- the side about to be hit, whether the parry is open, and whether only a dodge helps
