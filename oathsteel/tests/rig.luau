@@ -401,7 +401,7 @@ return function(o)
 		AssetService = o.art and workshop(l, roblox) or o.plain and {} or { CreateEditableImage = function(_, s) return { WritePixelsBuffer = function(_, _, size, b) assert(size == s.Size and buffer.len(b) == size.X * size.Y * 4) end } end }, -- without: no mesh API, like a phone that has run out of its eight meshes
 		EncodingService = { DecompressBuffer = function(_, b) return buffer.fromstring(serde.decompress("zstd", buffer.tostring(b))) end, Base64Decode = function(_, b) return b64.decode(b) end },
 		HttpService = { JSONDecode = function(_, t) return serde.decode("json", t) end },
-		ContentProvider = { PreloadAsync = function() end },
+		ContentProvider = { PreloadAsync = function() if l.slowPictures then l.sleep(l.slowPictures) end end },
 		DataStoreService = { GetDataStore = function() error("no store here") end },
 		Debris = { AddItem = function() end },
 		ReplicatedFirst = { RemoveDefaultLoadingScreen = function() end },

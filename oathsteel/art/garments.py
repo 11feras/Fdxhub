@@ -257,8 +257,22 @@ def mantle(m, mat=FUR, r=0.13, low=0.42, tris=1500, seed=0, gap=0.08, arms=0.45,
         k = noise(np.stack([P[:, 0] * 13, P[:, 1] * 4.5, P[:, 2] * 13], 1), 1, seed + 4)
         return shag * n + 0.45 * shag * k
 
+    fl = lambda P: np.stack([P[:, 0] * 0.9, np.full(len(P), -0.75), P[:, 2] * 0.9], 1)
+
+    held = {}
+
+    def lie(P):
+        # locks that lie over each other, thick at the tips; worked out once on a fine grid
+        if not held:
+            lo, h = np.array([-1.6 * m.bulk, SHY - low - 0.3, -1.2]), 0.0155
+            n = np.ceil((np.array([1.6 * m.bulk, NECK + 0.5, 1.2]) - lo) / h).astype(int)
+            Q = np.stack(np.meshgrid(*[lo[i] + h * np.arange(n[i]) for i in range(3)], indexing="ij"), -1).reshape(-1, 3).astype(F)
+            q = locks(Q, fl(Q), np.stack([Q[:, 0], np.full(len(Q), 0.8), Q[:, 2]], 1), 0.125, 4.4, 0.60, seed + 11)
+            held["f"] = grid((shag * (0.55 * q[:, 0] - 0.35 + 0.40 * (1 - q[:, 1] ** 2)) * q[:, 3]).reshape(n), lo, h)
+        return np.clip(held["f"](P), -shag, 2 * shag) + 0.7 * tuft(P)
+
     def base(P):
-        return smin(T(P), Ar(fold(P)), 0.18) - tuft(P)
+        return smin(T(P), Ar(fold(P)), 0.18) - (lie(P) if FINE["on"] and mat == FUR else tuft(P))
 
     def edge(P):
         # a wide yoke that hangs lower in front and back than on the arms
@@ -270,13 +284,14 @@ def mantle(m, mat=FUR, r=0.13, low=0.42, tris=1500, seed=0, gap=0.08, arms=0.45,
     ed = [edge, hole, lambda P: np.where(P[:, 2] < 0, np.abs(P[:, 0]) - gap * step(SHY + 0.2, SHY - 0.5, P[:, 1]), 1)]
     s = plate(S(base), r * 0.75, r, ed, 0.0, 0.02, mat, None, k=0.05)
     x = 1.55 * m.bulk
-    fl = lambda P: np.stack([P[:, 0] * 0.9, np.full(len(P), -0.75), P[:, 2] * 0.9], 1)
 
     def skin(P):
         t = 0.65 * smooth((np.abs(P[:, 0]) - 0.45 * m.bulk) / 0.6)
         on = P[:, 0] > 0
         return {"Chest": 1 - t, "UArmR": t * on, "UArmL": t * ~on}
-    return Part("mantle", s, ((-x, SHY - low - 0.22, -1.15), (x, NECK + 0.42, 1.1)), tris, skin, step=0.02, flow=fl, size=size, seed=seed)
+    out = Part("mantle", s, ((-x, SHY - low - 0.22, -1.15), (x, NECK + 0.42, 1.1)), tris, skin, step=0.02, flow=fl, size=size, seed=seed)
+    out.smooth = S(lambda P: smin(T(P), Ar(fold(P)), 0.18))
+    return out
 
 
 def corset(m, mat=LEATHER, y0=WAIST - 0.30, y1=WAIST + 0.62, at=0.10, lace=True, tris=700, rim=LEATHER, ribs=10):
@@ -780,8 +795,8 @@ def skirt(m, body, y0=WAIST - 0.25, y1=0.5, full=1.7, panels=None, paint=CLOTH, 
     return out
 
 
-def cape(m, body, L=3.4, full=1.6, wide=1.0, paint=CLOTH, tris=1200, keep=None, half=0, seed=2, high=0.30, name="cape", back=0.35, wind=3.0, size=0.8, nv=80, narrow=0.0):
-    """half: 0 whole back, 1 over the right shoulder, -1 over the left"""
+def cape(m, body, L=3.4, full=1.6, wide=1.0, paint=CLOTH, tris=1200, keep=None, half=0, seed=2, high=0.30, name="cape", back=0.35, wind=3.0, size=0.8, nv=80, narrow=0.0, tuck=0.0):
+    """half: 0 whole back, 1 over the right shoulder, -1 over the left; tuck: how far under a fur its top lies"""
     b = m.bulk
     if half:
         s = half
@@ -790,6 +805,7 @@ def cape(m, body, L=3.4, full=1.6, wide=1.0, paint=CLOTH, tris=1200, keep=None, 
             top = top[::-1]
     else:
         top = [(0.72 * b * wide, SHY + 0.30, -0.02), (0.60 * b * wide, SHY + high + 0.04, 0.26), (0.30 * b * wide, SHY + high, 0.50), (0, SHY + high - 0.02, 0.56), (-0.30 * b * wide, SHY + high, 0.50), (-0.60 * b * wide, SHY + high + 0.04, 0.26), (-0.72 * b * wide, SHY + 0.30, -0.02)]
+    top = [(x, y - 0.6 * tuck, z - tuck * (0.4 + z)) for x, y, z in top]
     C = drape_cape(m, body, top, L, full, nu=110, nv=nv, seed=seed, wind=(0, 0, wind), narrow=narrow)
     return Cloth(name, Sheet(finer(C, 2), paint, keep=keep), tris, cape_skin(SHY + high), back=back, size=size)
 

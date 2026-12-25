@@ -57,7 +57,7 @@ function Core.start(env)
 		env = env, state = "menu", clock = 0, wall = 0, snaps = {}, rigs = {}, now = os.clock, sendAt = 0, beats = {}, inbox = {}, want = 0, rtt = 0.08, pingAt = 0,
 		n = 0, echo = {}, aimT = -9, profile = { story = 0, wins = 0, losses = 0 },
 	}, Core)
-	Forge.Segments, Models.Half = Config.Quality[env.touch and "Low" or "High"].Segments, env.touch
+	Forge.Segments, Models.Half = Config.Quality[Config.Look].Segments, false
 	self.shutAt = 0
 	self.curtain = Curtain.new()
 	Audio.start(env.audioParent)
@@ -181,8 +181,8 @@ function Core:rebuild()
 	end
 end
 -- a fighter with its body and weapon. Whatever goes wrong with the real model, the simple one still works
-local function make(hero, skin)
-	local ok, rig = pcall(Animator.new, hero, skin, nil)
+local function make(hero, skin, detail)
+	local ok, rig = pcall(Animator.new, hero, skin, nil, detail)
 	if ok then return rig end
 	warn("[Oathsteel] " .. hero .. " could not be built: " .. tostring(rig))
 	Models.Off = Models.Off or "failed"
@@ -205,11 +205,50 @@ function Core:quality(name)
 	if self.loose then self.loose.low = self.low end
 	Scenery.detail(self.low)
 	Grounds.detail(self.low)
-	-- on a small screen nobody can tell half-size pictures from full ones
-	local half = self.low or self.env.touch and name ~= "Ultra"
-	if Forge.Segments ~= q.Segments or Models.Half ~= half then
-		Forge.Segments, Models.Half = q.Segments, half
+	if Forge.Segments ~= q.Segments or Models.Half ~= self.low then
+		Forge.Segments, Models.Half = q.Segments, self.low
 		self:rebuild()
+	elseif self.state == "menu" and self.model then
+		self.model:detail(q.Fine > 0)
+	end
+end
+-- Everybody starts with the best picture. Where a fight really stutters, and only while the player has never chosen
+-- a level, it goes one step down by itself.
+function Core:pace(dt)
+	local s = Config.Smooth
+	if self.menu.picked or self.state ~= "match" or self.phase ~= "fight" or self.paused or dt > 0.5 then
+		self.frames, self.span = 0, 0
+		return
+	end
+	self.frames, self.span = (self.frames or 0) + 1, (self.span or 0) + dt
+	if self.span < s.Span then return end
+	self.slow = self.frames / self.span < s.Rate and (self.slow or 0) + 1 or 0
+	self.frames, self.span = 0, 0
+	local down = s.Down[self.menu.quality]
+	if self.slow < 2 or not down then return end
+	self.slow = 0
+	self.menu.quality = down
+	self:quality(down)
+	self.toast:say("GRAPHICS: " .. Config.Quality[down].En, "For a smooth fight. Change it in SETTINGS")
+end
+-- the fighters nearest to the camera wear their full detail, the others the light body
+function Core:details()
+	local q, eye = World.level, self.env.camera and self.env.camera.CFrame.Position
+	if not q or not eye or self.clock < (self.detailAt or 0) then return end
+	self.detailAt = self.clock + 0.4
+	local list = {}
+	for i, r in self.rigs do
+		-- whoever wears it already keeps it a little longer, so nobody changes back and forth
+		local far = (r.pos - eye).Magnitude - (r.sharp and 5 or 0) - (i == self.you and 100 or 0)
+		list[#list + 1] = { r, far }
+	end
+	table.sort(list, function(a, b) return a[2] < b[2] end)
+	for n, e in list do
+		local on = n <= q.Fine and e[2] < q.Reach
+		if e[1].sharp ~= on then
+			e[1].sharp = on
+			e[1].rig:detail(on)
+		end
 	end
 end
 
@@ -234,7 +273,7 @@ function Core:display(id, skin)
 	task.delay(0.35, function() if self.want == want and not self.shown then self.menu:loading(true) end end)
 	self.shown = false
 	task.spawn(function()
-		local rig = make(id, skin)
+		local rig = make(id, skin, World.level.Fine > 0)
 		if self.want ~= want or self.state ~= "menu" then
 			rig:destroy()
 			return
@@ -427,7 +466,7 @@ function on.match(self, m)
 	local rigs, left = {}, #m.roster
 	for i, r in m.roster do
 		task.spawn(function()
-			rigs[i] = make(r.hero, r.skin)
+			rigs[i] = make(r.hero, r.skin, i == m.you and World.level.Fine > 0 or #m.roster <= World.level.Fine)
 			left = left - 1
 		end)
 	end
@@ -458,7 +497,7 @@ function on.match(self, m)
 	for i, r in m.roster do
 		local rig = rigs[i]
 		rig.model.Parent = self.folder
-		local entry = { rig = rig, hero = Heroes.ById[r.hero], team = r.team, pos = V3(0, FloorY, 0), yaw = 0, last = {}, fall = 0, slot = i }
+		local entry = { rig = rig, hero = Heroes.ById[r.hero], team = r.team, pos = V3(0, FloorY, 0), yaw = 0, last = {}, fall = 0, slot = i, sharp = nil }
 		rig.onStep = function(run)
 			local soft = Audio.step(entry.pos, run) == "snow"
 			if soft and self.loose then
@@ -691,9 +730,9 @@ function on.profile(self, p)
 	self.menu:profile(p, first)
 	if first then
 		for k, v in self.menu.set do self:apply(k, v) end
-		if p.set.quality and not (p.set.quality == "Ultra" and self.env.touch) then
-			self.menu.quality = p.set.quality
-			self:quality(p.set.quality)
+		if p.set.look then
+			self.menu.quality, self.menu.picked = p.set.look, true
+			self:quality(p.set.look)
 		end
 		if self.state == "menu" then self:display(p.hero, p.skin) end
 	end
@@ -1556,6 +1595,7 @@ function Core:stepMatch(dt)
 	if self.paused or not self.off then return end
 	local you, P, input = self.you, self.pred, self.input
 	self.frame = (self.frame or 0) + 1
+	self:details()
 	local base = self.now() - self.off
 	local rows = {}
 	for i, r in self.rigs do
@@ -1661,6 +1701,8 @@ function Core:stepMatch(dt)
 		me = ground(seen.pos), meYaw = seen.yaw, foe = foeR and seen == r and ground(foeR.pos) or nil, look = input:takeLook(), ex = ex, field = self.field,
 		hero = self.victor and self.rigs[self.victor].pos, heroYaw = self.victor and self.rigs[self.victor].yaw, wide = wide, touch = self.input.device == "touch",
 	})
+	local view, shown = self.env.camera, self.victor and self.rigs[self.victor] or seen
+	World.frame(view and view.CFrame.Position, shown.pos, not self.victor and foeR and seen == r and foeR.pos or nil, dt)
 	self:tell(dt, me, rows, low)
 end
 
@@ -1720,6 +1762,7 @@ function Core:tell(dt, me, rows, low)
 end
 
 function Core:step(dt)
+	self:pace(dt)
 	dt = math.min(dt, 0.1)
 	self.wall = self.wall + dt -- goes on while the fight is paused
 	if self.dialAt and self.wall >= self.dialAt then self:dialed() end

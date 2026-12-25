@@ -37,6 +37,24 @@ return function(root, all, mesh)
 			for k, e in m.extra do piece(k, e, false).Parent = f end
 			f:SetAttribute("Mid", mid)
 			f:SetAttribute("Scale", m.scale)
+			if m.fine then
+				-- the hero in full detail: the same bones, a mesh and a set of pictures for each of its pages
+				local at, h = {}, Instance.new("Folder")
+				for _, b in m.bones do at[b.name] = CF(table.unpack(b.cf)) end
+				h.Name = "Fine"
+				for k, e in m.fine.meshes do
+					local p = piece(k, e, e.bones ~= nil)
+					for _, b in e.bones or {} do
+						local bone = Instance.new("Bone")
+						bone.Name, bone.CFrame, bone.Parent = b, CF(-v(e.mid)) * at[b], p
+					end
+					p.Parent = h
+				end
+				for page, maps in m.fine.looks do
+					for i, id in maps.colours do look(page .. i, id, maps).Parent = h end
+				end
+				h.Parent = f
+			end
 		else
 			for k, e in m.kit do piece(k, e, false).Parent = f end
 			for k, maps in m.looks do look(k, maps.color, maps).Parent = f end

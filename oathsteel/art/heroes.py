@@ -180,6 +180,11 @@ def petalskirt(m, n=9, L=0.95, w=0.27, y=WAIST - 0.12, rows=2, mat=CLOTH2, rim=T
     return Part("petals", U(*out), ((-x, y - L - 0.15, -1.5), (x, y + 0.12, 1.4)), tris, skirt_skin(m, y, y - L, 0.65), step=0.015)
 
 
+def bare(parts):
+    """without the fur over the shoulders, so that a cape can hang from under it"""
+    return [p for p in parts if p.name != "mantle"]
+
+
 # ================================================================ Order of the Ashen Crown
 def Bellwarden():
     m = Man(muscle=0.9, weight=0.25, bulk=1.12)
@@ -242,7 +247,7 @@ def Floebreaker():
     parts.append(necklace(m, [tooth(0.16, 0.032), tooth(0.20, 0.036), runestone(1.1), tooth(0.20, 0.036), tooth(0.16, 0.032)], 0.24, 0.30, 0.52))
     body = body_of(parts, "necklace")
     parts += skirt(m, body, WAIST - 0.24, 1.75, 1.35, [(-74, -8), (8, 74), (106, 254)], lambda u, v, s: np.where(s, FUR, LEATHER), 1000, keep=torn(2, 0.14, 7), flare=0.35)
-    parts.append(cape(m, body, 2.7, 1.35, 1.05, lambda u, v, s: np.where(s, FUR, LEATHER), 1000, keep=torn(5, 0.13, 6), seed=6))
+    parts.append(cape(m, body_of(bare(parts), "necklace"), 2.9, 1.5, 1.0, lambda u, v, s: np.where(s, FUR, LEATHER), 1000, keep=torn(5, 0.13, 6), seed=6, tuck=0.16))
     parts += H.icehelm(m) + W.parts("iceaxe", m)
     return Hero("Floebreaker", m, dict(skin=PALE, hair=(214, 200, 168), fur=(168, 158, 144)), [P5((70, 96, 118), (176, 200, 214), (134, 150, 162), (190, 196, 198), (92, 74, 60)), P5((104, 44, 40), (200, 180, 150), DARKC, BRASS, BROWN), P5((40, 48, 62), (120, 200, 220), BLACKC, (170, 220, 232), (52, 50, 56))], parts)
 
@@ -271,7 +276,7 @@ def Runewife():
     parts.append(hung(m, [(-55, U(runestone(1.5), tube([(0, 0, 0), (0, -0.04, 0.02)], 0.012, ROPE))), (-38, tooth(0.24, 0.036)), (44, skullb), (64, tooth(0.20, 0.030)), (84, runestone(1.4))], 0.16, WAIST - 0.06, tris=560))
     body = body_of(parts, "necklace", "trinkets")
     parts += skirt(m, body, WAIST - 0.20, 0.25, 1.9, None, edging(CLOTH, CLOTH2, 0.05, 0.06), 1500, keep=torn(3, 0.07, 12))
-    parts.append(cape(m, body, 3.1, 1.5, 1.0, CLOTH2, 1000, keep=torn(8, 0.20, 8, 0.16), seed=7))
+    parts.append(cape(m, body_of(bare(parts), "necklace", "trinkets"), 3.1, 1.6, 0.95, CLOTH2, 1000, keep=torn(8, 0.20, 8, 0.16), seed=7, tuck=0.14))
     parts += H.antlercrown(m) + W.parts("runestaff", m)
     return Hero("Runewife", m, dict(skin=PALE, hair=(150, 72, 44), glow=(110, 220, 230), fur=(120, 100, 82)), [P5((54, 74, 70), (146, 126, 92), DARKC, (190, 180, 156), (78, 60, 46)), P5((40, 36, 52), (116, 80, 150), BLACKC, (200, 196, 210), (46, 38, 44)), P5((206, 204, 196), (96, 40, 36), STEELC, BRASS, BROWN)], parts)
 

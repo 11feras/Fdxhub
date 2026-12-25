@@ -29,7 +29,7 @@ local function clean(r)
 	if type(r.hero) == "string" and Heroes.ById[r.hero] then p.hero = r.hero end
 	p.skin = math.floor(num(r.skin, 1, 3, 1))
 	local s = type(r.set) == "table" and r.set or {}
-	p.set = { Music = num(s.Music, 0, 1, 0.6), Sfx = num(s.Sfx, 0, 1, 1), Voice = num(s.Voice, 0, 1, 1), sens = num(s.sens, 0.4, 2.4, 1), quality = (s.quality == "Low" or s.quality == "High" or s.quality == "Ultra") and s.quality or nil,
+	p.set = { Music = num(s.Music, 0, 1, 0.6), Sfx = num(s.Sfx, 0, 1, 1), Voice = num(s.Voice, 0, 1, 1), sens = num(s.sens, 0.4, 2.4, 1), look = type(s.look) == "string" and Config.Quality[s.look] and s.look or nil,
 		strength = math.floor(num(s.strength, 1, 10, Config.Strength.Default)), rumble = num(s.rumble, 0, 1, 1), dead = num(s.dead, 0.05, 0.5, 0.2), swift = num(s.swift, 0.5, 2, 1), hints = s.hints ~= false,
 		lock = (s.lock == "Toggle" or s.lock == "Always") and s.lock or "Hold", icons = (s.icons == "PlayStation" or s.icons == "Xbox") and s.icons or "Auto",
 		models = (s.models == "Jointed" or s.models == "Simple") and s.models or "Auto" }

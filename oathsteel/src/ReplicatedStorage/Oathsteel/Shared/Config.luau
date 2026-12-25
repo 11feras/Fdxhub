@@ -188,10 +188,16 @@ Config.QueueFill = 12 -- seconds before bots fill an online queue
 Config.Arena = { Center = Vector3.new(0, 0, 0), Radius = 40, FloorY = 0, SpawnDistance = 11 }
 Config.Stage = Vector3.new(0, 0, 420) -- live main menu set
 
+-- every level is open on every device. Fine: how many fighters wear their full detail at once, the nearest first;
+-- Reach: how far from the camera they still do; Depth: a soft background in the fight; Rim: light behind the fighters
 Config.Quality = {
-	Low = { En = "LOW", note = "Mobile friendly", Particles = 0.35, CapeSegments = 1, Shadows = false, Segments = 8 },
-	High = { En = "HIGH", note = "Consoles, tablets", Particles = 0.8, CapeSegments = 3, Shadows = true, Segments = 12 },
-	Ultra = { En = "ULTRA", note = "Recommended for PC only", Particles = 1.3, CapeSegments = 4, Shadows = true, Segments = 18 },
+	Low = { En = "LOW", note = "For older phones", Particles = 0.35, Shadows = false, Segments = 8, Fine = 0, Reach = 0, Depth = false, Rim = false },
+	High = { En = "HIGH", note = "Balanced, spares the battery", Particles = 0.8, Shadows = true, Segments = 12, Fine = 2, Reach = 26, Depth = false, Rim = true },
+	Ultra = { En = "ULTRA", note = "The best picture, on every device", Particles = 1.3, Shadows = true, Segments = 18, Fine = 4, Reach = 40, Depth = true, Rim = true },
 }
+Config.Look = "Ultra" -- what everybody starts with
+-- only for players who never chose a level: below Rate frames a second, twice in a row over Span seconds of fighting,
+-- the picture goes one step down
+Config.Smooth = { Rate = 24, Span = 6, Down = { Ultra = "High", High = "Low" } }
 
 return Config

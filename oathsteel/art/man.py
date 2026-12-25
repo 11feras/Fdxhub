@@ -79,6 +79,7 @@ class Part:
     size: texture density. frame: the part's own axes, for grain that runs along a shaft. flow: direction of hair"""
 
     sheet = local = None
+    smooth = None  # the shape without its locks of fur: hair lies along this one
 
     def __init__(self, name, solid, where, tris, skin, twin=False, step=0.014, size=1.0, frame=None, flow=None, seed=0, keep=False, eye=None, blush=None, place=None):
         if place is not None:  # modelled in its own space, for weapons and everything that hangs on a bone

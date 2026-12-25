@@ -448,10 +448,11 @@ function Animator:executedKeys(style, len)
 end
 
 ---------------------------------------------------------------- rig
-function Animator.new(heroId, skin, parent)
+-- detail: true shows the hero in full detail from the start
+function Animator.new(heroId, skin, parent, detail)
 	local hero = Heroes.ById[heroId]
 	local grip = Weapons.Grip[hero.weapon]
-	local model, w, apply, extra = Models.build(heroId, skin)
+	local model, w, apply, extra, swap = Models.build(heroId, skin, detail)
 	local dim = Models.Dim
 	if not model then
 		-- no real model here: the simple body, whose fists sit at the end of the forearm
@@ -466,7 +467,7 @@ function Animator.new(heroId, skin, parent)
 		end
 	end
 	local self = setmetatable({
-		model = model, root = model.PrimaryPart, hero = hero, grip = grip, class = grip.class, m = Motion.new(grip.class), scale = model:GetAttribute("Scale"), D = dim, w = w, apply = apply, extra = extra,
+		model = model, root = model.PrimaryPart, hero = hero, grip = grip, class = grip.class, m = Motion.new(grip.class), scale = model:GetAttribute("Scale"), D = dim, w = w, apply = apply, extra = extra, swap = swap,
 		pistol = hero.weapon == "cutlasspistol", seq = -1, phase = 0, cape = { 0, 0, 0 }, capeV = { 0, 0, 0 }, twists = {}, vel = V3(), freeze = 0, late = 0, bulk = (Builder.Looks[heroId].bulk or 1),
 	}, Animator)
 	self.cur = self:guardPose(1)
@@ -478,6 +479,11 @@ end
 function Animator:solve(p)
 	Ik.solve(self, p)
 	if self.apply then self.apply() end
+end
+
+-- full detail for a fighter close to the camera, the light body for the others
+function Animator:detail(on)
+	if self.swap then self.swap(on) end
 end
 
 function Animator:hitstop(t)
@@ -635,7 +641,7 @@ function Animator:update(dt, s, cf)
 		if open ~= self.isOpen then
 			self.isOpen = open
 			for k, set in self.extra do
-				for _, p in type(set) == "table" and set or { set } do p.LocalTransparencyModifier = (k == "canopy") == open and 0 or 1 end
+				for _, p in set do p.LocalTransparencyModifier = (k == "canopy") == open and 0 or 1 end
 			end
 		end
 	end

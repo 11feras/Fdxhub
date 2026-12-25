@@ -1,5 +1,5 @@
 -- OATHSTEEL toast: a dark card that slides in from the right edge when a controller is connected or lost,
--- with the outline of that controller.
+-- with the outline of that controller, or with two lines of news.
 local Ui = require(script.Parent.UiKit)
 local Sprites = require(script.Parent.Sprites)
 local Glyph = require(script.Parent.Glyph)
@@ -38,8 +38,23 @@ function Toast:pad(kind, on)
 	end
 	Ui.text({ Name = "Head", Position = UDim2.fromOffset(106 + cross, 11), Size = UDim2.fromOffset(196, 24), Text = on and "Controller Connected" or "Controller Disconnected", FontFace = Ui.Bold, TextSize = 15.5, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = false, ZIndex = 21, Parent = card })
 	Ui.text({ Name = "Kind", Position = UDim2.fromOffset(106 + cross, 34), Size = UDim2.fromOffset(196, 20), Text = kind == "Xbox" and "Xbox controller" or "PlayStation controller", TextSize = 13, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = false, ZIndex = 21, Parent = card })
+	self:slide(card, id, wide, on and 3.6 or 4.5)
+end
+-- two lines of news
+function Toast:say(head, text)
+	self.id = self.id + 1
+	if self.card then self.card:Destroy() end
+	local wide, high = 330, 64
+	local card = new("Frame", { Name = "Toast", AnchorPoint = Vector2.new(0, 1), Size = UDim2.fromOffset(wide + 12, high), Position = UDim2.new(1, 20, 1, -46), BackgroundColor3 = Color3.fromRGB(20, 20, 21), BackgroundTransparency = 0.12, ZIndex = 20, Parent = self.layer.root }, { Ui.corner(5), Ui.stroke(Color3.fromRGB(150, 146, 140), 1.2, 0.35) })
+	self.card = card
+	new("Frame", { Position = UDim2.new(0, 14, 0.5, -20), Size = UDim2.fromOffset(3, 40), BackgroundColor3 = C.gold, ZIndex = 21, Parent = card })
+	Ui.text({ Name = "Head", Position = UDim2.fromOffset(28, 10), Size = UDim2.fromOffset(wide - 40, 24), Text = head, FontFace = Ui.Bold, TextSize = 15.5, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = false, ZIndex = 21, Parent = card })
+	Ui.text({ Name = "Text", Position = UDim2.fromOffset(28, 33), Size = UDim2.fromOffset(wide - 40, 20), Text = text, TextSize = 13, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = false, ZIndex = 21, Parent = card })
+	self:slide(card, self.id, wide, 5)
+end
+function Toast:slide(card, id, wide, time)
 	Ui.tween(card, 0.35, { Position = UDim2.new(1, -wide, 1, -46) }, Enum.EasingStyle.Quart)
-	task.delay(on and 3.6 or 4.5, function()
+	task.delay(time, function()
 		if self.id ~= id then return end
 		Ui.tween(card, 0.3, { Position = UDim2.new(1, 20, 1, -46) })
 		task.wait(0.32)

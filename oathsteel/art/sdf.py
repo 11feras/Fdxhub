@@ -517,6 +517,63 @@ def cells(P, f=1.0, seed=0):
     return _cells(pts(P), F(f), seed)
 
 
+@nb.jit(**JIT)
+def _locks(P, D, n_, s, long, wild, seed):
+    n = len(P)
+    out = np.empty((n, 4), np.float32)
+    g, L, W = s * 0.80, s * long, s * 0.62
+    reach = int(math.ceil((L * 0.5 + g * 0.5) / g))
+    for q in nb.prange(n):
+        dx, dy, dz = D[q, 0], D[q, 1], D[q, 2]
+        l = math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-9
+        dx, dy, dz = dx / l, dy / l, dz / l
+        best, bt, ba, bw = -9.0, 0.0, 0.0, 0.0
+        li, lj, lk = 999999, 0, 0
+        for m in range(-reach, reach + 1):
+            mi, mj, mk = int(math.floor((P[q, 0] + dx * g * m) / g)), int(math.floor((P[q, 1] + dy * g * m) / g)), int(math.floor((P[q, 2] + dz * g * m) / g))
+            if mi == li and mj == lj and mk == lk:
+                continue
+            li, lj, lk = mi, mj, mk
+            for a in (-1, 0, 1):
+                for b in (-1, 0, 1):
+                    for c in (-1, 0, 1):
+                        I, J, K = mi + a, mj + b, mk + c
+                        r0, r1, r2 = _h(I, J, K, seed), _h(I, J, K, seed + 1), _h(I, J, K, seed + 2)
+                        x, y, z = P[q, 0] - (I + r0) * g, P[q, 1] - (J + r1) * g, P[q, 2] - (K + r2) * g
+                        # every lock grows a little askew
+                        ex, ey, ez = dx + wild * (r1 - 0.5), dy + wild * (r2 - 0.5), dz + wild * (r0 - 0.5)
+                        e = math.sqrt(ex * ex + ey * ey + ez * ez)
+                        ex, ey, ez = ex / e, ey / e, ez / e
+                        r3 = _h(I, J, K, seed + 3)
+                        size = 0.72 + 0.56 * r3
+                        u = x * ex + y * ey + z * ez
+                        t = u / (L * size) + 0.5
+                        if t <= 0.0 or t >= 1.0:
+                            continue
+                        w = W * size * min(1.0, 2.4 * t + 0.35) * (1.0 - t ** 2.6)
+                        d2 = x * x + y * y + z * z - u * u
+                        if d2 >= w * w:
+                            continue
+                        # to the side of the lock, along the surface
+                        nx, ny, nz = n_[q, 0], n_[q, 1], n_[q, 2]
+                        sx, sy, sz = ny * ez - nz * ey, nz * ex - nx * ez, nx * ey - ny * ex
+                        sl = math.sqrt(sx * sx + sy * sy + sz * sz) + 1e-6
+                        v = (x * sx + y * sy + z * sz) / sl
+                        deep = max(d2 - v * v, 0.0)
+                        v = v / math.sqrt(max(w * w - deep, 1e-9))
+                        top = t + 0.55 * r3 - 0.22 * v * v
+                        if top > best:
+                            best, bt, ba, bw = top, t, min(max(v, -1.0), 1.0), _h(I, J, K, seed + 4)
+        out[q, 0], out[q, 1], out[q, 2], out[q, 3] = bt, ba, bw, 1.0 if best > -8 else 0.0
+    return out
+
+
+def locks(P, D, N, s=0.1, long=3.5, wild=0.5, seed=0):
+    """fur and hair in locks that lie over each other along the directions D. For every point the lock on top:
+    how far along it (0 root, 1 tip), how far to its side (-1 to 1), its own random number, and 0 where there is none"""
+    return _locks(pts(P), pts(D), pts(N), F(s), F(long), F(wild), seed)
+
+
 # ---------------------------------------------------------------- shapes read from a grid
 @nb.jit(**JIT)
 def _tri(P, G, lo, h):

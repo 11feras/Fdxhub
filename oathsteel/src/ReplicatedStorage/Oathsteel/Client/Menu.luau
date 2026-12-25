@@ -38,7 +38,7 @@ function Menu.new(hooks, touch)
 		hooks = hooks, touch = touch, layer = layer, root = layer.root, device = touch and "touch" or "keys", centre = 0.7,
 		sel = { hero = "Wukong", skin = 1, mode = "Duel", online = false, faction = "Jade" },
 		set = { Music = 0.6, Sfx = 1, Voice = 1, sens = 1, strength = Config.Strength.Default, lock = "Hold", icons = "Auto", models = "Auto", rumble = 1, dead = 0.2, swift = 1, hints = true },
-		practice = { foe = "Quillon", foeSkin = 1, rules = Practice.clean(nil) }, quality = touch and "Low" or "High", nav = {}, prof = { story = 0, wins = 0, losses = 0, trained = false },
+		practice = { foe = "Quillon", foeSkin = 1, rules = Practice.clean(nil) }, quality = Config.Look, nav = {}, prof = { story = 0, wins = 0, losses = 0, trained = false },
 	}, Menu)
 	local root = layer.root
 	self.shade = new("Frame", { Name = "Shade", Size = UDim2.new(0.74, 0, 1, 0), BackgroundColor3 = C.black, BackgroundTransparency = 0.25, Parent = root }, { new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(0.65, 0.4), NumberSequenceKeypoint.new(1, 1) }) }) })
@@ -366,11 +366,10 @@ function PAGES.Settings(self, p)
 	local list = {}
 	for i, id in { "Low", "High", "Ultra" } do
 		local q = Config.Quality[id]
-		list[i] = { id, q.En, q.note, off = id == "Ultra" and self.touch }
+		list[i] = { id, q.En, q.note }
 	end
 	self:choice(p, 70, 2, list, self.quality, function(id)
-		if id == "Ultra" and self.touch then return end
-		self.quality = id
+		self.quality, self.picked = id, true
 		self.hooks.quality(id)
 		self:refresh()
 	end)
@@ -509,7 +508,7 @@ end
 ---------------------------------------------------------------- saved profile
 function Menu:choices()
 	local set = table.clone(self.set)
-	set.quality = self.quality
+	set.look = self.picked and self.quality or nil -- a level the player never chose is not kept
 	return { hero = self.sel.hero, skin = self.sel.skin, set = set }
 end
 function Menu:profile(p, first)

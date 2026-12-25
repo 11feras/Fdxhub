@@ -1,5 +1,6 @@
-"""Real pictures of finished heroes (Cycles): render.py out.png yaw,yaw Hero[:skin][@n] ...  [--close] [--head] [--pose file.json]
+"""Real pictures of finished heroes (Cycles): render.py out.png yaw,yaw Hero[:skin][@n] ...  [--close] [--head] [--fine] [--pose file.json]
 
+--fine draws the three meshes of fine.py instead of the single one.
 file.json comes from tests/pose.luau; @n takes its n-th pose, without it the heroes take them in order."""
 import json
 import math
@@ -11,7 +12,7 @@ import addon_utils
 
 OUT = os.environ.get("ART_OUT", "/tmp/claude-0/s/025640417456/scratchpad/bl/out")
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
-close, headshot = "--close" in sys.argv, "--head" in sys.argv
+close, headshot, FINE = "--close" in sys.argv, "--head" in sys.argv, "--fine" in sys.argv
 path, yaws, heroes = args[0], [float(y) for y in args[1].split(",")], args[2:]
 
 
@@ -83,6 +84,10 @@ def material(name, skin):
 
 
 def add(name, skin, x, turn, pose):
+    if FINE and "_" not in name:
+        for page in ("Upper", "Lower", "Weapon"):
+            add(f"{name}_{page}", skin, x, turn, pose)
+        return
     z = np.load(f"{OUT}/{name}.npz")
     V, T, UV = z["V"].astype(float), z["T"], z["UV"]
     if pose:

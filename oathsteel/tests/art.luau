@@ -10,7 +10,7 @@ local V3 = l.roblox.Vector3.new
 local Models, Scenery = l.cache[C .. "Models"], l.cache[C .. "Scenery"]
 assert(l.run(30, function() return l.core.model ~= nil end), "no hero in the menu")
 print("first hero after", l.clock, "asked", l.sent.Art, "most editable objects at once", l.workshop.most)
-local function check(r)
+local function check(r, fine)
 	if how == "broken" then assert(not r.apply, "a real model without editable meshes?") return end
 	assert(r.apply, r.hero.id .. " is a simple body")
 	if how == "never" then
@@ -26,23 +26,27 @@ local function check(r)
 		assert(far > 2 and far < 9, "limbs are " .. far .. " away")
 		return
 	end
-	local body = r.model:FindFirstChild("Body")
-	assert(body and body:IsA("MeshPart") and body:FindFirstChildOfClass("SurfaceAppearance"), "no body")
-	local n = 0
-	for _, b in body:GetChildren() do
-		if b:IsA("Bone") then
-			n += 1
-			-- where the engine will put the bone must be where the solver wants it
-			local weld = r.root:FindFirstChild("Body")
-			local at = weld.C0 * b.CFrame * b.Transform
-			local want = r.w[b.Name].C0
-			assert((at.Position - want.Position).Magnitude < 1e-3 and (at.LookVector - want.LookVector).Magnitude < 1e-3, b.Name .. " is not where it should be")
+	-- the light body is one mesh, a hero in full detail is three
+	local n, meshes = 0, 0
+	for _, body in r.model:GetChildren() do
+		if not body:IsA("MeshPart") or body.Name == "canopy" or body.Name == "folded" then continue end
+		assert(body:FindFirstChildOfClass("SurfaceAppearance"), "a bare body")
+		meshes += 1
+		for _, b in body:GetChildren() do
+			if b:IsA("Bone") then
+				n += 1
+				-- where the engine will put the bone must be where the solver wants it
+				local weld = r.root:FindFirstChild(body.Name)
+				local at = weld.C0 * b.CFrame * b.Transform
+				local want = r.w[b.Name].C0
+				assert((at.Position - want.Position).Magnitude < 1e-3 and (at.LookVector - want.LookVector).Magnitude < 1e-3, b.Name .. " is not where it should be")
+			end
 		end
 	end
-	assert(n == 20, n .. " bones")
+	if fine then assert(meshes == 3 and n == 24, r.hero.id .. ": " .. meshes .. " meshes, " .. n .. " bones in full detail") else assert(meshes == 1 and n == 20, r.hero.id .. ": " .. n .. " bones") end
 	for _, k in { "Chest", "Head", "WeapR", "WeapL" } do assert((r.root[k].C0.Position - r.w[k].C0.Position).Magnitude < 1e-3) end
 end
-check(l.core.model)
+check(l.core.model, how == "uploaded")
 if how then
 	-- the other ways only have to reach a fight and look right there
 	l.run(1)
@@ -50,7 +54,7 @@ if how then
 	l.press("FIGHT")
 	assert(l.run(60, function() return l.core.phase == "fight" end), "the fight did not start")
 	l.run(2)
-	for _, e in l.core.rigs do check(e.rig) end
+	for _, e in l.core.rigs do check(e.rig, how == "uploaded" and e.hero.id ~= "Quillon") end
 	assert(#l.errors == 0, table.concat(l.errors, "\n"))
 	assert(Scenery.state == (how == "broken" and "none" or "shown"), "the arena is " .. Scenery.state)
 	if how == "uploaded" then
@@ -62,6 +66,48 @@ if how then
 		end
 		local r = Models.build("PaperCrane", 3)
 		assert(r and r:FindFirstChild("canopy") and r.Body.Look3, "the umbrella or the look is not there")
+		-- the full detail comes and goes, and the pose stays
+		local Animator = l.cache[C .. "Animator"]
+		local a = Animator.new("PaperCrane", 2, l.workspace, true)
+		check(a, true)
+		assert(a.model.Upper.Upper2 and a.model:FindFirstChild("canopy") and not a.model:FindFirstChild("Body"), "not the full detail")
+		a:update(0.1, { st = l.cache["ReplicatedStorage/Oathsteel/Shared/Config"].State.Idle, t = 0, len = 0, wind = 0, seq = 1, dir = 1, guard = 2, stance = "Open" }, l.roblox.CFrame.new(3, 1, 4))
+		a:detail(false)
+		check(a)
+		assert(a.model:FindFirstChild("Body") and not a.model:FindFirstChild("Upper") and #a.extra.canopy == 2, "the light body did not come back")
+		assert(a.extra.canopy[1].LocalTransparencyModifier == 0 and a.extra.canopy[2].LocalTransparencyModifier == 0 and a.extra.folded[2].LocalTransparencyModifier == 1, "the umbrella closed with the change")
+		a:detail(true)
+		check(a, true)
+		a:destroy()
+		-- without a device that has it yet, the light body stands in until it is there
+		l.slowPictures = 5
+		Models.Patience = 1
+		local b
+		l.spawn(function() b = Animator.new("Wukong", 3, l.workspace, true) end)
+		assert(not b and l.run(3, function() return b ~= nil end), "waited too long for the full detail")
+		check(b)
+		assert(l.run(8, function() return b.model:FindFirstChild("Upper") ~= nil end), "the full detail never came")
+		check(b, true)
+		b:destroy()
+		l.slowPictures = nil
+		-- every level of quality shows what it says
+		l.core:quality("Low")
+		for _, e in l.core.rigs do e.sharp = nil end
+		l.run(1)
+		for _, e in l.core.rigs do check(e.rig) end
+		l.core:quality("Ultra")
+		l.run(1)
+		for _, e in l.core.rigs do check(e.rig, e.hero.id ~= "Quillon") end
+		-- a device that cannot keep up goes one step down by itself, but never once the player has chosen
+		local core = l.core
+		assert(core.menu.quality == "Ultra" and not core.menu.picked and core.menu:choices().set.look == nil, "not the best picture from the start")
+		for _ = 1, 700 do core:pace(1 / 60) end
+		assert(core.menu.quality == "Ultra", "stepped down without a reason")
+		for _ = 1, 250 do core:pace(1 / 15) end
+		assert(core.menu.quality == "High" and core.low == false and core.toast.card, "did not step down")
+		core.menu.picked = true
+		for _ = 1, 500 do core:pace(1 / 15) end
+		assert(core.menu.quality == "High" and core.menu:choices().set.look == "High", "took a chosen level away")
 	end
 	print("art ok", how, "parts", l.workshop.parts, "open", l.workshop.open, "most", l.workshop.most, "after", l.clock)
 	return
@@ -132,7 +178,7 @@ check(l.core.model)
 local r = l.core.model
 assert(r.extra.canopy and r.extra.folded, "the umbrella is not there")
 l.run(0.2)
-assert(r.extra.canopy.LocalTransparencyModifier == 1 and r.extra.folded.LocalTransparencyModifier == 0, "the umbrella is open in the menu")
+assert(r.extra.canopy[1].LocalTransparencyModifier == 1 and r.extra.folded[1].LocalTransparencyModifier == 0, "the umbrella is open in the menu")
 print("open editable objects", l.workshop.open)
 -- the server only answers sensible questions
 local Store = l.cache["ServerScriptService/OathsteelServer/ArtStore"]

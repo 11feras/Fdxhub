@@ -287,9 +287,50 @@ function World.mood(kind)
 	s.Intensity, s.Spread = 0.09, 0.75
 	local b = fx("BloomEffect")
 	b.Intensity, b.Size, b.Threshold = 0.35, 24, 1.8 -- fire and sparks glow, white stone and snow do not
-	local d = fx("DepthOfFieldEffect")
-	d.Enabled = menu
-	d.FocusDistance, d.InFocusRadius, d.NearIntensity, d.FarIntensity = 13, 9, 0, 0.35
+	World.kind = kind
+	World.lens()
+	World.frame(nil)
+end
+
+-- a soft background: always in the hall, in a fight only with the best picture
+function World.lens()
+	local d, q, menu = fx("DepthOfFieldEffect"), World.level or Config.Quality[Config.Look], World.kind == "menu"
+	d.Enabled = q.Shadows and (menu or q.Depth)
+	d.FocusDistance, d.InFocusRadius, d.NearIntensity, d.FarIntensity = 13, menu and 9 or 24, 0, menu and 0.35 or 0.2
+end
+
+-- a light behind the fighters draws a thin edge around helmets, shoulders and blades, whatever the hour is;
+-- it always stands opposite the camera. eye: where the camera is, nil switches it off; me, foe: who it is for
+local EDGE = { frost = { 255, 226, 198, 1.5 }, moon = { 168, 204, 255, 2.4 }, sand = { 255, 240, 214, 1.3 }, dawn = { 255, 206, 190, 1.9 }, vigil = { 255, 160, 120, 2.2 } }
+local edge
+function World.frame(eye, me, foe, dt)
+	local q = World.level
+	if not eye or not q or not q.Rim then
+		if edge then edge[1].Parent = nil end
+		return
+	end
+	if not edge then
+		local p = Instance.new("Part")
+		p.Name, p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow, p.Transparency, p.Size = "Edge", true, false, false, false, false, 1, V3(0.2, 0.2, 0.2)
+		local s = Instance.new("SpotLight")
+		s.Face, s.Angle, s.Range, s.Shadows, s.Parent = Enum.NormalId.Front, 74, 30, false, p
+		edge = { p, s }
+	end
+	local mid = foe and (me + foe) / 2 or me
+	local away = V3(mid.X - eye.X, 0, mid.Z - eye.Z)
+	away = away.Magnitude > 0.5 and away.Unit or V3(0, 0, -1)
+	local side = V3(-away.Z, 0, away.X)
+	local goal = CFrame.lookAt(mid + away * 12 + side * 4 + V3(0, 9.5, 0), mid + V3(0, 3.4, 0))
+	local p, s = table.unpack(edge)
+	local c = EDGE[World.kind] or { 150, 182, 255, 2 }
+	s.Color, s.Brightness = Color3.fromRGB(c[1], c[2], c[3]), c[4]
+	p.CFrame = p.Parent and p.CFrame:Lerp(goal, 1 - math.exp(-5 * (dt or 1))) or goal
+	if not p.Parent then p.Parent = workspace end
+	if q.Depth then
+		local d = fx("DepthOfFieldEffect")
+		d.FocusDistance = (mid - eye).Magnitude
+		d.InFocusRadius = 18 + (foe and (me - foe).Magnitude / 2 or 0)
+	end
 end
 
 -- colour drains a little as the player comes close to falling; v runs from 0 to 1
@@ -320,7 +361,7 @@ function World.quality(name)
 	Lighting.GlobalShadows = q.Shadows
 	fx("SunRaysEffect").Enabled = name ~= "Low"
 	fx("BloomEffect").Enabled = name ~= "Low"
-	if name == "Low" then fx("DepthOfFieldEffect").Enabled = false end
+	World.lens()
 	return q
 end
 

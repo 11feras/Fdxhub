@@ -9,6 +9,9 @@ STEEL, TRIM, CLOTH, CLOTH2, LEATHER, MAIL, SKIN, HAIR, FUR, WOOD, BONE, ROPE, VO
 NAMES = "STEEL TRIM CLOTH CLOTH2 LEATHER MAIL SKIN HAIR FUR WOOD BONE ROPE VOID GLOW EYE LACE PAPER ICE HORN FEATHER BLADE QUILT SCALE DARK WAX STRAW LIP BROW".split()
 
 
+FINE = dict(on=False)  # fine.py turns this on: shapes and surfaces get the detail that only the large sheets can hold
+
+
 def az(P, c=(0, 0)):
     """angle around the body: 0 at the front, + to the hero's right, in radians"""
     return np.arctan2(P[:, 0] - c[0], -(P[:, 2] - c[1]))

@@ -1,6 +1,8 @@
 -- OATHSTEEL: the heroes as real models: one skinned mesh with painted metal, cloth and skin.
 -- Meshes uploaded to Roblox are used when the place has them (Oathsteel.Models.<Hero>). Otherwise the
 -- hero file is fetched from the server in pieces and unpacked here, a little every frame.
+-- An uploaded hero may also be there in full detail (Oathsteel.Models.<Hero>.Fine): the same bones, but three
+-- meshes with large pictures of their own. A fighter close to the camera wears that coat, the others the light one.
 local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
 local ContentProvider = game:GetService("ContentProvider")
@@ -16,13 +18,14 @@ Models.Hurry = false -- true while the screen is dark: nothing moves, so more of
 Models.Kind = "Auto" -- "Jointed": bodies in pieces, "Simple": no real models
 Models.Keep = 8 -- heroes kept ready
 Models.Chunk = 98304
+Models.Patience = 6 -- seconds a hero in full detail may take to arrive before the light one is shown in the meantime
 Models.Off = nil -- why the models cannot be used here
 -- the skeleton the models were built on; art/body.py has the same numbers. The palm sits beside the
 -- shaft and the wrist behind it, so the hand frame is the frame of the weapon it holds.
 Models.Dim = { Hip = 3.22, Waist = 0.42, Neck = 1.58, Shoulder = V3(0.78, 1.26, 0), UArm = 1, LArm = 0.88, Grip = 0.36, Palm = 0.125, HipX = 0.36, Thigh = 1.5, Shin = 1.45, Ankle = 0.26 }
 
 local HOLD = { "Chest", "Head", "WeapR", "WeapL" } -- bones that carry lights, sparks and loose pieces
-local ready, order, building = {}, {}, {}
+local ready, order, building, fine = {}, {}, {}, {}
 local busy, since = false, 0
 local stiff = false -- this engine cannot bend a mesh
 
@@ -285,8 +288,34 @@ local function uploaded(hero, look1, t)
 		end
 	end
 	t.looks[look1] = look:Clone()
-	pcall(ContentProvider.PreloadAsync, ContentProvider, { body, look })
+	-- where the hero is shown in full detail the light one need not be waited for
+	if not Models.detailed(hero) then pcall(ContentProvider.PreloadAsync, ContentProvider, { body, look }) end
 	return t
+end
+
+-- the folder of a hero in full detail, where the place has it
+function Models.detailed(hero)
+	local f = Root:FindFirstChild("Models")
+	f = f and f:FindFirstChild(hero)
+	return f and f:FindFirstChild("Fine")
+end
+-- true once the full detail of this look is on the device
+local function arrived(f, skin)
+	local key = f:GetFullName() .. skin
+	local state = fine[key]
+	if not state then
+		state = {}
+		fine[key] = state
+		task.spawn(function()
+			local want = {}
+			for _, c in f:GetChildren() do
+				if c:IsA("MeshPart") or c.Name:sub(-1) == tostring(skin) then want[#want + 1] = c end
+			end
+			pcall(ContentProvider.PreloadAsync, ContentProvider, want)
+			state.done = true
+		end)
+	end
+	return state
 end
 
 local function forget(hero)
@@ -341,63 +370,85 @@ local function weld(a, b, c0)
 end
 
 -- a new copy of a hero: the model, and for every bone something with a C0 that places it (bones: apply
--- them with the returned function after all are set). Yields while the hero is being made.
-function Models.build(hero, skin)
-	local t = template(hero, skin or 1)
+-- them with the returned function after all are set), the loose pieces by name, and a function that changes between
+-- the light coat (false) and the one in full detail (true). Yields while the hero is being made.
+-- detail: start in full detail, as soon as it is there
+function Models.build(hero, skin, detail)
+	skin = skin or 1
+	local t = template(hero, skin)
 	if not t then return nil end
 	local model = Instance.new("Model")
 	model.Name = hero
 	local root = point("Root", model)
 	root.Anchored = true
 	model.PrimaryPart = root
-	local places, bones, bind, limbs = {}, {}, {}, {}
-	for _, b in t.bones do places[b[1]], bind[b[1]] = { C0 = b[2] }, b[2] end
-	if t.body then
-		local body = t.body:Clone()
-		body.Name = "Body"
-		t.looks[skin or 1]:Clone().Parent = body
-		weld(root, body, CF(t.mid))
-		for i, b in t.bones do
+	local places, bind, back, hold = {}, {}, {}, {}
+	for _, b in t.bones do places[b[1]], bind[b[1]], back[b[1]] = { C0 = b[2] }, b[2], b[2]:Inverse() end
+	for i, n in HOLD do hold[i] = { weld(root, point(n, model), places[n].C0), places[n] } end
+	local extra, coats, limbs, way = {}, {}, {}, {}
+
+	local function skinned(coat, part, mid, names, look, name)
+		local body = part:Clone()
+		body.Name = name
+		look:Clone().Parent = body
+		weld(root, body, CF(mid))
+		for _, n in names do
 			local bone = Instance.new("Bone")
-			bone.Name, bone.CFrame = b[1], CF(-t.mid) * b[2]
+			bone.Name, bone.CFrame = n, CF(-mid) * bind[n]
 			bone.Parent = body
-			bones[i] = { bone, b[2]:Inverse(), places[b[1]] }
+			coat.bones[#coat.bones + 1] = { bone, back[n], places[n] }
 		end
-		body.Parent = model
-	else
-		for i, l in t.limbs do
-			local p = l[1]:Clone()
-			p.Name = "Limb"
-			t.looks[skin or 1]:Clone().Parent = p
-			limbs[i] = { weld(root, p, CF(l[2])), l[2], l[3] }
-			p.Parent = model
-		end
+		coat.parts[#coat.parts + 1] = body
 	end
-	local extra = {}
-	for _, n in HOLD do
-		local w = weld(root, point(n, model), places[n].C0)
-		bones[#bones + 1] = { w, nil, places[n] }
-		if n == "WeapR" then
-			for k, e in t.extra do
-				local p = e[1]:Clone()
-				p.Name = k
-				t.looks[skin or 1]:Clone().Parent = p
-				weld(w.Part1, p, bind.WeapR:Inverse() * CF(e[2]))
-				p.Parent = model
-				extra[k] = p
+	local function loose(coat, k, part, mid, look)
+		local p = part:Clone()
+		p.Name = k
+		look:Clone().Parent = p
+		weld(root.WeapR.Part1, p, back.WeapR * CF(mid))
+		extra[k] = extra[k] or {}
+		if extra[k][1] then p.LocalTransparencyModifier = extra[k][1].LocalTransparencyModifier end
+		table.insert(extra[k], p)
+		coat.parts[#coat.parts + 1] = p
+	end
+	local function light()
+		local coat, look = { parts = {}, bones = {} }, t.looks[skin]
+		if t.body then
+			local names = {}
+			for i, b in t.bones do names[i] = b[1] end
+			skinned(coat, t.body, t.mid, names, look, "Body")
+		else
+			for i, l in t.limbs do
+				local p = l[1]:Clone()
+				p.Name = "Limb"
+				look:Clone().Parent = p
+				limbs[i] = { weld(root, p, CF(l[2])), l[2], l[3] }
+				coat.parts[#coat.parts + 1] = p
 			end
 		end
+		for k, e in t.extra do loose(coat, k, e[1], e[2], look) end
+		return coat
 	end
-	model:SetAttribute("Scale", t.scale)
-	model:SetAttribute("Hero", hero)
-	local back, way = {}, {}
-	if limbs[1] then for i, b in t.bones do back[i] = b[2]:Inverse() end end
-	return model, places, function()
-		for _, b in bones do
-			if b[2] then b[1].Transform = b[2] * b[3].C0 else b[1].C0 = b[3].C0 end
+	local full = Models.detailed(hero)
+	local function heavy()
+		local coat = { parts = {}, bones = {} }
+		for _, c in full:GetChildren() do
+			if not c:IsA("MeshPart") then continue end
+			local page, k = c.Name:match("^(%a+)_?(%a*)$")
+			local names, look = {}, full[page .. skin]
+			for _, b in c:GetChildren() do if b:IsA("Bone") then names[#names + 1] = b.Name end end
+			local part = plain(c:Clone())
+			if k == "" then skinned(coat, part, c:GetAttribute("Mid"), names, look, page) else loose(coat, k, part, c:GetAttribute("Mid"), look) end
+			part:Destroy()
 		end
-		if not limbs[1] then return end
-		for i, b in t.bones do way[i] = places[b[1]].C0 * back[i] end
+		return coat
+	end
+
+	local worn, wish = nil, nil
+	local function apply()
+		for _, b in coats[worn].bones do b[1].Transform = b[2] * b[3].C0 end
+		for _, h in hold do h[1].C0 = h[2].C0 end
+		if not limbs[1] or worn then return end
+		for i, b in t.bones do way[i] = places[b[1]].C0 * back[b[1]] end
 		for _, l in limbs do
 			local mid, blend = l[2], l[3]
 			local turn = way[blend[1][1]]
@@ -409,7 +460,42 @@ function Models.build(hero, skin)
 			end
 			l[1].C0 = turn.Rotation + at
 		end
-	end, extra
+	end
+	local function wear(on)
+		worn = on
+		local new, old = coats[on], coats[not on]
+		if not new then
+			new = on and heavy() or light()
+			coats[on] = new
+		end
+		apply()
+		for _, p in new.parts do p.Parent = model end
+		for _, p in old and old.parts or {} do p.Parent = nil end
+	end
+	-- the coat is changed only once everything of the new one is on the device, so nobody ever stands there naked
+	local function swap(on)
+		on = on and full ~= nil or false
+		if on == wish then return false end
+		wish = on
+		local state = on and arrived(full, skin)
+		if not on or state.done then
+			if worn ~= on then wear(on) return true end
+			return false
+		end
+		task.spawn(function()
+			while not state.done do task.wait(0.2) end
+			if wish and not worn and model.PrimaryPart then wear(true) end
+		end)
+		return false
+	end
+	if detail and full then
+		local state, from = arrived(full, skin), os.clock()
+		while not state.done and os.clock() - from < Models.Patience do task.wait() end
+	end
+	if not swap(detail) then wear(false) end
+	model:SetAttribute("Scale", t.scale)
+	model:SetAttribute("Hero", hero)
+	return model, places, apply, extra, swap
 end
 
 -- makes a hero ahead of time
