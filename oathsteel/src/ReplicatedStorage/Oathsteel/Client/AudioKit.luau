@@ -159,6 +159,10 @@ function AudioKit.step(pos, run)
 end
 function AudioKit.one(kind, pos)
 	if kind == "dodge" then play("cloth", { pos = pos, vol = 0.35, rate = 1.35, cut = 0.35 }) play("slash", { pos = pos, vol = 0.12, rate = 0.7, high = -8 })
+	elseif kind == "roll" then -- cloth and armour go over the shoulder and come down again
+		play("cloth", { pos = pos, vol = 0.5, rate = 0.95, cut = 0.6 })
+		task.delay(0.18, function() play("land", { pos = pos, vol = 0.4, rate = 1.05, high = -4 }) play("draw", { pos = pos, vol = 0.1, rate = 1.5, cut = 0.2 }) end)
+		task.delay(0.62, function() play("land", { pos = pos, vol = 0.3, rate = 1.3 }) end)
 	elseif kind == "grab" then -- a body behind a shield runs into armour, and the guard cracks
 		play("collide", { pos = pos, vol = 0.95, rate = 0.8, low = 7 })
 		play("hit", { pos = pos, vol = 0.6, rate = 0.5, low = 5 })

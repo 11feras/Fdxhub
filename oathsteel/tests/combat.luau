@@ -134,7 +134,7 @@ T["heavy timed into the attack parries"] = function()
 	local done
 	run(s, 1.2, function()
 		local left = s:impactIn(a)
-		if left and left < 0.15 and not done then done = true s:press("b", "heavy") end
+		if left and left < 0.2 and not done then done = true s:press("b", "heavy") end
 	end)
 	assert(saw(s, "parry") and b.hp == b.maxHp)
 end
@@ -145,7 +145,7 @@ local function parried(b, act, answer, hero, gap)
 	local done
 	for _ = 1, 150 do
 		local left = s:impactIn(x)
-		if left and left < 0.12 and not done then done = true s:press("b", "heavy") end
+		if left and left < 0.2 and not done then done = true s:press("b", "heavy") end
 		s:step(DT)
 		if saw(s, "parry") then break end
 	end
@@ -256,11 +256,11 @@ end
 T["dodge evades, undodgeable does not"] = function()
 	local s, a, b = duel("Bellwarden", "Bellwarden")
 	s:press("a", "light")
-	local d run(s, 1, function() local l = s:impactIn(a) if l and l < 0.2 and not d then d = true s:setMove("b", 1, 0) s:press("b", "dodge") end end)
+	local d run(s, 1, function() local l = s:impactIn(a) if l and l < 0.24 and not d then d = true s:setMove("b", 1, 0) s:press("b", "dodge") end end)
 	assert(b.hp == b.maxHp and saw(s, "miss"), "dodge failed")
 	local s2, a2, b2 = duel("Quillon", "Bellwarden")
 	s2:start(a2, "Needle") d = nil
-	run(s2, 1, function() local l = s2:impactIn(a2) if l and l < 0.2 and not d then d = true s2:setMove("b", 1, 0) s2:press("b", "dodge") end end)
+	run(s2, 1, function() local l = s2:impactIn(a2) if l and l < 0.24 and not d then d = true s2:setMove("b", 1, 0) s2:press("b", "dodge") end end)
 	assert(b2.hp < b2.maxHp, "undodgeable missed")
 end
 T["deflect needs the dodge into the attack"] = function()
@@ -268,7 +268,7 @@ T["deflect needs the dodge into the attack"] = function()
 	s:setGuard("a", 3) run(s, 0.2) s:press("a", "light")
 	local d run(s, 1, function()
 		local l = s:impactIn(a)
-		if l and l < 0.13 and not d then d = true s:setMove("b", 1 * -math.cos(b.yaw), 0) s:press("b", "dodge") end
+		if l and l < 0.2 and not d then d = true s:setMove("b", 1 * -math.cos(b.yaw), 0) s:press("b", "dodge") end
 	end)
 	assert(saw(s, "deflect"), "no deflect") 
 	s:press("b", "light") run(s, 0.6) assert(#a.dots > 0 or a.hp < a.maxHp, "no riposte")
@@ -281,7 +281,7 @@ local function dodging(hero, dir, x, y, early, name)
 	local done
 	for _ = 1, 130 do
 		local left = s:impactIn(a)
-		if left and left < (early or 0.13) and not done then
+		if left and left < (early or 0.2) and not done then
 			done = true
 			s:setMove("b", math.cos(b.yaw) * x - math.sin(b.yaw) * y, -math.sin(b.yaw) * x - math.cos(b.yaw) * y)
 			s:press("b", "dodge")
@@ -300,9 +300,9 @@ T["a deflect is a dodge into the blow, from above too"] = function()
 	end
 end
 T["what cannot be blocked cannot be deflected, only parried or side-stepped"] = function()
-	local s, a, b = dodging("Wukong", 2, 1, 0, 0.2, "Mordhau")
+	local s, a, b = dodging("Wukong", 2, 1, 0, 0.24, "Mordhau")
 	assert(not saw(s, "deflect") and saw(s, "miss"), "side step")
-	s, a, b = dodging("Wukong", 1, 0, 1, 0.2, "Mordhau")
+	s, a, b = dodging("Wukong", 1, 0, 1, 0.24, "Mordhau")
 	assert(not saw(s, "deflect") and saw(s, "hit"), "forward does not help")
 	-- the full guard does not stop it either
 	s, a, b = duel("Quillon", "Quillon")
@@ -335,7 +335,7 @@ T["light and heavy together make a zone attack"] = function()
 			local s, a = duel(h.id, "Quillon")
 			for _, act in order do s:press("a", act) run(s, 0.05) end
 			assert(a.move and a.move.id == h.zone, h.id .. " " .. order[1])
-			assert(math.abs(a.sta - (a.maxSta - h.moves[h.zone].cost)) < 1, h.id .. " pays " .. a.maxSta - a.sta)
+			assert(math.abs(a.sta - (a.maxSta - Config.price(h.moves[h.zone]))) < 1, h.id .. " pays " .. a.maxSta - a.sta)
 		end
 	end
 	-- it hits everybody around
@@ -415,7 +415,7 @@ T["hyper armour finishes the swing"] = function()
 end
 T["bleed ticks after the hit"] = function()
 	local s, a, b = duel("NightJasmine", "Bellwarden")
-	s:setGuard("b", 2) run(s, 0.2) s:start(a, "Thorn") run(s, 0.5) assert(saw(s, "hit")) local hp = b.hp run(s, 3) assert(b.hp < hp - 3)
+	s:setGuard("b", 2) run(s, 0.2) s:start(a, "Thorn") run(s, 0.6) assert(saw(s, "hit")) local hp = b.hp run(s, 3) assert(b.hp < hp - 3)
 end
 T["full guard blocks every side and drains stamina"] = function()
 	for dir = 1, 3 do
@@ -424,15 +424,299 @@ T["full guard blocks every side and drains stamina"] = function()
 		assert(saw(s, "block") and b.hp == b.maxHp and b.sta < st)
 	end
 end
-T["wrath knocks nearby enemies down"] = function()
+-- the defender presses the heavy button this long before the blow lands
+local function parryAt(left, act, person, winded)
+	local s, a, b = duel()
+	s:setGuard("a", 2) s:setGuard("b", 3) run(s, 0.2)
+	b.ease = person and Config.Combat.Ease or nil
+	if winded then a.sta, a.winded, a.regenLock = 40, true, 9 end
+	s:press("a", act or "heavy")
+	run(s, 0.05)
+	while s:impactIn(a) and s:impactIn(a) > left + 1e-6 do s:step(DT) end
+	s:press("b", "heavy")
+	run(s, left + 0.1)
+	return saw(s, "parry") ~= nil, s, a, b
+end
+T["a parry has to fall between 0.3 and 0.1 seconds before the blow"] = function()
+	for _, act in { "light", "heavy" } do
+		assert(not parryAt(0.34, act), act .. " too early")
+		assert(parryAt(0.29, act) and parryAt(0.2, act) and parryAt(0.12, act), act .. " in time")
+		assert(not parryAt(0.07, act), act .. " too late")
+		assert(parryAt(0.05, act, true) and parryAt(0.31, act, true), act .. ": a person gets a little room")
+		assert(not parryAt(0.01, act, true), act .. ": but not for ever")
+	end
+	assert(parryAt(0.38, "heavy", false, true), "an exhausted fighter is read sooner")
+	-- the white flash is never shown outside the window a press really has
+	local m = Heroes.ById.Quillon.moves.H1
+	for i = 0, 60 do
+		local left = i / 120
+		if Config.parryCue(m, left) then
+			for _, off in { -DT, 0, DT } do assert(Config.canParry(m, left + off, Config.Combat.Ease), "flash without a window at " .. left) end
+		end
+	end
+end
+T["the weapon stays up after a parry"] = function()
+	local s = Sim.new({ radius = 40 })
+	s:add("a", "Quillon", 1, 0, 0, 0) s:add("b", "Quillon", 2, 0, -7, math.pi) s:add("c", "Quillon", 2, 7, 0, -math.pi / 2)
+	s:lock("a", "b") s:lock("b", "a") s:lock("c", "a")
+	s:setGuard("a", 1) s:setGuard("b", 1) run(s, 0.3)
+	s:press("b", "heavy") run(s, 0.35) s:press("c", "heavy")
+	while s:impactIn(s.f.b) > 0.2 do s:step(DT) end
+	s:press("a", "heavy") run(s, 1)
+	local n = 0
+	for _, e in s.events do if e.e == "parry" and e.id == "a" then n += 1 end end
+	assert(n == 2 and s.f.a.hp == s.f.a.maxHp, "parried " .. n)
+end
+T["a parry can be asked for while still shaken"] = function()
+	local s, a, b = duel()
+	s:setGuard("a", 2) s:setGuard("b", 1) run(s, 0.2)
+	s:press("a", "light") while not saw(s, "hit") do s:step(DT) end
+	s:setGuard("b", 3) s:press("a", "light")
+	while not s:impactIn(a) or s:impactIn(a) > 0.25 do s:step(DT) end
+	assert(b.st == S.Stagger, "still shaken by the first blow")
+	s:press("b", "heavy") run(s, 0.4)
+	assert(saw(s, "parry"), "the second blow of a chain")
+end
+T["a feint is only possible until 0.4 seconds before the blow, and costs breath"] = function()
+	for _, c in { { 0.46, true }, { 0.42, true }, { 0.38, false }, { 0.2, false } } do
+		local s, a = duel()
+		s:press("a", "heavy") run(s, 0.05)
+		while s:impactIn(a) > c[1] do s:step(DT) end
+		local st = a.sta
+		s:press("a", "feint") run(s, 0.05)
+		assert((saw(s, "feint") ~= nil) == c[2], "feint at " .. c[1])
+		if c[2] then assert(math.abs(st - a.sta - Config.Stamina.Feint) < 0.1, "price " .. st - a.sta) end
+	end
+	-- one blow that turns into another costs nothing on top
+	local s, a = duel("Floebreaker")
+	s:press("a", "heavy") run(s, 0.2) local st = a.sta s:press("a", "light") run(s, 0.05)
+	assert(a.move and a.move.k == "light" and math.abs(st - a.sta - Config.Stamina.Light) < 0.1, "soft feint")
+end
+-- how long somebody is shaken: seconds until the guard holds, until a dodge starts, until an own blow starts
+local function shaken(name, blocked, hero)
+	local out = {}
+	for _, what in { "guard", "dodge", "light" } do
+		local s, a, b = duel(hero or "Quillon", "GaleReaper")
+		s:setGuard("a", 1) s:setGuard("b", blocked and 1 or 3) run(s, 0.2)
+		s:start(a, name)
+		while not saw(s, blocked and "block" or "hit") do s:step(DT) end
+		local t = 0
+		if what == "guard" then
+			while t < 3 and s:ready(b) ~= 0 do s:step(DT) t += DT end
+		else
+			while t < 3 and b.st ~= (what == "dodge" and S.Dodge or S.Attack) do s:press("b", what) s:step(DT) t += DT end
+		end
+		out[#out + 1] = t
+	end
+	return out
+end
+T["blows shake as long as they should"] = function()
+	local H, B = Config.Combat.Hit, Config.Combat.Block
+	for _, c in { { "L1", H[1] }, { "H1", H[2] }, { "Traverse", H[2] }, { "RoundParry", H[2] }, { "H2", H[3] }, { "L1", B[1], true }, { "H1", B[2], true }, { "H2", B[3], true } } do
+		local got = shaken(c[1], c[3])
+		for i, want in c[2] do assert(math.abs(got[i] - want) < 0.05, ("%s%s: %.2f instead of %.2f (%d)"):format(c[1], c[3] and " blocked" or "", got[i], want, i)) end
+	end
+	-- a bash opens the guard for exactly one light blow: it lands, a heavy does not
+	for _, h in Heroes.List do
+		local m = h.moves[h.bash]
+		if m.nxt and type(m.nxt.light) == "string" and not m.down then
+			local s, a, b = duel(h.id, "GaleReaper")
+			s:setGuard("b", 1) s:press("a", "bash")
+			while not saw(s, "hit") do s:step(DT) assert(s.time < 3, h.id .. " never bashed") end
+			s.events = {}
+			s:press("a", "light")
+			run(s, 0.75, function() s:setGuard("b", Config.Mirror[a.dir]) s:press("b", "dodge") end)
+			assert(saw(s, "hit"), h.id .. ": the light after a bash must land")
+		end
+	end
+end
+T["a guard that has just caught a blow stays on its side"] = function()
+	for _, same in { true, false } do
+		for _, wait in { 0.3, 0.62 } do
+			local s = Sim.new({ radius = 40 })
+			s:add("a", "Quillon", 1, 0, 0, 0) s:add("b", "Quillon", 2, 0, -7, math.pi) s:add("c", "Quillon", 2, 20, 0, -math.pi / 2)
+			s:lock("a", "b") s:lock("b", "a") s:lock("c", "a")
+			s:setGuard("a", 1) s:setGuard("b", 1) run(s, 0.4)
+			s:start(s.f.b, "H1")
+			while not saw(s, "block") do s:step(DT) end
+			assert(s.f.a.st == S.Block, "no block stun")
+			-- the friend strikes from the front, or from the right, where the guard has just been turned to
+			if not same then s:setGuard("a", 3) end
+			run(s, wait) s.events = {}
+			local c = s.f.c
+			c.x, c.z, c.yaw = same and 1 or 7, same and -7 or 0, same and math.pi or -math.pi / 2
+			c.move, c.st, c.dir, c.worth, c.done = c.hero.moves.L1, S.Attack, 1, 10, true
+			s:resolve(c, s.f.a)
+			assert((saw(s, "hit") == nil) == (same or wait > 0.6), (same and "the same side holds" or "a new side needs its time") .. " " .. wait)
+		end
+	end
+end
+T["three blows in a row, then no more"] = function()
+	local s, a, b = duel()
+	for i = 1, 5 do
+		s:stagger(b, 0.6, false, 0.5)
+		b.reels = i
+		if i >= Config.Combat.ReelMax then break end
+	end
+	b.t = 0.4
+	s:setGuard("b", 1) s:setGuard("a", 2)
+	a.move, a.dir, a.worth = a.hero.moves.L1, 2, 11 a.st = S.Attack
+	local hp = b.hp
+	s:resolve(a, b)
+	assert(b.hp < hp and b.t == 0.4, "it hurts but does not hold him longer")
+end
+T["whom a guardbreak catches"] = function()
+	local C = Config.Combat
+	-- into a blow that has just begun, but not later
+	for _, c in { { "H1", 0.3, "held" }, { "H1", 0.5, "bounce" }, { "L1", 0.05, "held" }, { "L1", 0.2, "bounce" } } do
+		local s, a, b = duel(nil, nil, 6)
+		-- c[2]: how old the blow is when the hand arrives
+		if c[2] > C.GrabTime then s:start(b, c[1]) run(s, c[2] - C.GrabTime) s:beginGrab(a) run(s, C.GrabTime + 0.03)
+		else s:beginGrab(a) run(s, C.GrabTime - c[2]) s:start(b, c[1]) run(s, c[2] + 0.03) end
+		assert(saw(s, c[3]) and not saw(s, c[3] == "held" and "bounce" or "held"), c[1] .. " after " .. c[2])
+		if c[3] == "held" then
+			assert(b.caught, c[1] .. ": caught striking, no way out")
+			s:press("b", "gb") run(s, 0.05) assert(not saw(s, "break") and b.st == S.Held)
+		else assert(a.st == S.Recoil and a.len == C.GrabBounce) end
+	end
+	-- a dodge slips away in its middle part only; what still stands in the dodge has no answer
+	for _, c in { { 0.24, nil }, { 0.05, "held" }, { 0.36, "held" } } do
+		local s, a, b = duel(nil, nil, 6)
+		s:beginGrab(a) run(s, C.GrabTime - c[1]) s:setMove("b", 0.2, 0) s:press("b", "dodge") run(s, c[1])
+		assert((saw(s, "held") ~= nil) == (c[2] ~= nil), "dodge " .. c[1] .. " before")
+		if c[2] then assert(b.caught, "no escape out of a dodge") end
+	end
+	-- somebody shaken cannot be taken, somebody who missed can, and cannot shake it off
 	local s, a, b = duel(nil, nil, 6)
-	a.wrath = 100 s:press("a", "wrath") run(s, 0.1) assert(b.st == S.Down and a.shield > 0)
+	s:stagger(b, 1.5) s:press("a", "gb") run(s, 0.45) assert(saw(s, "bounce") and b.st == S.Stagger)
+	s, a, b = duel(nil, nil, 6)
+	s:start(b, "Pommel") b.done, b.t = true, b.wind s:press("a", "gb") run(s, 0.45) assert(b.st == S.Held and b.caught)
+	-- both at once: they push each other away
+	s, a, b = duel(nil, nil, 6)
+	s:press("a", "gb") run(s, 0.1) s:press("b", "gb") run(s, 0.35) assert(saw(s, "break") and a.st == S.Recoil and b.st == S.Recoil)
+	-- quicker out of a feint
+	s, a, b = duel(nil, nil, 6)
+	s:press("a", "heavy") run(s, 0.2) s:press("a", "feint") run(s, 0.15) s:press("a", "gb") run(s, 0.05)
+	assert(a.st == S.Grab and a.wind == C.GrabFast)
+	-- a miss leaves you open
+	s, a, b = duel(nil, nil, 14)
+	s:press("a", "gb") run(s, 0.45) s:setGuard("a", 2)
+	run(s, C.GrabAgain - 0.1) assert(a.st == S.Grab and s:ready(a) == nil) s:press("a", "dodge") run(s, 0.1) assert(a.st == S.Dodge, "a step comes first")
+end
+T["a throw takes breath, and without breath one lies on the ground"] = function()
+	local s, a, b = duel(nil, nil, 6)
+	s:press("a", "gb") run(s, 0.75) local x, y = a.sta, b.sta s:press("a", "gb") run(s, 0.05)
+	assert(b.st == S.Thrown and math.abs(y - b.sta - 20) < 0.1 and math.abs(x - a.sta - 17) < 1.6, "throw " .. y - b.sta .. " " .. x - a.sta)
+	s, a, b = duel(nil, nil, 6)
+	b.sta, b.winded, b.regenLock = 30, true, 9
+	s:press("a", "gb") run(s, 0.75) s:press("a", "gb") run(s, 0.05)
+	assert(b.st == S.Down and b.len == Config.Combat.KnockTime and b.sta == b.maxSta and not b.winded, "down with his breath back")
+	-- one blow finds him there, the next does not
+	b.vT = 0 b.x, b.z = 0, -3 a.x, a.z = 0, 3 a.yaw = 0
+	run(s, 0.6) s.events = {} s:press("a", "heavy") run(s, 1.1) assert(saw(s, "hit"), "open on the ground")
+	s.events = {} s:setGuard("a", 2) s:start(a, "L1") run(s, 0.6) assert(not saw(s, "hit") and b.st == S.Down, "but only once")
+	-- the same for whoever is parried without breath
+	local ok, z, c = parryAt(0.2, "heavy", false, true)
+	assert(ok and c.st == S.Down, "parried without breath")
+end
+T["without breath little is left until the bar is full"] = function()
+	local s, a = duel("Quillon", "Quillon", 9)
+	a.sta = 5 s:press("a", "light") run(s, 0.05) assert(a.winded and a.sta == 0)
+	run(s, 1.6)
+	for _, act in { "zone", "bash", "special" } do s:press("a", act) run(s, 0.05) assert(a.st == S.Idle and not a.stance, act) end
+	assert(saw(s, "tired"))
+	s:press("a", "heavy") run(s, 0.05) assert(a.st == S.Attack and a.wind > a.move.t * 1.2, "slower") s:press("a", "feint") run(s, 0.05) assert(a.st == S.Attack, "no feint")
+	run(s, 2.5) s:setMove("a", 0, 1, true) run(s, 0.3) assert(not a.running, "no sprint") s:setMove("a", 0, 0, false)
+	local t = 0
+	while a.winded and t < 12 do s:step(DT) t += DT if a.winded then assert(a.sta < a.maxSta) end end
+	assert(not a.winded and a.sta >= a.maxSta - 1, "whole again only with a full bar")
+	-- blocking and parrying cost nothing, a dodge neither
+	local ok, z, _, b = parryAt(0.2) assert(ok and b.sta == b.maxSta)
+	s, a = duel() s:press("a", "dodge") run(s, 0.1) assert(a.st == S.Dodge and a.sta == a.maxSta)
+end
+T["a second push back makes a roll"] = function()
+	local s, a, b = duel(nil, nil, 7)
+	s:setMove("a", 0, 1) s:press("a", "dodge") run(s, 0.2) s:press("a", "dodge") run(s, 0.05)
+	assert(a.st == S.Roll and math.abs(a.maxSta - a.sta - 50) < 0.1, "roll " .. a.st)
+	local z = a.z run(s, 1.3) assert(a.z - z > 14 and a.z - z < 20, "distance " .. a.z - z)
+	-- to the side it stays a dodge
+	s, a, b = duel(nil, nil, 7)
+	s:setMove("a", 1, 0) s:press("a", "dodge") run(s, 0.2) s:press("a", "dodge") run(s, 0.05) assert(a.st == S.Dodge)
+	-- a person with nobody near rolls at the first press, a bot never
+	for _, person in { true, false } do
+		s, a, b = duel(nil, nil, 30)
+		s:lock("a", nil) a.ease = person and 0.07 or nil
+		s:setMove("a", 1, 0) run(s, 0.1) s:press("a", "dodge") run(s, 0.05) assert(a.st == (person and S.Roll or S.Dodge))
+	end
+end
+T["from above a heavy is another blow"] = function()
+	for _, h in Heroes.List do
+		local s, a = duel(h.id) s:setGuard("a", 1) s:press("a", "heavy") run(s, 0.05)
+		local t, d = a.wind, a.worth
+		s, a = duel(h.id) s:setGuard("a", 2) s:press("a", "heavy") run(s, 0.05)
+		assert((t > a.wind) == (d > a.worth) and t ~= a.wind, h.id .. " " .. t .. " " .. a.wind)
+	end
+end
+-- two against one: c joins b
+local function trio()
+	local s = Sim.new({ radius = 40 })
+	s:add("a", "Quillon", 1, 0, 0, 0) s:add("b", "Quillon", 2, 0, -7, math.pi) s:add("c", "Quillon", 2, 7, 0, -math.pi / 2)
+	s:lock("a", "b") s:lock("b", "a") s:lock("c", "a") run(s, 0.3)
+	return s, s.f.a, s.f.b, s.f.c
+end
+T["revenge fills only for the one they gang up on"] = function()
+	local s, a, b = duel()
+	s:setGuard("a", 2) s:setGuard("b", 1) s:press("a", "heavy") run(s, 1.2) assert(saw(s, "hit") and b.wrath == 0 and a.wrath == 0, "never in a duel")
+	local x, y, z
+	s, x, y, z = trio()
+	s:setGuard("a", 1) s:start(y, "H1") y.dir = 2 run(s, 1) assert(saw(s, "hit"))
+	local hit = x.wrath assert(math.abs(hit - y.hero.moves.H1.d) < 0.6 or math.abs(hit - y.hero.moves.H1.top.d) < 0.6, "a hit counts its damage: " .. hit)
+	assert(y.wrath == 0 and z.wrath == 0)
+	s:setGuard("a", 3) run(s, 0.4) s:start(y, "H1") y.dir = 2 run(s, 1) assert(saw(s, "block") and x.wrath > hit + 20, "a block as much")
+	run(s, 3.9) local full = x.wrath
+	y.target, z.target = nil, nil run(s, 1) assert(x.wrath == full, "keeps for a while") run(s, 6) assert(x.wrath < full - 25, "cools down when they let go: " .. x.wrath)
+end
+T["calling on revenge parries every side and throws the attacker down"] = function()
+	for dir = 1, 3 do
+		local s, a, b, c = trio()
+		a.wrath = 100 s:setGuard("a", dir % 3 + 1)
+		s:start(c, "H1") c.dir = dir run(s, c.wind - 0.4) s:press("a", "wrath") run(s, 0.6)
+		assert(a.wrathT > 0 and a.shield == Config.Wrath.Shield and a.hp == a.maxHp and c.st == S.Down, "side " .. dir)
+	end
+	-- also out of a stagger, but not out of a hand
+	local s, a, b = trio()
+	a.wrath = 100 s:stagger(a, 0.8) s:press("a", "wrath") run(s, 0.05) assert(a.st == S.Wrath)
+	run(s, 1) assert(a.st == S.Idle and a.wrathT > 6)
+	-- the blow of a raging fighter cannot be stopped by hitting him, nor by a hand, and hurts more
+	s:setGuard("a", 2) s:setGuard("b", 1) s:start(a, "H1") run(s, 0.3) s:start(b, "Needle") run(s, 0.6)
+	assert(a.shield < Config.Wrath.Shield and b.hp < b.maxHp - a.hero.moves.H1.d * 1.2, "super armour")
+	s, a, b = trio() a.wrathT = 8 s:beginGrab(b) run(s, 0.3) s:start(a, "H1") run(s, 0.15) assert(saw(s, "bounce"))
+	-- lights are not stopped by a guard
+	s, a, b = trio() a.wrathT = 8 s:setGuard("a", 1) s:setGuard("b", 1) run(s, 0.2) s:start(a, "L1") run(s, 0.6) assert(saw(s, "block") and a.st == S.Attack)
+end
+T["wide swings reach everybody in the way, and hurt a friend a little"] = function()
+	local s = Sim.new({ radius = 40 })
+	s:add("a", "Quillon", 1, 0, 0, 0) s:add("f", "Quillon", 1, 0, 6, 0)
+	s:add("b", "Quillon", 2, -2.4, -7, math.pi) s:add("c", "Quillon", 2, 2.4, -7, math.pi)
+	s:lock("a", "b") run(s, 0.3)
+	s:setGuard("a", 2) s:start(s.f.a, "H1") run(s, 1) assert(s.f.b.hp < s.f.b.maxHp and s.f.c.hp < s.f.c.maxHp, "both")
+	assert(s.f.f.hp == s.f.f.maxHp, "not behind him")
+	local hp = s.f.f.hp run(s, 1) s.f.f.x, s.f.f.z = s.f.a.x, s.f.a.z + 5 s:press("a", "zone") run(s, 1)
+	assert(s.f.f.hp < hp and hp - s.f.f.hp < 6 and s.f.f.st == S.Idle, "a friend: " .. hp - s.f.f.hp)
+	-- from above it meets one
+	run(s, 1.5) local c = s.f.c.hp s:setGuard("a", 1) s:start(s.f.a, "H1") run(s, 1.1) assert(s.f.c.hp == c)
+end
+T["thrown into somebody: both are shaken"] = function()
+	local s = Sim.new({ radius = 40 })
+	s:add("a", "Quillon", 1, 0, 0, 0) s:add("b", "Quillon", 2, 0, -6, math.pi) s:add("c", "Quillon", 2, 0, -16, math.pi)
+	s:lock("a", "b") run(s, 0.2) s:press("a", "gb") run(s, 0.75) s:setMove("a", 0, -1) s:press("a", "gb") run(s, 0.7)
+	assert(saw(s, "wall") and s.f.b.st == S.Stagger and s.f.c.st == S.Stagger, "states " .. s.f.b.st .. " " .. s.f.c.st)
 end
 T["heavy kill allows an execution that heals"] = function()
 	local s, a, b = duel()
 	b.hp, a.hp = 5, 50 s:setGuard("a", 2) s:setGuard("b", 1) s:press("a", "heavy") run(s, 1)
 	assert(b.dead and a.exec, "no execute window") run(s, 0.4) s:press("a", "heavy") run(s, 0.1) assert(a.st == S.Execute, "state " .. a.st)
-	run(s, 3) assert(a.hp == 90 and b.executed)
+	run(s, 3) assert(a.hp == 50 + Config.Combat.ExecuteHeal and b.executed)
 end
 T["ledges kill thrown fighters, walls stun them"] = function()
 	for _, ledge in { true, false } do
@@ -728,8 +1012,8 @@ T["every hero can finish the ten training steps"] = function()
 			if id == "guard" then s:setGuard("p", math.floor(t * 2) % 3 + 1) end
 			if (id == "block" or id == "parry") and left then
 				s:setGuard("p", Config.Mirror[o.dir])
-				if id == "parry" and left < 0.14 and acted ~= o.seq then acted = o.seq s:press("p", "heavy") end
-			elseif id == "dodge" and left and left < 0.2 and acted ~= o.seq then
+				if id == "parry" and left < 0.2 and acted ~= o.seq then acted = o.seq s:press("p", "heavy") end
+			elseif id == "dodge" and left and left < 0.24 and acted ~= o.seq then
 				acted = o.seq
 				s:setMove("p", -dz / d, dx / d, false) s:press("p", "dodge")
 			elseif id == "break" and p.st == S.Held and acted ~= p.seq then

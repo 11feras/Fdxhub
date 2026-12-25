@@ -613,7 +613,7 @@ function Core:intro(round, time)
 	elseif self.dominion then
 		self.hud:banner(self.map.En, "Hold the zones A, B and C. First to " .. Config.Dominion.Goal .. " points", Ui.C.gold, time - 1.4)
 	else
-		self.hud:banner("ROUND " .. round, round == 1 and "First to two rounds" or nil, nil, time - 1.4)
+		self.hud:banner("ROUND " .. round, round == 1 and "First to three rounds" or nil, nil, time - 1.4)
 	end
 	Audio.drum(true)
 	for _, r in self.rigs do r.fall, r.last, r.struck, r.gone, r.rig.wasExecuted = 0, {}, nil, nil, false end
@@ -1002,7 +1002,7 @@ function fxOn.block(self, e, v, by)
 	by.rig:hitstop(0.04)
 	v.rig:hitstop(0.04)
 	local along, across = blow(e, v, by)
-	v.rig:meet(v.rig.st == S.Idle and v.last.guard or 1)
+	v.rig:meet((v.rig.st == S.Idle or v.rig.st == S.Block) and v.last.guard or 1)
 	by.rig:bounce()
 	v.rig:shove(along + across * 0.7, e.heavy and 1.1 or 0.6, e.dir, true)
 	by.rig:shove(-along - across * 0.7, e.heavy and 1 or 0.7, 1, true)
@@ -1043,7 +1043,9 @@ function fxOn.parry(self, e, v, by)
 		Haptics.play("parry")
 	end
 	if e.id == self.you and e.by == self.foe then self.hud.sign:flash(Config.Mirror[e.dir]) end
-	if e.id == self.you then self.hud:note(e.heavy and "PARRY!" or "PARRY! HEAVY IS FREE", Ui.C.gold) elseif e.by == self.you then self.hud:note("YOU WERE PARRIED", Ui.C.red) end
+	-- without breath, or into the blaze of a revenge: the attacker goes to the ground
+	if e.flat then self.fx:burst("dust", by.pos, V3(0, 1, 0), 14) end
+	if e.id == self.you then self.hud:note(e.flat and "PARRY! THEY ARE DOWN" or e.heavy and "PARRY!" or "PARRY! HEAVY IS FREE", Ui.C.gold) elseif e.by == self.you then self.hud:note(e.flat and "THROWN TO THE GROUND" or "YOU WERE PARRIED", Ui.C.red) end
 end
 function fxOn.deflect(self, e, v, by)
 	if not by then return end
@@ -1088,7 +1090,37 @@ function fxOn.dodge(self, e, r)
 	Audio.one("dodge", r.pos)
 	self.fx:burst("dust", r.pos, V3(0, 1, 0), 4)
 end
+function fxOn.roll(self, e, r)
+	r.rig.rollBack = e.back or false
+	Audio.one("roll", r.pos)
+	self.fx:burst("dust", r.pos, V3(0, 1, 0), 6)
+	self:after(0.4, function() if self.state == "match" then self.fx:burst("dust", r.pos, V3(0, 1, 0), 8) end end)
+end
 function fxOn.feint(self, e, r) Audio.one("feint", chest(r)) end
+-- asked for more than an empty chest can give
+function fxOn.tired(self, e)
+	if e.id ~= self.you then return end
+	self.hud:note("OUT OF BREATH", Ui.C.dim)
+	Audio.ui("tick")
+end
+-- the hand of a guardbreak slides off somebody who is striking or still shaken
+function fxOn.bounce(self, e, r, _, v)
+	local at = v and between(r, v, 0.6) or chest(r)
+	Audio.one("break", at)
+	self.fx:burst("spark", at, V3(0, 1, 0), 8)
+	r.rig:hitstop(0.04)
+	if v then r.rig:shove(chest(r) - chest(v), 0.8, 1) end
+	if e.id == self.you then self.hud:note("GUARDBREAK FAILED", Ui.C.red) end
+end
+-- a wide swing caught a friend
+function fxOn.graze(self, e, v, by)
+	if not by then return end
+	local at = between(v, by, 0.25)
+	self.fx:burst("spark", at, chest(v) - chest(by), 6)
+	Audio.hurt(false, at)
+	v.rig:shove(chest(v) - chest(by), 0.35, e.dir or 1)
+	if e.by == self.you then self.hud:note("YOU HIT AN ALLY", Ui.C.dim) elseif e.id == self.you then self.hud:hurt(0.25) end
+end
 fxOn["break"] = function(self, e, v, by)
 	if by then self.fx:burst("spark", between(v, by), V3(0, 1, 0), 8) end
 	Audio.one("break", chest(v))
@@ -1123,6 +1155,11 @@ fxOn["throw"] = function(self, e, r, by, v)
 	if v then
 		self.fx:burst("dust", v.pos, V3(0, 1, 0), 10)
 		v.rig:shove(chest(v) - chest(r), 1.1, 1)
+		if e.flat then
+			-- thrown down for good: he lies there until he has his breath back
+			self:after(0.2, function() if self.state == "match" then Audio.one("fall", v.pos) self.fx:burst("dust", v.pos, V3(0, 1, 0), 14) end end)
+			if e.id == self.you then self.hud:note("THEY ARE DOWN", Ui.C.gold) elseif e.on == self.you then self.hud:note("THROWN TO THE GROUND", Ui.C.red) end
+		end
 	end
 end
 function fxOn.stance(self, e, r) Audio.one("stance", chest(r)) end
@@ -1140,10 +1177,12 @@ function fxOn.wrath(self, e, r)
 	end
 	self:speak(e.id, "wrath")
 end
-function fxOn.wall(self, e, r)
+function fxOn.wall(self, e, r, _, v)
 	Audio.one("wall", r.pos)
+	-- not a wall but somebody who stood in the way
+	if v then v.rig:shove(chest(v) - chest(r), 1, 1) self.fx:burst("dust", v.pos, V3(0, 1, 0), 8) end
 	self.fx:burst("dust", chest(r), V3(0, 1, 0), 14)
-	if self.loose then self.loose:chips(chest(r), CFrame.Angles(0, r.yaw, 0).LookVector, 9) end
+	if self.loose and not v then self.loose:chips(chest(r), CFrame.Angles(0, r.yaw, 0).LookVector, 9) end
 	r.rig:shove(CFrame.Angles(0, r.yaw, 0).LookVector, 1.3, 1)
 	if mine(self, e) then self.cam:shake(0.45) end
 end
@@ -1376,15 +1415,21 @@ function Core:friend(from)
 	return nil
 end
 -- the blow that comes soonest from somebody we do not face, and the side it has to be met on
+-- are we in the way of the blow this fighter has begun? It is meant for us, or it is wide enough
+function Core:struck(i)
+	local sim = self.pred.sim
+	local o = sim.f[i]
+	return o ~= nil and o.move ~= nil and sim:aims(o, self.pred.f)
+end
 function Core:flank(rows)
 	if #self.roster <= 2 then return nil end
 	local P, best = self.pred, nil
 	for i, row in rows do
 		local r = self.rigs[i]
-		if i ~= self.you and i ~= self.foe and r.team ~= self.team and row.st == S.Attack and row.target == self.you and row.wind > 0 and row.t <= row.wind + 0.03 and (not best or row.wind - row.t < best.rest) then
+		if i ~= self.you and i ~= self.foe and r.team ~= self.team and row.st == S.Attack and row.wind > 0 and row.t <= row.wind + 0.03 and (not best or row.wind - row.t < best.rest) then
 			local o = P.sim.f[i]
 			local move = r.hero.moves[r.hero.moveIds[row.move]]
-			if o and move then best = { slot = i, dir = P.sim:need(P.f, { id = i, x = o.x, z = o.z, dir = math.max(1, row.dir) }), rest = row.wind - row.t, u = math.clamp((row.t + DELAY + self.rtt) / row.wind, 0, 1), ub = row.ub, body = not Config.directional(move), move = move } end
+			if o and move and self:struck(i) then best = { slot = i, dir = P.sim:need(P.f, { id = i, x = o.x, z = o.z, dir = math.max(1, row.dir) }), rest = row.wind - row.t, u = math.clamp((row.t + DELAY + self.rtt) / row.wind, 0, 1), ub = row.ub, body = not Config.directional(move), move = move, winded = row.winded } end
 		end
 	end
 	return best
@@ -1535,7 +1580,7 @@ function Core:stir(dt, r, s)
 	end
 	local v = r.felt and (at - r.felt) * FLAT / dt or V3()
 	r.felt = at
-	if v.Magnitude < 70 then loose:body(at, v, r.rig.m.doll ~= nil or s.st == S.Thrown or s.st == S.Dodge or s.running and v.Magnitude > 14) end
+	if v.Magnitude < 70 then loose:body(at, v, r.rig.m.doll ~= nil or s.st == S.Thrown or s.st == S.Dodge or s.st == S.Roll or s.running and v.Magnitude > 14) end
 	if s.st ~= S.Attack or s.t < s.wind - 0.12 or s.t > s.wind + 0.16 then
 		r.tip = nil
 		return
@@ -1739,7 +1784,7 @@ function Core:tell(dt, me, rows, low)
 		lead = DELAY + self.rtt, rows = rows, low = low, over = self.phase == "end", live = live, foe = self.foe, left = self.mode ~= "Training" and self.mode ~= "Arena" and self.left or nil,
 		cine = quiet, finish = live and me.exec, unlocked = input.free, hold = input.lockMode == "Hold", mates = mates,
 		posOf = function(i) return self.rigs[i].pos end, project = project,
-		side = live and me.hp > 0 and self:flank(rows) or nil,
+		side = live and me.hp > 0 and self:flank(rows) or nil, struck = function(i) return self:struck(i) end,
 		help = hurt and self.rigs[hurt.id] and (self.front and self.front:nameOf(hurt.id) or self.rigs[hurt.id].hero.En) or nil,
 		close = self.foe ~= nil and (self.rigs[self.foe].pos - here).Magnitude <= Config.Combat.GrabRange,
 		lonely = self.dominion and #self:foes() == 0,
@@ -1757,17 +1802,16 @@ function Core:tell(dt, me, rows, low)
 	local ripe = now and input.guard == danger
 	if ripe and not self.ripe then Haptics.play("cue") end
 	self.ripe = ripe
-	local foe = self.foe and rows[self.foe]
-	local open = foe and (foe.st == S.Parried or foe.st == S.Stagger or foe.st == S.Down) and f.st == S.Idle
+	local gift = live and hud.gift or nil
 	local finish = live and me.exec
-	input:glow("heavy", live and (ripe or finish or open or me.st == S.Holding) or false)
-	input:glow("light", live and (finish or open) or false)
+	input:glow("heavy", live and (ripe or finish or gift == "heavy" or me.st == S.Holding) or false)
+	input:glow("light", live and (finish or gift == "light") or false)
 	input:glow("dodge", live and hud.body or false)
 	input:glow("gb", live and (me.st == S.Held or hurt ~= nil and not self.foe) or false)
 	input:glow("lock", live and input.free and (not self.dominion or #self:foes() > 0) or false)
 	input:show("wrath", me.wrath >= 100)
 	input:glow("wrath", me.wrath >= 100)
-	local feint = f.st == S.Attack and not f.done and f.move ~= nil and f.move.feint == true and f.wind - f.t > Config.Combat.FeintLock
+	local feint = f.st == S.Attack and not f.done and f.move ~= nil and f.move.feint == true and not f.winded and f.wind - f.t > Config.Combat.FeintLock
 	input:show("feint", feint)
 	input:show("zone", not feint)
 end

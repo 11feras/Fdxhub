@@ -83,11 +83,11 @@ function Partner:defend(sim, me, him)
 		end
 		local function still() return him.st == S.Attack and him.seq == key and not him.done end
 		if how == "parry" and m.k == "heavy" then
-			self:later(math.max(0, left - C.ParryEarly * 0.55), function()
+			self:later(math.max(0, left - (C.ParryEarly + C.ParryLate) / 2), function()
 				if still() then sim:press(self.id, "heavy") end
 			end)
 		elseif how == "dodge" and (m.k ~= "light" or sim:unblockable(him)) then
-			self:later(math.max(0, left - 0.2), function()
+			self:later(math.max(0, left - (C.DodgeIFrom + C.DodgeITo) / 2), function()
 				if not still() then return end
 				local side = self.rng:NextNumber() < 0.5 and 1 or -1
 				sim:setMove(self.id, math.cos(me.yaw) * side, -math.sin(me.yaw) * side, false)
@@ -98,7 +98,7 @@ function Partner:defend(sim, me, him)
 	end
 	if me.st == S.Held and self.heldSeq ~= me.seq then
 		self.heldSeq = me.seq
-		if how == "break" and not me.caught then self:later(C.BreakWindow * 0.4, function() sim:press(self.id, "gb") end) end
+		if how == "break" and not me.caught then self:later(C.BreakWindow * 0.5, function() sim:press(self.id, "gb") end) end
 	end
 end
 

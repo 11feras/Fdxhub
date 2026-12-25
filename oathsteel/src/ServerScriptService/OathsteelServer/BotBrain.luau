@@ -115,7 +115,7 @@ function Bot:answer(sim, me, o)
 	if directional then
 		self:later(react, function()
 			if self:chance(lv.block) or ub then sim:setGuard(self.id, sim:need(me, o)) end
-			local wait = (o.wind - o.t) - self.rng:NextNumber(0.07, C.ParryEarly - 0.03)
+			local wait = (o.wind - o.t) - self.rng:NextNumber(C.ParryLate + 0.02, C.ParryEarly - 0.03)
 			if self:chance(ub and lv.parry + 0.25 or lv.parry) then
 				self:later(math.max(0, wait), function()
 					if o.st == S.Attack and o.move == m and not o.done then sim:press(self.id, "heavy") end
@@ -131,7 +131,8 @@ end
 
 -- into: on purpose toward the blow, which is what makes a deflect
 function Bot:dodgeAt(sim, me, o, m, react, into)
-	local wait = math.max(react or 0, (o.wind - o.t) - self.rng:NextNumber(into and 0.08 or 0.14, into and 0.21 or 0.24))
+	-- the blow has to land inside the part of the dodge that turns it away, or that nothing touches
+	local wait = math.max(react or 0, (o.wind - o.t) - self.rng:NextNumber(into and C.DeflectFrom + 0.03 or C.DodgeIFrom + 0.01, into and C.DeflectTo - 0.03 or C.DodgeITo - 0.02))
 	self:later(wait, function()
 		if o.st == S.Attack and o.move == m and not o.done then
 			local side = self:chance(0.5) and 1 or -1
@@ -160,6 +161,19 @@ function Bot:near(sim, me)
 	end
 	return n
 end
+-- a friend stands where a swing all around would meet them
+function Bot:crowded(sim, me)
+	for _, id in sim.order do
+		local v = sim.f[id]
+		if v ~= me and v.team == me.team and not v.dead and sim:dist(me, v) < 11 then return true end
+	end
+	return false
+end
+-- the enemy has just missed and cannot guard for a moment: somebody caught there cannot shake off a hand
+local function open(o, d)
+	local rest = o.len - o.t
+	return d < C.GrabRange + 2 and o.wrathT <= 0 and rest > C.GrabTime + 0.05 and (o.st == S.Attack and o.done or o.st == S.Grab and o.done or o.st == S.Roll and o.t > 0.5)
+end
 
 function Bot:attack(sim, me, o, d)
 	local lv, h = self.lv, me.hero
@@ -172,11 +186,14 @@ function Bot:attack(sim, me, o, d)
 	if o.st == S.Parried and self:chance(lv.punish) then
 		-- a parried light leaves time for a heavy, a parried heavy only for something quick
 		act = o.reel == "heavy" and "heavy" or self:chance(0.7) and "light" or "gb"
-	elseif o.st == S.Parried or o.st == S.Stagger or o.st == S.Down then
-		act = self:chance(lv.punish) and (self:chance(0.5) and "gb" or "heavy") or "light"
+	elseif open(o, d) and self:chance(lv.punish) then
+		act = self:chance(0.7) and "gb" or "heavy"
+	elseif o.st == S.Parried or o.st == S.Stagger or o.st == S.Block or o.st == S.Down then
+		-- whoever is still shaken cannot be grabbed
+		act = self:chance(lv.punish) and self:chance(0.5) and "heavy" or "light"
 	elseif roll < lv.special then act = "special"
 	elseif roll < lv.special + lv.gb then act = self.level >= 3 and self:chance(0.35) and "bash" or "gb"
-	elseif me.sta > 62 and roll < lv.special + lv.gb + lv.zone * (self:near(sim, me) > 1 and 4 or 1) then act = "zone"
+	elseif me.sta > 50 and not self:crowded(sim, me) and roll < lv.special + lv.gb + lv.zone * (self:near(sim, me) > 1 and 4 or 1) then act = "zone"
 	else act = self:chance(0.6) and "light" or "heavy" end
 	if me.stance and not me.stance.plain then
 		local open = {}
@@ -184,7 +201,7 @@ function Bot:attack(sim, me, o, d)
 			if type(v) == "string" then open[k] = v end
 		end
 		act = pick(self.rng, open) or act
-	elseif act == "special" and (me.sta < 40 or not usable(me, h.open.special)) then
+	elseif act == "special" and (me.sta < 25 or not usable(me, h.open.special)) then
 		act = "light"
 	end
 	local reach = h.moves[act == "zone" and h.zone or act == "bash" and h.bash or type(h.open[act]) == "string" and h.open[act] or "L1"]
@@ -259,7 +276,7 @@ function Bot:step(sim, dt)
 	elseif (me.st == S.Attack or me.st == S.Recoil) and me.move and me.done and self.chainSeq ~= me.seq then
 		self.chainSeq = me.seq
 		local nxt = me.move.nxt
-		if nxt and me.sta > 22 and self:chance(self.lv.chain) then
+		if nxt and me.sta > 26 and self:chance(self.lv.chain) then
 			local act = pick(self.rng, nxt)
 			sim:setGuard(self.id, self.rng:NextInteger(1, 3))
 			if usable(me, nxt[act]) then self:later(0.05, function() sim:press(self.id, act) end) end
@@ -303,7 +320,7 @@ function Bot:step(sim, dt)
 	end
 
 	self.nextAttack = self.nextAttack - dt
-	local punishable = o.st == S.Parried or o.st == S.Down
+	local punishable = o.st == S.Parried or o.st == S.Down or open(o, d) and me.st == S.Idle and self:chance(lv.punish * 0.2)
 	if me.st == S.Idle and not me.winded and d < 15 and (self.nextAttack <= 0 or (punishable and self.punishSeq ~= o.seq)) then
 		local threatened = false
 		for _, e in sim:enemies(me) do

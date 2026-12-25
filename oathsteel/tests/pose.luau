@@ -71,7 +71,7 @@ for i = 2, #args do
 		end
 	else
 		s.st, s.seq, s.len = S[a[2]], 1, tonumber(a[4] or 0.9)
-		rig.hitDir, rig.dodgeSide = tonumber(a[5] or 2), tonumber(a[5] or 1)
+		rig.hitDir, rig.dodgeSide, rig.rollBack = tonumber(a[5] or 2) or 2, tonumber(a[5] or 1) or 1, a[5] == "back"
 		-- a blow from the front goes with it: a sixth part says how strong
 		if a[6] then
 			local side = rig.hitDir == 2 and -1 or rig.hitDir == 3 and 1 or 0

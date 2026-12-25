@@ -85,8 +85,6 @@ function Bar:set(rules)
 	self:layout(self.device)
 end
 
-local function cost(m) return math.floor((m.cost or m.k == "light" and Config.Stamina.Light or Config.Stamina.Heavy) + 0.5) end
-
 -- mine: this happened to the enemy because of us
 function Bar:see(e, hero, mine)
 	if e.e == "start" and mine then
@@ -97,8 +95,8 @@ function Bar:see(e, hero, mine)
 		self.name.TextSize = math.min(15, (self.card.Size.X.Offset - 24) / (#self.name.Text * 0.68))
 		self.name.TextColor3 = e.ub and C.orange or C.gold
 		self.cells.DAMAGE.Text, self.cells.DAMAGE.TextColor3 = "-", C.text
-		self.cells.STAMINA.Text = tostring(cost(m))
-		self.cells.SPEED.Text = math.floor(m.t * 1000 + 0.5) .. " MS"
+		self.cells.STAMINA.Text = tostring(math.floor(Config.price(m) + 0.5))
+		self.cells.SPEED.Text = math.floor((e.dir == 1 and m.top and m.top.t or m.t) * 1000 + 0.5) .. " MS"
 	elseif e.e == "hit" and mine then
 		if self.t - self.last > 1.6 then self.sum, self.hits = 0, 0 end
 		self.sum, self.hits, self.last = self.sum + e.dmg, self.hits + 1, self.t

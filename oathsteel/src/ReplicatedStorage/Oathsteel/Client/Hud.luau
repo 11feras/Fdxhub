@@ -269,17 +269,18 @@ local function advice(self, d, me, foe, a)
 		return nil
 	end
 	if not self.hints then return nil end
-	if foe.st == S.Grab and foe.t < B.GrabTime then return "grab", "GUARDBREAK: PRESS AS IT LANDS", C.orange, { "gb" } end
+	if foe.st == S.Grab and foe.t < foe.wind then return "grab", "GUARDBREAK: PRESS AS IT LANDS", C.orange, { "gb" } end
 	if a.wound and a.forMe then
 		if a.body then return "dodge", "DODGE!", C.orange, { "dodge" } end
 		if a.now and me.guard == a.threat then return "parry", "PARRY NOW!", C.white, { "heavy" } end
 		if foe.ub then return "ub", "SIDESTEP OR PARRY", C.orange, { "dodge", "heavy" } end
+		if a.ud and me.guard ~= a.threat and not a.myFull then return "ud" .. a.threat, "NO DODGE: BLOCK " .. SIDE[a.threat], C.blue, { "guard" } end
 		if me.guard ~= a.threat and not a.myFull then return "block" .. a.threat, "BLOCK " .. SIDE[a.threat], C.red, { "guard" } end
 		return "good", "GOOD, HOLD IT", C.green
 	end
-	-- a parried light leaves the enemy open for a heavy; after anything else only the quick blow is sure
-	if foe.st == S.Parried and foe.len >= B.ParriedLight - 0.05 and foe.len - foe.t > 0.3 and me.st == S.Idle then return "punish", "HEAVY IS FREE!", C.gold, { "heavy" } end
-	if (foe.st == S.Parried or foe.st == S.Stagger or foe.st == S.Down) and foe.len - foe.t > 0.3 and me.st == S.Idle then return "strike", "STRIKE NOW!", C.gold, { "light", "heavy" } end
+	-- a parried light, a wall and the ground leave the enemy open for a heavy; after anything else only the quick blow is sure
+	if self.gift == "heavy" then return "punish", "HEAVY IS FREE!", C.gold, { "heavy" } end
+	if self.gift then return "strike", "STRIKE NOW!", C.gold, { "light" } end
 	if a.foeFull and d.close and me.st == S.Idle then return "wall", "THEY GUARD EVERY SIDE: BREAK IT", C.gold, { "gb" } end
 	if me.winded then return "winded", "OUT OF BREATH: BACK AWAY", C.dim end
 	return nil
@@ -288,7 +289,8 @@ end
 -- d: rows, foe (slot), project(worldPos) -> Vector2? in layout units, posOf(slot) -> Vector3, left (seconds),
 -- cine, over, low, lead, finish (an execution is offered), unlocked, hold, mates, near(slot) (false: too far for a
 -- bar over the head), side (the blow of somebody we do not face: { dir, rest, u }), help (name of a fallen friend in
--- reach), close (the enemy we face stands near), lonely (nobody is there to be faced)
+-- reach), close (the enemy we face stands near), lonely (nobody is there to be faced), struck(slot) (we stand in the
+-- way of the blow this fighter has begun)
 function Hud:update(dt, d)
 	self.t = self.t + dt
 	local me = d.rows[self.you]
@@ -341,25 +343,23 @@ function Hud:update(dt, d)
 	local hero = foe and Heroes.ById[self.roster[d.foe].hero]
 	local move = foe and foe.st == S.Attack and hero.moves[hero.moveIds[foe.move]]
 	local lead, u = math.min(d.lead or 0, 0.3), 0
-	-- The first white frame must fall inside the server window even if
-	-- interpolation and the two network legs round in opposite directions.
-	local cueEase = math.max(0, Config.Combat.Ease - 2 * Config.Tick)
 	local mine = Heroes.ById[self.roster[self.you].hero]
 	a.myFull = me.stance > 0 and mine.stances[mine.stanceIds[me.stance]].full
 	a.foeFull = foe and foe.stance > 0 and hero.stances[hero.stanceIds[foe.stance]].full or false
 	if move and foe.wind > 0 and foe.t <= foe.wind + 0.03 then
 		local rest = foe.wind - foe.t - lead
-		a.wound, a.forMe = true, foe.target == self.you or foe.target == 0
+		a.wound, a.forMe = true, foe.target == self.you or foe.target == 0 or d.struck ~= nil and d.struck(d.foe)
 		a.body = not Config.directional(move) -- cannot be guarded by direction
 		a.threat = Config.Mirror[math.max(1, foe.dir)]
-		a.now = Config.canParry(move, rest, cueEase) and a.forMe
+		a.now = Config.parryCue(move, rest, foe.winded) and a.forMe
 		u = math.clamp((foe.t + lead) / foe.wind, 0, 1)
 	end
+	a.ud = move and move.ud
 	-- a blow of somebody else that lands sooner counts first
 	local side = d.side
 	if side and not d.cine and (not (a.wound and a.forMe) or side.rest < foe.wind - foe.t) and not a.myFull then
 		a.outside, a.wound, a.forMe, a.body, a.threat = true, true, true, side.body, side.dir
-		a.now = not a.body and Config.canParry(side.move, side.rest - lead, cueEase)
+		a.now = not a.body and Config.parryCue(side.move, side.rest - lead, side.winded)
 		u = side.u
 	end
 	-- the side about to be hit, whether the parry is open, and whether only a dodge helps
@@ -367,13 +367,19 @@ function Hud:update(dt, d)
 	self.now = self.threat ~= nil and a.now
 	self.body = a.wound and a.forMe and (a.body or (a.outside and side.ub or not a.outside and foe.ub)) or false
 
+	-- an enemy who can do nothing about our next blow, and how strong it may be. After a parry it only has to
+	-- begin in time; anywhere else it has to land in time
+	local open = foe and d.live and (me.st == S.Idle or me.st == S.Attack and me.t > me.wind) and Config.opening(foe) - lead or 0
+	if foe and foe.st == S.Parried then self.gift = open > 0.05 and (foe.len >= Config.Combat.ParriedLight - 0.05 and "heavy" or "light") or nil
+	else self.gift = open > 0.85 and "heavy" or open > 0.45 and "light" or nil end
+
 	if quiet or not d.live then self:cue(nil) else self:cue(advice(self, d, me, foe, a)) end
 
 	-- whoever has lost their guard carries the broken shield, also while the blow or the throw follows
 	local torn = {}
 	for i, r in d.rows do
 		if r.st == S.Held then self.broke[i] = self.t end
-		if not quiet and self.broke[i] and (r.st == S.Held or self.t - self.broke[i] < 0.55 and (r.st == S.Stagger or r.st == S.Thrown)) then torn[i] = d.project(d.posOf(i) + CHEST) end
+		if not quiet and self.broke[i] and (r.st == S.Held or self.t - self.broke[i] < 0.55 and (r.st == S.Stagger or r.st == S.Thrown or r.st == S.Down)) then torn[i] = d.project(d.posOf(i) + CHEST) end
 	end
 	self.sign:broken(dt, torn)
 
@@ -388,10 +394,12 @@ function Hud:update(dt, d)
 	self.mark = at
 	local s = { at = at, u = u, now = a.now, ub = a.outside and side.ub or not a.outside and foe and foe.ub, body = self.body, mine = a.myFull and 4 or me.guard }
 	if foe then
-		s.guards = a.foeFull and 4 or foe.st ~= S.Stagger and foe.st ~= S.Parried and foe.st ~= S.Attack and foe.st ~= S.Down and Config.Mirror[math.max(1, foe.guard)] or 0
+		s.guards = not Config.covered(foe) and 0 or a.foeFull and 4 or Config.Mirror[math.max(1, foe.guard)]
 		s.all = not a.outside and move and move.aoe and foe.ub
-		s.grab = foe.st == S.Grab and foe.t < Config.Combat.GrabTime + 0.05
+		s.ud = move and move.ud or false
+		s.grab = foe.st == S.Grab and foe.t < foe.wind + 0.05
 	end
+	if a.outside then s.ud = side.move and side.move.ud or false end
 	s.threat = self.threat
 	s.floor = self.cueBox.Visible and self.cueBox.Position.Y.Offset - 24 or nil
 	self.sign:update(dt, s)

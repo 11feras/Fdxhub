@@ -1,7 +1,8 @@
 -- OATHSTEEL guard sign: three curved blades around a small ring, on the chest of the enemy you face.
--- Silver: the side the enemy guards shines, the others are dull. A blow turns its side bright red, the
--- glow grows as it comes closer, and it flashes white while a parry works. The small gold blade on the ring
--- is your own guard. A broken guard shows as a cracked red shield on the chest of whoever lost it.
+-- Silver: the side the enemy guards shines, the others are dull. A blow turns its side bright red, orange when
+-- no guard holds it, blue when no dodge gets out of its way. The glow grows as it comes closer, and it flashes
+-- white while a parry works. The small gold blade on the ring is your own guard. A broken guard shows as a
+-- cracked red shield on the chest of whoever lost it.
 local Ui = require(script.Parent.UiKit)
 local Sprites = require(script.Parent.Sprites)
 local new, C = Ui.new, Ui.C
@@ -14,6 +15,7 @@ local HALF, MID = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
 local SILVER, DULL = Color3.fromRGB(246, 249, 255), Color3.fromRGB(214, 219, 228)
 local RED, HOT = Color3.fromRGB(255, 44, 34), Color3.fromRGB(255, 96, 78)
 local ORANGE = Color3.fromRGB(255, 150, 40)
+local BLUE, ICE = Color3.fromRGB(46, 128, 255), Color3.fromRGB(120, 196, 255)
 
 -- one blade as a picture, or as a row of small bars where pictures cannot be made
 local function blade(parent, dir, size, z, name)
@@ -97,7 +99,7 @@ end
 
 -- s: at (Vector2 or nil), guards (0 none, 1 to 3, 4 all), mine (1 to 3, 4 all), threat (side or nil), all (every
 -- side is struck), u (0 to 1, how far the blow has come), now (a parry works), ub, body (only a dodge
--- helps), grab (a guardbreak is coming)
+-- helps), grab (a guardbreak is coming), ud (no dodge helps)
 function Sign:update(dt, s)
 	self.t = self.t + dt
 	self.noteLeft = self.noteLeft - dt
@@ -113,14 +115,14 @@ function Sign:update(dt, s)
 	if not s.at then return end
 	self.frame.Position = UDim2.fromOffset(s.at.X, s.at.Y)
 	local t, size = self.t, self.size
-	local danger = s.ub and ORANGE or RED
+	local danger = s.ub and ORANGE or s.ud and BLUE or RED
 	for d = 1, 3 do
 		local b, g = self.blades[d], self.glows[d]
 		local hot = s.threat ~= nil and (s.threat == d or s.all)
 		local col, clear, grow = SILVER, 0, 1
 		if hot then
 			local beat = 0.5 + 0.5 * math.sin(t * 26)
-			col = s.now and C.white or danger:Lerp(s.ub and C.gold or HOT, beat * 0.5)
+			col = s.now and C.white or danger:Lerp(s.ub and C.gold or s.ud and ICE or HOT, beat * 0.5)
 			grow = 1 + 0.05 * s.u + (s.now and 0.05 or 0)
 			g.show(true)
 			g.look(s.now and Color3.fromRGB(255, 214, 190) or danger, 0.5 - 0.5 * s.u * (0.8 + 0.2 * beat))

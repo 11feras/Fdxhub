@@ -9,7 +9,7 @@ local Predict = {}
 Predict.__index = Predict
 
 -- states that only the server can put a fighter into
-local TOLD = { [S.Stagger] = true, [S.Recoil] = true, [S.Parried] = true, [S.Holding] = true, [S.Held] = true, [S.Thrown] = true, [S.Execute] = true, [S.Executed] = true, [S.Dead] = true, [S.Down] = true }
+local TOLD = { [S.Stagger] = true, [S.Recoil] = true, [S.Parried] = true, [S.Holding] = true, [S.Held] = true, [S.Thrown] = true, [S.Execute] = true, [S.Executed] = true, [S.Dead] = true, [S.Down] = true, [S.Block] = true }
 
 function Predict.new(heroId, team, opts)
 	local sim = Sim.new(opts)
@@ -19,6 +19,9 @@ function Predict.new(heroId, team, opts)
 	function sim.strike(s, g)
 		g.done = true
 		local m = g.move
+		-- a guess that decides only how soon the next blow may follow
+		local o = g.target and s.f[g.target]
+		g.landed = o ~= nil and not o.dead and s:dist(g, o) <= m.range + 0.8 and o.st ~= S.Dodge and o.st ~= S.Roll
 		if m.use then g.stacks, g.stackT = math.max(0, g.stacks - m.use), 0 end
 		s:emit("swing", { id = "me", move = m.index, dir = g.dir })
 	end
@@ -62,7 +65,8 @@ function Predict:see(slot, hero, team, x, z, row, ahead, you)
 		self.sim.f[slot] = o
 		table.insert(self.sim.order, slot)
 	end
-	o.x, o.z, o.dead, o.fell, o.executed = x, z, row.st == S.Dead or row.st == S.Executed, row.fell, row.executed
+	o.x, o.z, o.yaw, o.dead, o.fell, o.executed = x, z, row.yaw, row.st == S.Dead or row.st == S.Executed, row.fell, row.executed
+	o.winded = row.winded
 	o.st, o.t, o.wind, o.len, o.dir, o.guard, o.stacks = row.st, row.t + ahead, row.wind, row.len, row.dir, row.guard, row.stacks
 	o.move = row.move > 0 and hero.moves[hero.moveIds[row.move]] or nil
 	o.done = o.move == nil or o.t >= o.wind
@@ -73,9 +77,10 @@ function Predict:adopt(row, age)
 	local f = self.f
 	local h = f.hero
 	f.st, f.t, f.len, f.wind = row.st, row.t + age, row.len, row.wind
+	f.free, f.parry, f.ward = Config.guardBack(row.st, row.len, row.wind), nil, 0
 	f.seq = (f.seq + 1) % 256
 	f.move = (row.st == S.Attack or row.st == S.Recoil) and row.move > 0 and h.moves[h.moveIds[row.move]] or nil
-	f.dir, f.done = math.max(1, row.dir), row.st ~= S.Attack or row.t >= row.wind
+	f.dir, f.done, f.leap = math.max(1, row.dir), row.st ~= S.Attack or row.t >= row.wind, nil
 	f.stance, f.stanceT = row.stance > 0 and h.stances[h.stanceIds[row.stance]] or nil, 0
 	f.dead = row.st == S.Dead or row.st == S.Executed
 	f.other = (row.st == S.Held or row.st == S.Holding) and (row.target > 0 and row.target or "?") or nil
@@ -166,7 +171,7 @@ function Predict:step(dt)
 		self.acc = self.acc - DT
 		self.clock = self.clock + DT
 		local seq, st = f.seq, f.st
-		if f.st == S.Grab and not f.done and f.t + DT >= C.GrabTime then f.done = true end
+		if f.st == S.Grab and not f.done and f.t + DT >= f.wind then f.done = true end
 		sim.time = self.clock
 		sim:stepFighter(f, DT)
 		for _, id in sim.order do

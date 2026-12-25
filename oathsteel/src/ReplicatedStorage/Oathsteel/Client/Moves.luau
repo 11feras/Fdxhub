@@ -95,11 +95,20 @@ function Moves.row(parent, i, e, inner, click)
 	end
 	local room = inner - 16 + x
 	Ui.text({ Position = UDim2.fromOffset(10, 4), Size = UDim2.new(1, x - 14, 0, 18), Text = e[2], FontFace = Ui.Bold, TextSize = math.min(14, room / (#e[2] * 0.68)), TextXAlignment = LEFT, TextWrapped = false, ZIndex = 13, Parent = box })
-	local hurt = m.d and m.d > 0 and tostring(math.floor(m.d + 0.5)) or nil
+	-- from above some blows have a speed and a strength of their own: both are told
+	local function both(a, b, unit)
+		a, b = math.floor(a + 0.5), math.floor((b or a) + 0.5)
+		return (a == b and tostring(a) or math.min(a, b) .. "-" .. math.max(a, b)) .. unit
+	end
+	local wide = inner >= 420
+	local hurt = m.d and m.d > 0 and both(m.d, m.top and m.top.d, " DAMAGE") or nil
+	local fast = wide and m.t and both(m.t * 1000, m.top and m.top.t * 1000, " MS") or nil
+	local room2 = (hurt and 96 or 12) + (fast and 78 or 0)
 	local line = Glyph.text(e[1])
 	local plain = line:gsub("<[^>]+>", "")
-	Ui.text({ Position = UDim2.fromOffset(10, 23), Size = UDim2.new(1, hurt and -84 or -20, 0, 18), Text = line, RichText = true, TextSize = math.min(12, (inner - (hurt and 88 or 20)) / (#plain * 0.62)), TextColor3 = C.dim, TextXAlignment = LEFT, TextWrapped = false, ZIndex = 13, Parent = box })
-	if hurt then Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 23), Size = UDim2.fromOffset(72, 18), Text = hurt .. " DAMAGE", FontFace = Ui.Bold, TextSize = 11, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false, ZIndex = 13, Parent = box }) end
+	Ui.text({ Position = UDim2.fromOffset(10, 23), Size = UDim2.new(1, -room2 - 8, 0, 18), Text = line, RichText = true, TextSize = math.min(12, (inner - room2 - 12) / (#plain * 0.62)), TextColor3 = C.dim, TextXAlignment = LEFT, TextWrapped = false, ZIndex = 13, Parent = box })
+	if hurt then Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 23), Size = UDim2.fromOffset(86, 18), Text = hurt, FontFace = Ui.Bold, TextSize = 11, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false, ZIndex = 13, Parent = box }) end
+	if fast then Ui.text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, hurt and -96 or -8, 0, 23), Size = UDim2.fromOffset(74, 18), Text = fast, FontFace = Ui.Bold, TextSize = 11, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false, ZIndex = 13, Parent = box }) end
 	if click then
 		box.Activated:Connect(click)
 		Ui.track(box, { click = click, key = "move" .. i })

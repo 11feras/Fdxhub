@@ -1,6 +1,6 @@
 -- OATHSTEEL plates: name, health and breath over every fighter's head, the way they are worn in the fight.
 -- Yours is light blue with a green line for breath, friends are blue, enemies are red with an orange line.
--- The small shield next to a bar shows the banner; gold rises in it until Revenge is ready.
+-- The small shield next to a bar shows the banner; gold rises in it, against more than one enemy, until Revenge is ready.
 local Heroes = require(script.Parent.Parent.Shared.Heroes)
 local Ui = require(script.Parent.UiKit)
 local Sprites = require(script.Parent.Sprites)
@@ -120,7 +120,9 @@ function Plates:update(dt, d)
 		p.info.Visible = near
 		if near then
 			local full = r.wrath >= 100
-			p.cup.Size = UDim2.fromScale(1, r.raging and 1 or 0.06 + 0.94 * r.wrath / 100)
+			-- one against one nobody ever gets that angry
+			local empty = r.wrath <= 0 and #self.roster <= 2
+			p.cup.Size = UDim2.fromScale(1, r.raging and 1 or empty and 0 or 0.06 + 0.94 * r.wrath / 100)
 			local hot = (full or r.raging) and 0.5 + 0.5 * math.sin(self.t * 9) or 0
 			if p.gold then p.gold.ImageColor3 = C.gold:Lerp(C.white, hot * 0.7) end
 			local k = 25 + hot * 5

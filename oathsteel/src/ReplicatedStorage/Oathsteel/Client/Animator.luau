@@ -10,7 +10,7 @@ local Motion = require(Client.Motion)
 local Shared = Client.Parent.Shared
 local Heroes = require(Shared.Heroes)
 local Config = require(Shared.Config)
-local S, GRAB = Config.State, Config.Combat.GrabTime
+local S = Config.State
 
 local V3, CF, A, rad = Vector3.new, CFrame.new, CFrame.Angles, math.rad
 local sin, cos, exp, clamp, pi = math.sin, math.cos, math.exp, math.clamp, math.pi
@@ -302,6 +302,11 @@ function Animator:stancePose(id, dir)
 	return g
 end
 
+-- a body rolled up into a ball and turned around its middle, step 1 to 6 of a whole turn
+-- (RISE says how high its middle is, step by step, so it always touches the ground)
+local BALL = V3(0, 1.25, -0.9)
+local RISE = { back = { 1.05, 1.45, 1.04, 1.25, 1.65, 1.64 }, ahead = { 1.41, 1.79, 1.22, 1.11, 1.4, 1.24 } }
+local function rolled(i, back) return CF(0, (back and RISE.back or RISE.ahead)[i], -0.35) * A(rad((i * 55 - 20) * (back and 1 or -1)), 0, 0) * CF(-BALL) end
 local LIE = CF(0, 0.52, 0.6) * A(rad(86), 0, 0)
 local PRONE = CF(0, 0.55, -0.6) * A(rad(-84), 0, 0)
 
@@ -315,6 +320,19 @@ function Animator:reactionKeys(st, s)
 		local sd = self.dodgeSide or 0
 		local lean = pose(g, { y = -0.75, h = V3(-6 - 6 * (1 - math.abs(sd)), -24, -20 * sd), c = V3(-14, 6, -10 * sd), n = V3(12, 16, 10 * sd), fl = V3(-0.75 + sd * 0.3, 0, -0.5), fr = V3(0.75 + sd * 0.3, 0, 0.5) })
 		return { { 0.12, lean, "out" }, { 0.34, pose(lean, { y = -0.55 }), "lin" }, { L, g, "io" } }
+	elseif st == S.Roll then
+		-- down into a ball, once over the shoulder, and up again on one knee before the guard is back
+		local wall, pole = self.class == "shield", self.class == "pole"
+		local ball = pose(g, { y = -2.02, z = 0, h = V3(-24, 0, 0), c = V3(-64, 0, 0), n = V3(-50, 0, 0), off = 0,
+			w = pole and W(0.95, 3.0, -0.35, 0.96, 0.12, -0.25, 0, 0, -1) or W(1.0, 3.05, -0.4, 0.9, 0.3, -0.3, 0, 0, -1), l = wall and lh(-0.7, 3.2, -0.75, 40) or lh(-0.85, 3.0, -0.8), fl = V3(-0.34, 0.72, -0.72), fr = V3(0.34, 0.66, -0.6) })
+		local crouch = pose(g, { y = -1.35, h = V3(-14, -8, 0), c = V3(-40, 0, 0), n = V3(18, 6, 0), off = 0, w = W(1.15, 2.6, -0.5, 0.75, 0.35, -0.5, 0, 0, -1), l = lh(-0.95, 2.5, -0.95), fl = V3(-0.5, 0, -0.55), fr = V3(0.5, 0, 0.6) })
+		local keys = { { 0.1, crouch, "out" } }
+		-- the whole turn in short steps, so the body goes round on a circle
+		for i, at in { 0.17, 0.25, 0.33, 0.41, 0.5, 0.6 } do keys[#keys + 1] = { at, pose(ball, { b = rolled(i, self.rollBack) }), "lin" } end
+		keys[#keys + 1] = { 0.7, pose(crouch, { y = -1.6 }), "lin" }
+		keys[#keys + 1] = { L * 0.68, pose(crouch, { y = -1.15, c = V3(-26, 4, 0), w = g.w:Lerp(crouch.w, 0.5) }), "io" }
+		keys[#keys + 1] = { L, g, "io" }
+		return keys
 	elseif st == S.Stagger then
 		local r = pose(g, { c = V3(side == 0 and -34 or -6, 40 * side, 14 * side), h = V3(4, -24 + 14 * side, 0), n = V3(side == 0 and -24 or -6, 30 * side, 16 * side), w = loose, off = 0, y = -0.5, z = 0.3, fr = V3(0.6, 0, 1.2) })
 		return { { 0.07, r, "out" }, { L * 0.45, pose(r, { y = -0.62, c = r.c * 0.7 }), "io" }, { L, g, "io" } }
@@ -335,8 +353,9 @@ function Animator:reactionKeys(st, s)
 			local hold = pose(reach, { l = reach.l + V3(0, 0, 0.35), c = V3(-12, -28, 0), y = -0.52, z = -0.5 })
 			return { { 0.07, reach, "out" }, { 0.3, hold, "io" }, { L, pose(hold, { y = -0.56 }), "lin" } }
 		end
+		local hand = s.wind and s.wind > 0 and s.wind or Config.Combat.GrabTime -- the moment it arrives
 		local coil = pose(g, { l = wall and lh(-0.7, 4.1, -0.65, 26) or lh(-0.75, 4.3, -0.2), off = 0, w = W(1.05, 3.1, 0.3, 0.45, 0.6, 0.6), c = V3(-6, 24, 0), h = V3(-6, 4, 0), n = V3(4, -10, 0), y = -0.55, z = 0.1 })
-		return { { GRAB * 0.42, coil, "out" }, { GRAB, reach, "in" }, { GRAB + 0.16, pose(reach, { y = -0.7 }), "out" }, { L * 0.86, pose(reach, { l = lh(-0.6, 4.0, -1.2), c = V3(-12, -10, 0), z = -0.3 }), "io" }, { L, g, "io" } }
+		return { { hand * 0.42, coil, "out" }, { hand, reach, "in" }, { hand + 0.16, pose(reach, { y = -0.7 }), "out" }, { L * 0.86, pose(reach, { l = lh(-0.6, 4.0, -1.2), c = V3(-12, -10, 0), z = -0.3 }), "io" }, { L, g, "io" } }
 	elseif st == S.Held then
 		-- the shove throws both arms open and the head back; then the fighter fights for balance
 		local open = pose(g, { c = V3(32, 14, -6), h = V3(12, -10, 0), n = V3(26, -6, 0), w = W(1.6, 4.7, 0.35, 0.55, 0.8, 0.3), l = lh(-1.65, 4.3, 0.1), off = 0, y = -0.42, z = 0.55, fl = V3(-0.55, 0, -0.45), fr = V3(0.65, 0, 1.35) })
@@ -548,7 +567,7 @@ function Animator:update(dt, s, cf)
 			keys = self:executedKeys(s.execStyle, s.len)
 			local beats = EXEC[s.execStyle] or EXEC.cleave
 			self.dropAt = beats[#beats][1] + 0.05
-		elseif s.st ~= S.Idle and s.st ~= S.Feint then
+		elseif s.st ~= S.Idle and s.st ~= S.Feint and s.st ~= S.Block then
 			keys = self:reactionKeys(s.st, s)
 		end
 		if keys then table.insert(keys, 1, { 0, self.cur, "lin" }) end
@@ -592,6 +611,11 @@ function Animator:update(dt, s, cf)
 			target = self:showPose(s.show)
 		else
 			target = self:guardPose(s.guard)
+			-- the blow still rings in the arms: knees low, the weapon close
+			if s.st == S.Block then
+				local k = clamp(1 - s.t / math.max(s.len, 0.1), 0, 1)
+				target.y, target.c, target.w = target.y - 0.2 * k, target.c + V3(-6 * k, 0, 0), target.w + V3(0, 0, 0.22 * k)
+			end
 			if s.winded then target.c = target.c + V3(-14, 0, 0) target.y = target.y - 0.12 end
 		end
 		-- breathing
@@ -605,7 +629,7 @@ function Animator:update(dt, s, cf)
 
 	-- the pose is what the fighter wants; the ground, the weight of the weapon and the blows decide the rest
 	local out = table.clone(self.cur)
-	local free = s.st == S.Idle or s.st == S.Feint
+	local free = s.st == S.Idle or s.st == S.Feint or s.st == S.Block
 	if m.doll then
 		Ik.solve(self, out)
 		return self:lie(dt, cf, s.fell)

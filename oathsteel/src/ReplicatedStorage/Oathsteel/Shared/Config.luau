@@ -31,37 +31,59 @@ Config.State = {
 	Wrath = 15,
 	Revive = 16, -- helping a fallen friend up
 	Cast = 17, -- calling on a feat
+	Block = 18, -- the guard has just caught a blow
+	Roll = 19,
 }
 
+-- The clock of the fight, the same for every hero, so it can be learned once.
 Config.Combat = {
-	ParryEarly = 0.24, -- earliest press before impact that still parries
-	ParryLate = 0.02,
-	Ease = 0.07, -- people get this much extra room on parry, deflect and grab break; bots do not
+	-- parry
+	ParryEarly = 0.30, -- the heavy button answers a blow from this long before it lands ...
+	ParryLate = 0.10, -- ... until this long before it lands
+	WindedEarly = 0.40, -- an exhausted fighter swings slowly and is read sooner
+	ParryHold = 0.80, -- the weapon stays up after a parry: whatever lands within this time is parried too
+	ParriedLight = 0.90, -- after a light was parried: time to start any heavy, which then lands
+	ParriedHeavy = 0.60, -- after a heavy was parried: time to start a light
+	PunishLight = 16, -- blows up to this strong count as light ones when a heavy was parried
+	Ease = 0.07, -- people get this much more room at the late end of a parry, a dodge and a grab break; bots do not
+	-- dodge and deflect
 	DodgeTime = 0.62,
-	DodgeIFrom = 0.08,
-	DodgeITo = 0.36,
+	DodgeIFrom = 0.166, DodgeITo = 0.30, -- nothing touches a fighter in this part of the dodge
 	DodgeAttackFrom = 0.18,
+	DeflectFrom = 0.10, DeflectTo = 0.30, -- a dodge into the blow turns it away in this part
 	SideStep = 0.4, -- a dodge at least this much to the side counts as a side step; the rest goes forward or back
-	DeflectFrom = 0.05,
-	DeflectTo = 0.24,
-	GrabTime = 0.34, -- from the press until the hand lands
-	GrabRecover = 0.62,
+	RollPress = 0.35, -- the dodge button again within this time, stick back: a roll
+	RollTime = 1.4, RollMove = 0.72, RollDistance = 18,
+	-- guardbreak
+	GrabTime = 0.40, -- from the press until the hand lands
+	GrabFast = 0.30, -- the same straight out of a feint
+	GrabAgain = 0.90, GrabMiss = 1.00, -- after a miss: until a dodge or another try, until the guard is back
+	GrabBounce = 1.00, -- it met somebody who was striking or still shaken
+	GrabHeavy = 0.433, GrabLight = 0.10, GrabWinded = 0.60, -- a heavy, a light and an exhausted blow this young are still caught
 	GrabRange = 7.5,
-	BreakWindow = 0.30, -- victim may press guardbreak this long after being grabbed
-	HoldTime = 1.1,
+	BreakWindow = 0.30, -- the victim may press guardbreak this long after being grabbed
+	HoldTime = 0.80,
+	Shaken = 0.40, ShakenBy = 0.433, -- both step apart after a broken grab; the one who broke free is ready first
 	ThrowDistance = 14,
 	ThrowTime = 0.75,
-	WallStun = 1.1,
-	FeintLock = 0.26, -- no feint in the last part of a heavy windup
+	WallStun = 1.2, -- thrown into a wall or into somebody
+	KnockTime = 2.5, -- on the ground: thrown or parried without any breath left
+	KnockOpen = 1.9, DownOpen = 0.5, -- a blow still reaches them there for this long; the same after an ordinary fall
+	-- feint
+	FeintLock = 0.40, -- no feint in the last part of a heavy windup
 	FeintTime = 0.24,
-	RecoilLight = 0.52,
-	RecoilChain = 0.2, -- after a blocked light the chain goes on from here
-	RecoilHeavy = 0.36,
-	ParriedLight = 1.05, -- off balance after a light was parried: time to start any heavy, which then lands
-	ParriedHeavy = 0.78, -- after a heavy was parried: time to start a light
-	PunishLight = 16, -- blows up to this strong count as light ones when a heavy was parried
-	StaggerLight = 0.42,
-	StaggerHeavy = 0.62,
+	-- how long a blow shakes somebody: until the guard is back, until a dodge, until an own attack.
+	-- 1 light blows, 2 zone attacks and heavies that open a chain, 3 heavies that end one
+	Hit = { { 0.6, 0.5, 0.6 }, { 0.6, 0.7, 0.8 }, { 0.6, 0.9, 1.0 } },
+	Block = { { 0.6, 0.6, 0.6 }, { 0.6, 0.7, 0.7 }, { 0.6, 0.8, 0.8 } },
+	BashStun = 0.65, -- a bash opens the guard for exactly one light blow
+	ReelMax = 3, -- shaken this often without a break, the next blows no longer move them
+	-- the own blow afterwards
+	ChainFrom = 0.25, ChainBash = 0.10, ChainMiss = 0.40, -- the next one of a chain, counted from the moment of contact
+	OutLight = 0.30, OutHeavy = 0.50, -- a dodge out of it
+	GuardBack = 0.20, -- the guard is back this long before the feet are
+	RecoilLight = 0.70, -- a guard stopped the light
+	RecoilChain = 0.30, -- and the chain goes on from here
 	ChipHeavy = 0.16,
 	ArmorTaken = 0.8,
 	BufferTime = 0.28,
@@ -70,12 +92,13 @@ Config.Combat = {
 	GuardSwitch = 0.10, -- a new guard needs this long before it blocks
 	ExecuteWindow = 1.6,
 	ExecuteTime = 2.9,
-	ExecuteHeal = 40,
+	ExecuteHeal = 35,
 	BodyRadius = 1.6,
 	Spacing = 4.8, -- two standing fighters never come closer than this, so their models do not merge
 	FrontLocked = 0.4, -- a stranger more than this to the side of your enemy is blocked left or right
 	FrontFree = 1.05,
 	PileSecond = 0.75, PileMore = 0.25, -- blows on somebody whom another fighter has already staggered
+	Friendly = 0.2, -- a wide swing does this share of its damage to a friend in its way
 	Bold = 1.15, Weak = 0.75, -- damage under a war banner, and after a dread roar
 	ReviveTime = 3,
 	ReviveRange = 6.5,
@@ -89,8 +112,52 @@ Config.Combat = {
 function Config.directional(move)
 	return move.k == "light" or move.k == "heavy"
 end
-function Config.canParry(move, remaining, ease)
-	return Config.directional(move) and remaining >= Config.Combat.ParryLate and remaining <= Config.Combat.ParryEarly + (ease or 0)
+-- ease: the room a person gets; two ticks of it are at the early end, where the network rounds the wrong way
+function Config.canParry(move, remaining, ease, winded)
+	local c = Config.Combat
+	ease = ease or 0
+	return Config.directional(move) and remaining >= c.ParryLate - ease and remaining <= (winded and c.WindedEarly or c.ParryEarly) + math.min(ease, 2 * Config.Tick)
+end
+-- the white flash: a press right now arrives inside that window for certain
+function Config.parryCue(move, remaining, winded)
+	local c = Config.Combat
+	return Config.directional(move) and remaining >= c.ParryLate - c.Ease + 2 * Config.Tick and remaining <= (winded and c.WindedEarly or c.ParryEarly)
+end
+-- a heavy swing from the side goes on through everybody who stands in its way; a blow from above meets one
+function Config.wide(move, dir)
+	return move.aoe or move.k == "heavy" and dir ~= 1 and (move.a == "swing" or move.a == "cross" or move.a == "sweep") or false
+end
+-- the stamina a move costs
+function Config.price(move)
+	local st = Config.Stamina
+	return move.cost or move.zone and st.Zone or move.k == "light" and st.Light or move.k == "heavy" and st.Heavy or st.Bash
+end
+-- when the guard of a shaken fighter is back, told from how long he is shaken and when he may dodge: a plain blow
+-- gives it back sooner than the feet, a bash or a wall takes everything for the whole time
+function Config.guardBack(st, len, dodge)
+	return st ~= Config.State.Block and dodge >= len and len or math.min(Config.Combat.Hit[1][1], len)
+end
+
+-- how long somebody on the ground can still be struck, told from how long he lies there
+function Config.lies(len)
+	return math.min(len, len >= Config.Combat.KnockTime - 0.05 and Config.Combat.KnockOpen or Config.Combat.DownOpen)
+end
+-- is this fighter's weapon where it can stop something? r: a row of a snapshot
+function Config.covered(r)
+	local S = Config.State
+	if r.running then return false end
+	if r.st == S.Idle or r.st == S.Feint or r.st == S.Block then return true end
+	if r.st == S.Stagger then return r.t >= Config.guardBack(r.st, r.len, r.wind) end
+	return (r.st == S.Recoil or r.st == S.Attack and r.t > r.wind) and r.t >= r.len - Config.Combat.GuardBack
+end
+-- seconds that are left to land a blow this fighter can do nothing about; 0 when there are none
+function Config.opening(r)
+	local S = Config.State
+	if r.st == S.Parried or r.st == S.Held then return math.max(0, r.len - r.t) end
+	if r.st == S.Down then return math.max(0, Config.lies(r.len) - r.t) end
+	-- a plain hit gives the guard back too soon; a bash or a wall does not
+	if r.st == S.Stagger and r.wind >= r.len then return math.max(0, r.len - r.t) end
+	return 0
 end
 
 -- Steel has weight: every contact moves both fighters a little. Studs and seconds.
@@ -103,37 +170,39 @@ Config.Knock = {
 
 Config.Stamina = {
 	Max = 120,
-	Regen = 17,
-	RegenDelay = 0.9,
-	Light = 9,
-	Heavy = 13,
-	Dodge = 13,
-	Grab = 11,
-	Feint = 9,
-	Blocked = 6,
-	ParryGain = 16,
-	ParriedLoss = 18,
-	WindedUntil = 0.4, -- winded fighters recover at this share of the bar
+	Regen = 30, -- per second
+	RegenDelay = 1.0, -- after an own blow
+	DodgePause = 0.4, -- a dodge is free, it only stops the breath for this long
+	Light = 12,
+	Heavy = 12,
+	Bash = 12,
+	Zone = 20,
+	Grab = 15,
+	Feint = 10,
+	Throw = 17, Thrown = 20, -- what a throw costs, and what it takes from the one who is thrown
+	Roll = 50,
+	WindedRegen = 24, -- an empty bar has to fill up completely before the fighter is whole again
 	WindedSlow = 1.22,
 }
 
+-- Revenge. It fills only for somebody with more enemies on him than the one who strikes him has, in points per point
+-- of damage that came at him; so never in a duel.
 Config.Wrath = {
 	Max = 100,
-	PerDamage = 0.75,
-	PerBlock = 7,
-	PerParry = 12,
+	Hit = 1, Block = 1, Deflect = 1, Parry = 1.2, Dodge = 0.25,
+	PerEnemy = 0.25, -- the third and every further enemy fills it this much faster
+	Quiet = 5, Drain = 15.5, -- nobody on him for this long: it empties, per second
+	Reach = 20, -- an enemy this close who faces him counts
 	Time = 8,
-	Shield = 28,
-	Damage = 1.15,
-	Taken = 0.85,
-	Blast = 9,
-	CastTime = 0.5,
-	PerEnemy = 0.6, -- every further enemy on you fills it this much faster
+	Shield = 120,
+	Damage = 1.3,
+	CastTime = 0.9, GuardFrom = 0.1, -- calling on it is a parry on every side that knocks the attacker down
+	Blast = 6, -- the ring of light around it
 }
 
 -- Accel, Brake and Build are how fast a body follows the stick (higher is snappier): feet push off at
 -- once, a stop takes a short step, and a sprint builds up.
-Config.Speed = { Forward = 8.6, Strafe = 7.4, Back = 6.4, Sprint = 17.5, Dodge = 17, Accel = 13, Brake = 11, Build = 4.5, Haste = 1.18 }
+Config.Speed = { Forward = 7.2, Strafe = 6.8, Back = 4.6, Sprint = 23, Dodge = 24, Accel = 13, Brake = 11, Build = 3.6, Haste = 1.18 }
 
 -- How strong the bots are, from 1 to 10. Slow stretches their windups, Might scales their damage; from
 -- 5 up they fight by exactly the same rules as a person.
@@ -151,8 +220,8 @@ Config.Strength = {
 }
 
 Config.Modes = {
-	Duel = { Teams = 2, Size = 1, Rounds = 3, En = "DUEL 1v1", note = "One on one, first to two rounds", Ready = true },
-	Brawl = { Teams = 2, Size = 2, Rounds = 3, En = "BRAWL 2v2", note = "Two on two, first to two rounds", Ready = true },
+	Duel = { Teams = 2, Size = 1, Rounds = 5, En = "DUEL 1v1", note = "One on one, first to three rounds", Ready = true },
+	Brawl = { Teams = 2, Size = 2, Rounds = 5, En = "BRAWL 2v2", note = "Two on two, first to three rounds", Ready = true },
 	Dominion = { Teams = 2, Size = 4, Rounds = 1, En = "DOMINION 4v4", note = "Hold three zones, break the enemy team", Ready = true },
 	Story = { Teams = 2, Size = 1, Rounds = 1, En = "STORY", Ready = true, Hidden = true },
 	Training = { Teams = 2, Size = 1, Rounds = 1, En = "LESSONS", note = "A partner teaches you every move", Ready = true, Hidden = true },
@@ -176,7 +245,7 @@ Config.Dominion = {
 	Renown = { 50, 120, 210, 320 }, -- opens feat 1 to 4
 	Gain = { Soldier = 3, Zone = 20, Kill = 20, Assist = 10, Execute = 5, Revive = 15, Hold = 1 },
 }
-Config.RoundTime = 150
+Config.RoundTime = 300 -- then whoever has more health left wins the round
 Config.IntroTime = 3 -- later rounds; the first one also has the entrance
 Config.EntranceTime = 3.6
 -- the first round waits until every screen has built its fighters, but not for ever
