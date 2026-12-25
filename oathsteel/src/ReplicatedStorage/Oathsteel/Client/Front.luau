@@ -22,6 +22,8 @@ local LINES, STAY = 4, 6 -- how many lines of news stand on the screen, and for 
 Front.Words = {
 	Edge = { "STRONGER BLOWS", "TAKE: STRONGER BLOWS" }, Heal = { "HEALED", "TAKE: HEALTH" }, Stout = { "HARD TO HURT", "TAKE: LESS DAMAGE" }, Speed = { "SWIFT FEET", "TAKE: SPEED" },
 }
+-- what the men of a siege are called, seen from both sides
+Front.Signs = { zone = nil, offering = "Offering", ram = "Ram", gate = "Gate", cauldron = "Pour", ballista = "Bolt" }
 Front.Shrines = { Edge = "SHRINE OF WRATH", Wall = "SHRINE OF SHIELDS", Sight = "SHRINE OF EYES" }
 
 -- a sign: a diamond with a letter or an emblem; the colour rises in it from below while it is being taken
@@ -70,10 +72,11 @@ function Front.new(root, layer, o)
 	-- between them the zones or the offerings
 	local mid = {}
 	for i, z in o.things do if z.kind == "zone" or z.kind == "offering" then mid[#mid + 1] = i end end
+	local post = o.mode == "Breach" -- only one of its two posts is alive
 	for n, i in mid do
 		local z = o.things[i]
-		self.tags[i] = diamond(top, z.id, (n == 2 and z.kind == "zone") and 42 or 36, 4, z.kind == "offering" and "Offering" or nil)
-		self.tags[i].f.Position = UDim2.new(0.5, (n - 2) * 40, 0, 21)
+		self.tags[i] = diamond(top, z.id, (post or n == 2 and z.kind == "zone") and 42 or 36, 4, post and "Arrows" or Front.Signs[z.kind])
+		self.tags[i].f.Position = UDim2.new(0.5, post and 0 or (n - 2) * 40, 0, 21)
 	end
 	-- or, where nobody comes back, a head for everybody who still stands
 	self.heads = {}
@@ -100,9 +103,9 @@ function Front.new(root, layer, o)
 
 	-- signs over the zones in the field
 	for i, z in o.things do
-		local s = diamond(f, z.id, z.kind == "zone" and 40 or 34, 2, z.kind == "offering" and "Offering" or z.kind ~= "zone" and z.id or nil)
+		local s = diamond(f, z.id, z.kind == "zone" and 40 or 34, 2, z.post and "Arrows" or Front.Signs[z.kind] or z.kind ~= "zone" and z.id or nil)
 		s.far = Ui.text({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, -3), Size = UDim2.fromOffset(80, 16), Text = "", FontFace = Ui.Bold, TextSize = 12, TextStrokeTransparency = 0.4, TextWrapped = false, ZIndex = 4, Parent = s.f })
-		s.at = Vector3.new(z.x, o.height(z.x, z.z) + (z.kind == "zone" and 16 or z.kind == "shrine" and 9 or 6.5), z.z)
+		s.at = Vector3.new(z.x, o.height(z.x, z.z) + (z.kind == "zone" and 16 or z.kind == "shrine" and 9 or z.kind == "gate" and 12 or 6.5), z.z)
 		s.scale = new("UIScale", { Parent = s.f })
 		self.signs[i] = s
 	end
@@ -144,7 +147,7 @@ function Front.new(root, layer, o)
 	self.wait = Ui.text({ Position = UDim2.fromOffset(0, 8), Size = UDim2.new(1, 0, 0, 40), Text = "", FontFace = Ui.Title, TextSize = 32, TextWrapped = false, ZIndex = 7, Parent = self.fallen })
 	self.waitNote = Ui.text({ Position = UDim2.fromOffset(10, 50), Size = UDim2.new(1, -20, 0, 22), Text = "", TextSize = 14, TextColor3 = C.dim, TextWrapped = false, ZIndex = 7, Parent = self.fallen })
 	-- what a full bar means
-	self.most = self.heads[1] and 4 or o.mode == "Tribute" and 3 or self.D.Goal
+	self.most = self.heads[1] and 4 or o.mode == "Tribute" and 3 or o.mode == "Breach" and 100 or self.D.Goal
 	self:layout()
 	return self
 end
@@ -252,7 +255,21 @@ end
 local function face(self, t, d)
 	local mine = self.team
 	local function of(team) return team == 0 and NONE or team == mine and OURS or THEIRS end
-	if t.kind == "zone" then
+	if t.gone then return nil end
+	if t.kind == "ram" then
+		-- it fills with what is left of it, and beats when nobody pushes
+		if d.field.extra[1] == 3 then return nil end
+		return t.cap, of(1), t.boosted and C.gold or of(1), t.contested
+	elseif t.kind == "gate" then
+		if d.field.extra[1] ~= tonumber(t.id) then return nil end
+		return t.cap, of(2), of(2), false
+	elseif t.kind == "cauldron" then
+		if t.owner ~= mine or t.boosted then return nil end
+		return 0, OURS, C.gold, false
+	elseif t.kind == "ballista" then
+		if t.boosted then return nil end
+		return 0, NONE, NONE, false
+	elseif t.kind == "zone" then
 		return math.abs(t.cap), t.cap == 0 and NONE or of(t.cap > 0 and 1 or 2), of(t.owner), t.contested
 	elseif t.kind == "offering" then
 		if t.gone then return nil end
@@ -268,7 +285,7 @@ local function face(self, t, d)
 	return 0, NONE, NONE, false
 end
 -- how far away a sign still shows
-local WIDE = { zone = 999, offering = 999, shrine = 999, boost = 75 }
+local WIDE = { zone = 999, offering = 999, shrine = 999, boost = 75, ram = 999, gate = 999, cauldron = 90, ballista = 60 }
 
 -- d: field (what the last snapshot said about the battle), rows, me (row), pos (where we stand), watch (slot of the ally we look
 -- at, or nil), quiet, project(world) -> Vector2?, eye (CFrame of the camera)
@@ -281,6 +298,7 @@ function Front:update(dt, d)
 	for i = 1, 2 do
 		local t = i == 1 and mine or 3 - mine
 		local text = tostring(self.heads[1] and self.wins[t] or q.score[t])
+		if self.o.mode == "Breach" then text = q.score[t] .. "%" end
 		local p = self.points[i]
 		if p.Text ~= text then p.Text = text end
 		self.bars[i].Size = UDim2.fromScale(math.clamp(q.score[t] / self.most, 0, 1), 1)
@@ -302,6 +320,25 @@ function Front:update(dt, d)
 		self.count.Text = (ours and "VICTORY IN " or "DEFEAT IN ") .. left
 		self.count.TextColor3 = (ours and C.gold or C.red):Lerp(C.white, beat * 0.4)
 	end
+	if self.o.mode == "Breach" then
+		-- where the siege stands
+		local phase, lives, charge = q.extra[1], q.extra[2], q.extra[3]
+		local ram, us = self.o.things[1], mine == 1
+		if not self.count.Visible then
+			self.count.Visible = true
+			self.count.TextSize = 17
+			self:layout()
+		end
+		local text, tone = "", C.text
+		if phase == 3 then
+			text = (us and "KILL THE COMMANDER" or "GUARD THE COMMANDER") .. " • LIVES " .. lives
+			tone = lives <= 5 and (us and C.red or C.gold) or C.text
+		elseif charge > 0 then text, tone = "THE RAM STRIKES GATE " .. phase .. " • " .. charge .. "%", us and C.gold or C.red
+		elseif ram.contested then text, tone = us and "WALK WITH THE RAM" or "THE RAM STANDS STILL", us and C.red or C.gold
+		else text = us and "BRING THE RAM TO GATE " .. phase or "STOP THE RAM BEFORE GATE " .. phase end
+		if self.count.Text ~= text then self.count.Text = text end
+		self.count.TextColor3 = tone
+	end
 	-- the places, at the top and in the field
 	local here
 	local aside = { [1] = 0, [-1] = 0 } -- how many signs already wait at each edge
@@ -309,14 +346,15 @@ function Front:update(dt, d)
 		local s, spot = self.signs[i], z
 		local up, fill, tone, hot = face(self, z, d)
 		hot = hot and beat or nil
+		if self.tags[i] and z.post then self.tags[i].f.Visible = up ~= nil end
 		if self.tags[i] then self.tags[i].show(up or 0, fill or NONE, tone or NONE:Lerp(C.black, 0.5), hot) end
 		if not up or z.num == you then s.f.Visible = false continue end
-		if z.moves then s.at = Vector3.new(z.x, self.o.height(z.x, z.z) + (z.owner > 0 and 9 or 6.5), z.z) end
+		if z.moves then s.at = Vector3.new(z.x, self.o.height(z.x, z.z) + (z.kind == "ram" and 12 or z.owner > 0 and 9 or 6.5), z.z) end
 		s.show(up, fill, tone, hot)
 		local dx, dz = spot.x - d.pos.X, spot.z - d.pos.Z
 		local far = math.sqrt(dx * dx + dz * dz)
 		if z.kind == "zone" and far <= spot.r then here = { z = z, spot = spot, fill = fill, up = up } end
-		if far > WIDE[z.kind] or z.kind == "boost" and not d.project(s.at) then s.f.Visible = false continue end
+		if far > WIDE[z.kind] or (z.kind == "boost" or z.kind == "cauldron" or z.kind == "ballista") and not d.project(s.at) then s.f.Visible = false continue end
 		local at = d.project(s.at)
 		local lo, hi = 46, self.w - (self.device == "touch" and 92 or 46) -- the lock button stands at that edge
 		if not at or at.X < lo or at.X > hi then

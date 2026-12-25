@@ -29,7 +29,7 @@ function War.lay(_) return {} end
 function War.begin(class, sim, ground, seed)
 	local self = setmetatable({
 		sim = sim, ground = ground, rng = Random.new(seed or 1), time = 0, foot = 0, wave = 0.5, waves = 0,
-		things = class.lay(ground), hold = { 0, 0 }, score = { 0, 0 }, breaking = { false, false }, extra = {},
+		things = class.lay(ground), hold = { 0, 0, 0 }, score = { 0, 0 }, breaking = { false, false, false }, extra = {},
 		who = {}, order = {}, soldiers = {}, lastId = 0, lastCaptain = 0, marks = {}, events = {}, winner = nil,
 		turn = 0, -- goes up when a captain has to think again
 	}, class)
@@ -51,11 +51,12 @@ function War:drain()
 	return e
 end
 
--- a fighter of the simulation takes part; the order of joining picks the place in the yard
-function War:join(id)
+-- a fighter of the simulation takes part; the order of joining picks the place in the yard. role: somebody next to the
+-- two teams of four (Breach)
+function War:join(id, role)
 	local f, n = self.sim.f[id], 1
 	for _, w in self.who do if w.team == f.team then n = n + 1 end end
-	local w = { id = id, f = f, team = f.team, spot = n, renown = 0, level = 0, kills = 0, assists = 0, deaths = 0, culled = 0, caps = 0, raised = 0, spree = 0, wait = nil, feats = Feats.of(f.hero.id), ready = { 0, 0, 0, 0 } }
+	local w = { id = id, role = role, f = f, team = f.team, spot = n, renown = 0, level = 0, kills = 0, assists = 0, deaths = 0, culled = 0, caps = 0, raised = 0, spree = 0, wait = nil, feats = Feats.of(f.hero.id), ready = { 0, 0, 0, 0 } }
 	self.who[id] = w
 	self.order[#self.order + 1] = w
 	self:place(w)
@@ -66,6 +67,12 @@ function War:place(w)
 	local s = list[(w.spot - 1) % #list + 1]
 	self.sim:reset(w.id, s[1] * side, s[2] * side, side == 1 and 0 or pi)
 	w.casting, w.spree = nil, 0
+end
+
+-- where a team is at home
+function War:base(team)
+	local s, k = self.ground.spawns[1], team == 1 and 1 or -1
+	return s[1] * k, s[2] * k
 end
 
 local function near(ax, az, bx, bz, r)
@@ -107,6 +114,8 @@ function War.grip(D, t, team, loaded)
 		if loaded or t.num ~= 0 or t.owner == team then return nil end -- num: who carries it
 		return t.owner == 0 and D.Pick or D.Steal
 	end
+	if t.kind == "cauldron" then return t.owner == team and not t.boosted and D.Winch or nil end
+	if t.kind == "ballista" then return not t.boosted and team < 3 and D.Load or nil end
 	if t.kind == "shrine" then return loaded and t.owner == team and not t.boosted and D.Place or nil end
 	return nil
 end
@@ -175,7 +184,7 @@ function War:watch(events)
 end
 function War:hear() end
 -- how many seconds a fallen hero of this team stays away
-function War:respawn(_) return self.D.Respawn end
+function War:respawn(_): number return self.D.Respawn end
 -- true when nobody of this team comes back
 function War:shut(team) return self.breaking[team] end
 
@@ -249,11 +258,13 @@ function War:muster()
 		end
 	end
 end
+-- where a soldier walks who sees no enemy: the far half of the zone is where they stop
+function War:goal(s)
+	return s.lane, self.mid.z - (s.team == 1 and 1 or -1) * self.mid.r * s.line
+end
 function War:march(dt)
 	local D, list, rng, blows = self.D, self.soldiers, self.rng, {}
-	local mid = self.mid
 	for _, s in list do
-		local side = s.team == 1 and 1 or -1
 		s.look = s.look - dt
 		if s.look <= 0 or s.foe and s.foe.gone then
 			s.look = 0.3
@@ -273,7 +284,7 @@ function War:march(dt)
 			end
 		end
 		local t = s.foe or s.hero and s.hero.f
-		local gx, gz = s.lane, mid.z - side * mid.r * s.line -- the far half of the zone is where they stop
+		local gx, gz = self:goal(s)
 		if t then gx, gz = t.x, t.z end
 		local dx, dz = gx - s.x, gz - s.z
 		local d = sqrt(dx * dx + dz * dz)

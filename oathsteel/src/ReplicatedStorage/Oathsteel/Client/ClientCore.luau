@@ -455,6 +455,7 @@ function on.match(self, m)
 	for i, r in m.roster do
 		local h = Heroes.ById[r.hero]
 		local list = r.team == m.roster[m.you].team and sides.mine or sides.foes
+		if r.role then continue end
 		table.insert(list, i == m.you and 1 or #list + 1, { hero = h.En, name = r.name, color = BANNER[h.faction], sign = h.faction })
 	end
 	self.you, self.roster, self.mode = m.you, m.roster, m.mode
@@ -602,10 +603,12 @@ end
 local GOAL = {
 	Dominion = "Hold the zones A, B and C. First to " .. Config.Dominion.Goal .. " points", Skirmish = "Bring them down. First to " .. Config.Skirmish.Goal .. " points",
 	Elimination = "Nobody comes back. The last team standing wins the round", Tribute = "Carry all three offerings to your shrines",
+	Breach = { "Bring the ram through two gates, then kill the commander", "Stop the ram, or keep the commander alive" },
 }
 local FIRST = {
 	Dominion = "Run to a zone and stand in it", Skirmish = "Every fallen enemy counts, most of all when you fight alone",
 	Elimination = "Your enemy stands in front of you", Tribute = "The offerings appear in " .. Config.Tribute.First .. " seconds: be there",
+	Breach = { "Walk with the ram: it stands still without you", "Cut the ram to pieces, and pour the oil when it stands at the gate" },
 }
 function Core:intro(round, time)
 	self.phase, self.left = "intro", self.big and self.big.TimeLimit or Config.RoundTime
@@ -630,7 +633,7 @@ function Core:intro(round, time)
 		self.hud:banner("TRAINING", "The line at the top says what the other one does", Ui.C.gold, 1.6)
 	elseif self.big then
 		local rounds = Config.Modes[self.mode].Rounds > 1
-		self.hud:banner(rounds and round > 1 and "ROUND " .. round or self.map.En, GOAL[self.mode], Ui.C.gold, time - 1.4)
+		self.hud:banner(rounds and round > 1 and "ROUND " .. round or self.map.En, type(GOAL[self.mode]) == "table" and GOAL[self.mode][self.team] or GOAL[self.mode], Ui.C.gold, time - 1.4)
 		self.fellAt, self.helped, self.watch = nil, nil, nil
 		self.front:round({ [self.team] = self.score[self.team], [3 - self.team] = self.score[3 - self.team] })
 	else
@@ -661,7 +664,7 @@ function on.fight(self, m)
 	self.phase, self.left = "fight", m.time
 	self.cam.mode = "duel"
 	local step = self:chapter()
-	self.hud:banner(step and step.stand and "SURVIVE!" or "FIGHT!", self.big and FIRST[self.mode] or step and Story.goal(step) or nil, Ui.C.gold, (self.big or step) and 1.8 or 0.8)
+	self.hud:banner(step and step.stand and "SURVIVE!" or "FIGHT!", self.big and (type(FIRST[self.mode]) == "table" and FIRST[self.mode][self.team] or FIRST[self.mode]) or step and Story.goal(step) or nil, Ui.C.gold, (self.big or step) and 1.8 or 0.8)
 	Audio.drum(true)
 	Audio.music("fight")
 	-- newcomers keep the list of buttons on the screen; everyone else sees it for a moment
@@ -1421,6 +1424,72 @@ function domOn.stopped(self, e)
 	self.front:call(e.team == self.team and "OUR COUNT IS BROKEN" or "THEIR COUNT IS BROKEN", e.team == self.team and Front.THEIRS or Front.OURS)
 end
 
+---------------------------------------------------------------- the siege
+function domOn.rammed(self, e)
+	local gate = self.things[1 + e.n]
+	local at = V3(0, 5, gate.z + 1)
+	self.loot:strike()
+	-- the trunk needs a moment to get there
+	task.delay(0.28, function()
+		if self.state ~= "match" or not self.loot then return end
+		Audio.one("rammed", at)
+		self.fx:burst("dust", at, V3(0, 0.3, 1), 30)
+		self.fx:burst("spark", at, V3(0, 0.3, 1), 12)
+		local far = (self.rigs[self.you].pos - at).Magnitude
+		if far < 60 then self.cam:shake(0.8 * (1 - far / 60)) end
+		Grounds.gate(tostring(e.n), e.left > 0.02 and e.left or 1)
+	end)
+end
+function domOn.breached(self, e)
+	local us, at = self.team == 1, V3(0, 5, self.things[1 + e.n].z)
+	Audio.one("gate", at)
+	self.fx:burst("dust", at, V3(0, 1, 0), 60)
+	self.cam:shake(1)
+	Haptics.play("big")
+	Audio.horn(us and "taken" or "lost")
+	if e.n == 1 then self.hud:banner("THE FIRST GATE IS DOWN", us and "On to the inner gate" or "Fall back to the inner gate", us and Ui.C.gold or Ui.C.red, 3)
+	else self.hud:banner("THE INNER GATE IS DOWN", us and "Kill the commander. " .. e.lives .. " lives are left" or "Stay with the commander. They have " .. e.lives .. " lives", us and Ui.C.gold or Ui.C.red, 3.4) end
+end
+function domOn.poured(self, e, r)
+	self.loot:pour(e.n)
+	local at = V3(e.x, self:floor(e.x, e.z), e.z)
+	task.delay(Config.Breach.PourAfter, function()
+		if self.state ~= "match" or not self.loot then return end
+		Audio.one("pour", at)
+		self.fx:burst("ember", at + V3(0, 2, 0), V3(0, 1, 0), 40)
+		self.fx:ring(at, Color3.fromRGB(255, 122, 40), Config.Breach.PourR, 0.8)
+		self.cam:shake(0.2)
+	end)
+	if ours(self, e) then self.front:took(e.id, "poured the oil")
+	elseif (self.rigs[self.you].pos - at).Magnitude < Config.Breach.PourR + 2 then self:word("OUT FROM UNDER THE CAULDRON", Ui.C.orange) end
+end
+function domOn.bolt(self, e, r)
+	local from = self.loot:shoot(e.n, e.x, e.z)
+	local to = V3(e.x, self:floor(e.x, e.z) + 4, e.z)
+	Audio.one("bolt", from)
+	self.fx:streak(from, to, Color3.fromRGB(255, 236, 190), 0.5, 0.25)
+	self.fx:burst("dust", to, V3(0, 1, 0), 12)
+end
+function domOn.volley(self, e)
+	self.feats:rain(e.x, e.z, Config.Breach.RainR, e.team == self.team)
+	local me = self.rigs[self.you].pos
+	if e.team ~= self.team and (me - V3(e.x, me.Y, e.z)).Magnitude < Config.Breach.RainR + 3 then self:word("ARCHERS! GET OUT OF THE RING", Ui.C.orange) end
+end
+function domOn.chipped(self, e, r)
+	local at = V3(e.x, self:floor(e.x, e.z) + 3.4, e.z)
+	if (at - self.rigs[self.you].pos).Magnitude < 60 then
+		Audio.one("chop", at)
+		self.fx:burst("dust", at, V3(0, 1, 0), 6)
+	end
+	if e.id == self.you then self.hud:pop("RAM " .. math.ceil(e.left * 100) .. "%", Ui.C.gold, at + V3(0, 2, 0), false) end
+end
+function domOn.guardian(self, e, r)
+	self.fx:ring(r.pos, Ui.C.gold, 10, 0.8)
+	Audio.horn(ours(self, e) and "level" or "lost")
+	if e.id == self.you then self:word("THE STRENGTH OF THE GUARDIAN IS YOURS", Ui.C.gold)
+	else self.front:call(ours(self, e) and "WE FELLED THE GUARDIAN" or "THEY FELLED THE GUARDIAN", ours(self, e) and Front.OURS or Front.THEIRS) end
+end
+
 function domOn.cast(self, e, r)
 	if self:close(e) then Audio.one("cast", chest(r)) end
 end
@@ -1467,6 +1536,15 @@ function Core:report(q)
 		if not t then continue end
 		t.owner, t.cap, t.contested, t.boosted, t.gone, t.num = r.owner, r.cap, r.contested, r.boosted, r.gone, r.num
 		if r.x then t.x, t.z = r.x, r.z end
+	end
+	if self.mode == "Breach" then
+		local posts = {}
+		for _, t in self.things do
+			if t.kind == "gate" and t.gone and self.field:unbar(t.id) then Grounds.gate(t.id, 0, self.phase == "fight")
+			elseif t.kind == "ram" then self.field:shift("ram", t.x, t.z)
+			elseif t.post then posts[#posts + 1] = t.gone and { owner = 0, cap = 0 } or t end
+		end
+		Grounds.zones(posts, self.team)
 	end
 	self.pred.f.load = q.load[self.you] or nil
 	if self.mode == "Dominion" then Grounds.zones(q.things, self.team) end
@@ -1879,6 +1957,8 @@ function Core:tell(dt, me, rows, low)
 	local held = f.st == S.Take and self.things and self.things[f.thing or self.pred.sim.reach(f) or 0] or nil
 	local function named(t, now)
 		if t.kind == "boost" then return now and Front.Words[t.id][1] or Front.Words[t.id][2] end
+		if t.kind == "cauldron" then return now and "TURNING THE WINCH" or "POUR THE OIL" end
+		if t.kind == "ballista" then return now and "TAKING AIM" or "SHOOT THE BIG CROSSBOW" end
 		if t.kind == "shrine" then return now and "LAYING IT DOWN" or "LAY IT INTO THE SHRINE" end
 		return t.owner > 0 and (now and "ROBBING THE SHRINE" or "ROB THE SHRINE") or now and "PICKING IT UP" or "PICK UP THE OFFERING"
 	end

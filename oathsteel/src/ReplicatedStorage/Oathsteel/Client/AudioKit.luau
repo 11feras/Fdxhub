@@ -211,6 +211,11 @@ function AudioKit.one(kind, pos)
 	elseif kind == "take" then play("cloth", { pos = pos, vol = 0.35, rate = 0.8, cut = 0.5 }) play("click", { pos = pos, vol = 0.2, rate = 0.7 })
 	elseif kind == "boost" then for i, r in { 1, 1.34, 1.78 } do task.delay((i - 1) * 0.07, function() play("bass", { pos = pos, vol = 0.45, rate = r * 1.4, vary = 0 }) end) end play("draw", { pos = pos, vol = 0.35, rate = 1.5, cut = 0.4 })
 	elseif kind == "casket" then play("land", { pos = pos, vol = 0.7, rate = 0.9 }) play("ping", { pos = pos, vol = 0.18, rate = 0.8 })
+	elseif kind == "rammed" then play("boom", { pos = pos, vol = 0.9, rate = 0.62 }) play("land", { pos = pos, vol = 0.9, rate = 0.55 }) play("collide", { pos = pos, vol = 0.5, rate = 0.6 })
+	elseif kind == "gate" then play("blast", { pos = pos, vol = 1, rate = 0.7 }) play("boom", { pos = pos, vol = 0.8, rate = 0.5 }) for i = 1, 4 do task.delay(i * 0.16, function() play("land", { pos = pos, vol = 0.8, rate = rng:NextNumber(0.5, 0.8) }) end) end
+	elseif kind == "pour" then play("slash", { pos = pos, vol = 0.6, rate = 0.45 }) play("blast", { pos = pos, vol = 0.5, rate = 1.3 })
+	elseif kind == "bolt" then play("draw", { pos = pos, vol = 0.7, rate = 0.7 }) play("slash", { pos = pos, vol = 0.7, rate = 0.6 }) play("land", { pos = pos, vol = 0.7, rate = 0.8 })
+	elseif kind == "chop" then play("land", { pos = pos, vol = 0.6, rate = 1.25 }) play("hit", { pos = pos, vol = 0.35, rate = 0.8 })
 	elseif kind == "clang" then play("collide", { pos = pos, vol = 0.5, rate = 1.5 }) play("ping", { pos = pos, vol = 0.25, rate = 1.2 })
 	elseif kind == "cull" then play("wet", { pos = pos, vol = 0.3, rate = 1.1, high = -8 }) play("ouch", { pos = pos, vol = 0.22, rate = rng:NextNumber(0.8, 1.1) }) end
 end

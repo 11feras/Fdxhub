@@ -16,8 +16,9 @@ Orders.__index = Orders
 function Orders.new(dom, team)
 	return setmetatable({ dom = dom, sim = dom.sim, field = dom.sim.field, team = team, think = 0.2, jobs = {}, keep = {}, bots = {} }, Orders)
 end
-function Orders:enlist(bot)
-	bot.orders = self
+-- home: { x, z, r } for somebody who only guards one place
+function Orders:enlist(bot, home)
+	bot.orders, bot.home = self, home
 	bot.side = {} -- what this bot remembers about its way
 	self.bots[#self.bots + 1] = bot
 end
@@ -26,7 +27,7 @@ local function gap(a, b) return sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2) end
 
 ---------------------------------------------------------------- the captain
 -- what a job is still worth when so many are already on it
-local CROWD = { hold = { 0.5, 0.2 }, take = { 0.12, 0.05 }, hunt = { 0.8, 0.45 } }
+local CROWD = { hold = { 0.5, 0.2 }, take = { 0.12, 0.05 }, hunt = { 0.8, 0.45 }, batter = { 0.5, 0.2 } }
 function Orders:doors(job)
 	if job.moves then return self.field:near(job.x, job.z) end
 	self.keep[job.id] = self.keep[job.id] or self.field:near(job.x, job.z)
@@ -34,6 +35,7 @@ function Orders:doors(job)
 end
 function Orders:step(dt)
 	self.think = self.think - dt
+	if self.phase ~= self.dom.phase then self.phase, self.keep = self.dom.phase, {} end -- a gate is down: there are new ways
 	if self.turn ~= self.dom.turn then self.turn, self.think = self.dom.turn, min(self.think, 0.2) end
 	if self.think > 0 then return end
 	self.think = 1.3
@@ -41,7 +43,7 @@ function Orders:step(dt)
 	local free = {}
 	for _, b in self.bots do
 		local f = sim.f[b.id]
-		if f and not f.dead then free[#free + 1] = { b = b, f = f } end
+		if f and not f.dead and not b.home then free[#free + 1] = { b = b, f = f } end
 	end
 	local list, crowd = dom:wants(mine), {}
 	for i, j in list do
@@ -95,8 +97,12 @@ function Orders:foe(bot, me)
 				-- somebody on the way is only worth stopping for when close; an attacker always is
 				local reach = (f.target == me.id and 22 or eager) + (me.target == f.id and 8 or 0)
 				if self.dom.breaking[f.team] then reach = 34 end
+				-- a guard stays at his place; the others leave him alone unless he is what they came for
+				if bot.home then reach = gap(f, bot.home) < bot.home.r and 40 or 0
+				elseif w.role and self.jobs[bot.id] and self.jobs[bot.id].on ~= w.id and f.target ~= me.id then reach = 0 end
 				if me.load then reach = 9 end -- whoever carries something runs as long as he can
 				local s = d - (f.target == me.id and 6 or 0) - (me.target == f.id and 5 or 0)
+				if self.jobs[bot.id] and self.jobs[bot.id].on == w.id then s = s - 14 end -- the one he was sent for
 				if d < reach and s < score then best, bd, score = f, d, s end
 			end
 		end
@@ -205,12 +211,16 @@ function Orders:travel(bot, me)
 
 	-- running for the life: to a place that heals, or home
 	local job = self.jobs[bot.id]
+	if bot.home then
+		if self:go(bot, me, bot.home.x, bot.home.z, nil, 1.5) and me.hurtT > 6 and me.team == 3 then me.hp = min(me.maxHp, me.hp + 6 * Config.Tick) end
+		return
+	end
 	if (side.flee or 0) > 0 or me.hp < me.maxHp * 0.3 and (side.foes or 0) == 0 and bot.level >= 3 and not me.load then
 		local safe = dom:refuge(dom.who[bot.id])
 		if safe then job = safe
 		elseif (side.flee or 0) > 0 then
-			local s, k = dom.ground.spawns[1], me.team == 1 and 1 or -1
-			self:go(bot, me, s[1] * k, s[2] * k, nil, 6)
+			local x, z = dom:base(me.team)
+			self:go(bot, me, x, z, nil, 6)
 			return
 		end
 	elseif not me.load then
@@ -246,6 +256,23 @@ function Orders:travel(bot, me)
 	if job.act == "hunt" then
 		local o = sim.f[job.on]
 		if not o.dead then self:go(bot, me, o.x, o.z, nil, 4) else sim:setMove(bot.id, 0, 0, false) end
+		return
+	end
+	-- cutting the ram to pieces
+	if job.act == "batter" then
+		local x, z = max(job.at.x - 2, min(job.at.x + 2, me.x)), max(job.at.z - 5, min(job.at.z + 5, me.z))
+		local d = sqrt((me.x - x) ^ 2 + (me.z - z) ^ 2)
+		if d > 5.5 then self:go(bot, me, job.x, job.z, nil, 1)
+		else
+			local dx, dz = (x - me.x) / max(d, 0.01), (z - me.z) / max(d, 0.01)
+			local away = abs(sim.wrap(sim.bearing(me, { x = x, z = z }) - me.yaw)) > 0.6
+			sim:setMove(bot.id, dx, dz, false)
+			side.swing = (side.swing or 0) - Config.Tick
+			if not away and side.swing <= 0 and me.st == S.Idle and me.sta > 25 then
+				side.swing = max(0.6, bot.lv.react * 1.5) * bot.rng:NextNumber(0.8, 1.4)
+				sim:press(bot.id, bot:chance(0.5) and "light" or "heavy")
+			end
+		end
 		return
 	end
 	-- something to pick up, to rob or to lay down

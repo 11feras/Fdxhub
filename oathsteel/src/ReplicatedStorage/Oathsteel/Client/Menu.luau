@@ -261,7 +261,7 @@ function PAGES.Play(self, p)
 		b.BackgroundColor3 = b:GetAttribute("Rest")
 	end
 	head(p, "MODE", -5)
-	for r, pair in { { "Dominion", "Tribute" }, { "Skirmish", "Elimination" }, { "Duel", "Brawl" }, { "Arena" } } do
+	for r, pair in { { "Dominion", "Breach" }, { "Tribute", "Skirmish" }, { "Elimination", "Brawl" }, { "Duel", "Arena" } } do
 		local list = {}
 		for i, id in pair do list[i] = { id, Config.Modes[id].En } end
 		self:choice(p, 44, r - 5, list, self.sel.mode, function(id) self.sel.mode = id self:refresh() end)
@@ -364,8 +364,10 @@ function PAGES.Learn(self, p)
 	para(p, "Four duels start at once and nobody comes back. Win yours and help the others. Only a friend can help you up, and after an execution nobody can.\n\nThe last team standing wins the round. Three rounds win.", 16, C.text, 14)
 	head(p, "TRIBUTE 4v4", 17)
 	para(p, "Three offerings appear in the field. Lift one with {gb}, carry it to one of your shrines and press {gb} again. One blow and you drop it.\n\nEach shrine helps your whole team: wrath, shields, or eyes that see every enemy.\n\nAll three in your shrines starts a count. If nobody robs one before it ends, you win.", 18, C.text, 14)
-	head(p, "ALL BUTTONS", 19)
-	Pause.list(p, { LayoutOrder = 20 }, self.inner, 42, 2)
+	head(p, "BREACH 4v4", 19)
+	para(p, "Attackers walk a ram through two gates and then have a few lives to kill the commander. Defenders strike the ram, pour burning oil on it with the winch behind each gate, or hold out until the time is over.\n\nThe ram stands still when no attacker is near it. The archers of a post shoot for whoever holds it, and the big crossbow is loaded for anybody.\n\nThe guardian in the yard fights everybody: fell him to be healed, shielded and tireless for two minutes.", 20, C.text, 14)
+	head(p, "ALL BUTTONS", 21)
+	Pause.list(p, { LayoutOrder = 22 }, self.inner, 42, 2)
 end
 function PAGES.Settings(self, p)
 	local s = self.set

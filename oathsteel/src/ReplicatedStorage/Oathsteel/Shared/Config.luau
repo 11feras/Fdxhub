@@ -229,6 +229,7 @@ Config.Modes = {
 	Skirmish = { Teams = 2, Size = 4, Rounds = 1, En = "SKIRMISH 4v4", note = "Every fallen enemy counts. First to 1000 points", Ready = true },
 	Dominion = { Teams = 2, Size = 4, Rounds = 1, En = "DOMINION 4v4", note = "Hold three zones, break the enemy team", Ready = true },
 	Tribute = { Teams = 2, Size = 4, Rounds = 1, En = "TRIBUTE 4v4", note = "Bring three offerings to your shrines", Ready = true },
+	Breach = { Teams = 2, Size = 4, Rounds = 1, En = "BREACH 4v4", note = "Bring the ram through two gates and kill the commander, or stop it", Ready = true },
 	Story = { Teams = 2, Size = 1, Rounds = 1, En = "STORY", Ready = true, Hidden = true },
 	Training = { Teams = 2, Size = 1, Rounds = 1, En = "LESSONS", note = "A partner teaches you every move", Ready = true, Hidden = true },
 	Arena = { Teams = 2, Size = 1, Rounds = 1, En = "TRAINING", note = "Any hero against any hero, and the other one does what you say", Ready = true, Hidden = true },
@@ -276,8 +277,23 @@ Config.Tribute = big({
 	Wall = 25, WallAfter = 4, WallRate = 5, -- the shield of the second shrine, and how it grows back
 	Home = 25, -- renown for an offering brought home
 })
+-- a siege. Team 1 brings a ram through two gates and kills the commander, team 2 stops it. Times are shorter than in a
+-- long evening on a computer, so a match lasts about ten minutes
+Config.Breach = big({
+	TimeLimit = 900, Respawn = 12, Late = 24, Executed = 3, Sight = 38, -- Late: for the defenders of the last yard
+	RamHp = 1900, RamSpeed = 1, Push = 13, -- studs a second, twice as fast with a hero and soldiers beside it and no defender
+	Charge = 24, ChargeFast = 12, Hits = 3, -- seconds from one strike against a gate to the next; strikes a gate stands
+	Winch = 5, WinchAgain = 30, Pour = 220, PourHero = 45, PourR = 7.5, PourAfter = 0.8, -- the cauldron over a gate
+	Load = 1, LoadAgain = 25, Bolt = 38, BoltRam = 90, BoltFar = 62, -- the big crossbows
+	Volley = 15, Rain = 14, RainR = 7, -- the archers of whoever holds their post
+	Tickets = { { 0.66, 22 }, { 0.33, 15 }, { 0, 6 } }, -- lives of the attackers in the last yard, by what is left of the ram
+	Most = 7, Squad = 4, Wave = 8,
+	GuardianAgain = 150, GuardianTime = 120, GuardianShield = 50, GuardianGain = 40,
+	-- fighters next to the two teams; tough: how much of a blow reaches them
+	Guests = { { role = "commander", team = 2, tough = 0.42, home = 12 }, { role = "guardian", team = 3, tough = 0.34, home = 15 } },
+})
 -- every battle that is fought on a big field, with its numbers
-Config.Big = { Dominion = Config.Dominion, Elimination = Config.Elimination, Skirmish = Config.Skirmish, Tribute = Config.Tribute } :: { [string]: any }
+Config.Big = { Breach = Config.Breach, Dominion = Config.Dominion, Elimination = Config.Elimination, Skirmish = Config.Skirmish, Tribute = Config.Tribute } :: { [string]: any }
 Config.RoundTime = 300 -- then whoever has more health left wins the round
 Config.IntroTime = 3 -- later rounds; the first one also has the entrance
 Config.EntranceTime = 3.6

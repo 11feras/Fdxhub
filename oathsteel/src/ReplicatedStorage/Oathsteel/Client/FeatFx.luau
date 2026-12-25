@@ -144,6 +144,13 @@ function RUN.Banner(_, m)
 end
 
 ---------------------------------------------------------------- arrows and stones
+-- arrows that no hero called: from the archers of a post
+function FeatFx:rain(x, z, r, friend)
+	Audio.one("Arrows", self:at(x, z) + V3(0, 20, 0))
+	local m = { kind = "Arrows", t = 0, x = x, z = z, r = r, delay = 1.2, len = 3.2, color = friend and OURS or THEIRS, tick = 0 }
+	m.ring = self:circle(x, z, r, m.color)
+	self.list[#self.list + 1] = m
+end
 function RUN.Arrows(self, m, dt)
 	if m.t < m.delay then return end
 	m.tick = m.tick - dt

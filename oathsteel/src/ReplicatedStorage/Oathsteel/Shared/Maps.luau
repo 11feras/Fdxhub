@@ -44,6 +44,64 @@ local function couples(list)
 	return out
 end
 
+-- The castle of a siege (Breach), the only ground that is not the same from both ends: team 1 comes from +z with the
+-- ram, breaks the gate at z = 40, crosses the yard, breaks the gate at z = -44 and finds the commander behind it.
+-- w: the piece its walls are built of, h: their height; more: what else stands around
+local function castle(w, h, rim, more)
+	local function both(list)
+		local out = {}
+		for _, s in list do
+			out[#out + 1] = s
+			local t = table.clone(s)
+			if s.x then
+				t.x, t.a = -s.x, s.a and -s.a
+				if s.x ~= 0 then out[#out + 1] = t end
+			else
+				t[1] = -s[1]
+				if s[1] ~= 0 then out[#out + 1] = t end
+			end
+		end
+		return out
+	end
+	local solids = both({
+		-- the outer wall has a small way in at both ends, the inner one has none
+		wall(w, -60, 40, -50, 40, h), wall(w, -42, 40, -8, 40, h),
+		wall(w, -60, -44, -8, -44, h),
+	})
+	for _, s in both(more.pairs or {}) do solids[#solids + 1] = s end
+	for _, s in more.single or {} do solids[#solids + 1] = s end
+	for i, z in { 40, -44 } do
+		local g = box("Gate", 0, z, 8, 1, h)
+		g.door = tostring(i)
+		solids[#solids + 1] = g
+	end
+	local ram = box("Ram", 0, 100, 2.2, 5.5, 4.4) -- low: blades reach over it
+	ram.ride = "ram"
+	solids[#solids + 1] = ram
+	return {
+		hx = 60, hz = 128, rim = rim, siege = true, zones = {}, gate = 108, solids = solids,
+		track = 100, docks = { 48, -36 }, pour = { 47, -37 },
+		winches = { { x = 13, z = 34 }, { x = 21, z = -38 } },
+		posts = { { x = 31, z = 63, r = 8.5 }, { x = 33, z = -6, r = 8.5 } },
+		ballistas = { { x = -25, z = -26, phase = 2 }, { x = 27, z = -66, phase = 3 } },
+		guardian = { x = -33, z = 2 }, throne = { x = 0, z = -104 },
+		-- where a team arrives in each of the three parts of the battle
+		spawns = { { -15, 116 }, { -5, 118 }, { 5, 118 }, { 15, 116 } },
+		camps = {
+			{ { { -15, 116 }, { -5, 118 }, { 5, 118 }, { 15, 116 } }, { { -15, 66 }, { -9, 68 }, { 9, 68 }, { 15, 66 } }, { { -14, -18 }, { -9, -14 }, { 9, -14 }, { 14, -18 } } },
+			{ { { -46, -30 }, { 46, -30 }, { -40, -34 }, { 40, -34 } }, { { -46, -30 }, { 46, -30 }, { -40, -34 }, { 40, -34 } }, { { -46, -118 }, { 46, -118 }, { -38, -120 }, { 38, -120 } } },
+		},
+		rises = {},
+		nodes = both({
+			{ 0, 118 }, { -30, 118 }, { -12, 104 }, { -9, 84 }, { -9, 64 }, { -13, 53 }, { -54, 118 }, { -56, 62 }, { -46, 57 }, { -46, 47 }, { -46, 33 }, { -30, 56 }, { -30, 30 },
+			{ -5.4, 48 }, { -5.4, 32 }, { -12, 25 }, { -14, 4 }, { -33, 14 }, { -46, 6 }, { -33, -12 }, { -46, -26 }, { -28, -36 }, { -12, -26 },
+			{ -5.4, -36 }, { -5.4, -53 }, { -12, -62 }, { -30, -58 }, { -46, -66 }, { -46, -92 }, { -46, -118 }, { -20, -84 }, { 0, -88 }, { -16, -104 }, { -20, -120 }, { 0, -118 },
+		}),
+		-- trodden ways, for the land
+		paths = { { 0, 124, 0, -110, 10 }, { -46, 56, -46, 20, 6 }, { 46, 56, 46, 20, 6 }, { -46, 56, 46, 56, 7 }, { -46, 22, 46, 22, 7 }, { -44, -112, 44, -112, 7 } },
+	}
+end
+
 -- What only some modes use lies next to the walls of the big field: pairs (Elimination), boosts (Elimination and
 -- Skirmish) and the shrines of the first team (Tribute; the offerings lie where Dominion has its zones).
 Maps.List = {
@@ -132,6 +190,23 @@ Maps.List = {
 	},
 }
 
+Maps.List[2].siege = castle("Palisade", 13, "Palisade", {
+	pairs = {
+		round("Tower", -17, 40, 6.5, 30), round("Tower", -17, -44, 6.5, 30),
+		box("Barricade", -20, 72, 3.4, 1, 4, 0.35), round("Runestone", -22, -78, 1.7, 11), box("Barricade", -20, -8, 3.4, 1, 4, -0.3), round("Fire", -26, 112, 2.2, 3),
+	},
+	single = { box("Longhouse", -34, 88, 15, 13, 23), box("Longhouse", 38, 90, 15, 13, 23), box("Crates", 52, 26, 4, 2.6, 4), box("Logs", -53, -36, 4, 2.4, 4), box("Sled", 40, -84, 3.6, 2, 4, 0.5), round("Runestone", 52, -8, 1.7, 11) },
+})
+Maps.List[3].siege = castle("GardenWall", 11, "GardenWall", {
+	pairs = {
+		round("Lantern", -11, 60, 1.5, 9), round("Lantern", -21, -8, 1.5, 9), round("Lantern", -21, -78, 1.5, 9), round("Tree", -53, 14, 1.9, 24), round("Tree", -54, -78, 1.9, 24),
+		box("Hedge", -22, 78, 1.8, 7, 4),
+	},
+	single = { box("Temple", -37, 92, 22, 12, 27), round("Pavilion", 38, 92, 7, 17), box("Hedge", 40, 112, 7, 1.8, 4), round("Rock", 53, -34, 3.4, 6), round("Rock", -20, 24, 2.6, 5) },
+})
+Maps.List[2].siege.commander, Maps.List[2].siege.keeper = "Floebreaker", "Portcullis"
+Maps.List[3].siege.commander, Maps.List[3].siege.keeper = "Nezha", "BullKing"
+
 Maps.ById = {}
 for i, m in Maps.List do
 	Maps.ById[m.id] = m
@@ -143,6 +218,7 @@ local altars = {}
 function Maps.ground(id, modeName)
 	local m = Maps.ById[id] or Maps.List[1]
 	if not Config.Big[modeName] then return m.duel end
+	if modeName == "Breach" then return m.siege end
 	if modeName ~= "Tribute" or not m.field then return m.field end
 	-- nobody walks through a shrine
 	if not altars[m.id] then

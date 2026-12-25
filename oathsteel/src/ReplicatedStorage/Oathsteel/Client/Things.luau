@@ -69,6 +69,71 @@ local function lamp(parent, tone, range, power)
 	return l
 end
 
+-- the ram: a tree trunk with an iron head that hangs in a roofed cart. Its middle is the origin, it looks to -z
+local function ram(root)
+	local list, log = {}, {}
+	local WOOD, WOOD2, IRON, HIDE = rgb(108, 82, 60), rgb(72, 54, 42), rgb(74, 72, 76), rgb(104, 84, 66)
+	local function add(to, props, at) props.Name = "Ram" props.CastShadow = true to[#to + 1] = piece(root, props, at) end
+	local function wheel(x, z)
+		add(list, { Size = V3(0.5, 2.9, 2.9), Shape = Enum.PartType.Cylinder, Material = M.Wood, Color = WOOD2 }, CF(x, 1.45, z))
+		add(list, { Size = V3(0.6, 0.8, 0.8), Shape = Enum.PartType.Cylinder, Material = M.Metal, Color = IRON }, CF(x, 1.45, z))
+		add(list, { Size = V3(0.56, 2.7, 0.3), Material = M.CorrodedMetal, Color = IRON }, CF(x, 1.45, z) * A(rad(38), 0, 0))
+		add(list, { Size = V3(0.56, 2.7, 0.3), Material = M.CorrodedMetal, Color = IRON }, CF(x, 1.45, z) * A(rad(-52), 0, 0))
+	end
+	for _, k in { -1, 1 } do
+		add(list, { Size = V3(0.6, 0.7, 11), Material = M.Wood, Color = WOOD }, CF(k * 1.7, 1.9, 0))
+		for _, z in { -4.6, 0, 4.6 } do
+			add(list, { Size = V3(0.55, 6, 0.55), Material = M.Wood, Color = WOOD }, CF(k * 1.35, 4.8, z) * A(0, 0, rad(k * 9)))
+			add(list, { Size = V3(0.16, 3.2, 0.16), Material = M.Metal, Color = IRON }, CF(k * 0.6, 5.7, z) * A(0, 0, rad(k * 12)))
+		end
+		for _, z in { -3.7, 3.7 } do wheel(k * 2.15, z) end
+		-- a roof of hides keeps the arrows off
+		add(list, { Size = V3(3.1, 0.35, 11.6), Material = M.Leather, Color = HIDE }, CF(k * 1.15, 8.1, 0) * A(0, 0, rad(-k * 38)))
+		add(list, { Size = V3(3.2, 0.4, 0.45), Material = M.Wood, Color = WOOD2 }, CF(k * 1.15, 8.2, -5.7) * A(0, 0, rad(-k * 38)))
+		add(list, { Size = V3(3.2, 0.4, 0.45), Material = M.Wood, Color = WOOD2 }, CF(k * 1.15, 8.2, 5.7) * A(0, 0, rad(-k * 38)))
+	end
+	for _, z in { -4.6, 0, 4.6 } do add(list, { Size = V3(3.6, 0.6, 0.6), Material = M.Wood, Color = WOOD2 }, CF(0, 1.9, z)) end
+	add(list, { Size = V3(0.6, 0.6, 12), Material = M.Wood, Color = WOOD2 }, CF(0, 9.1, 0))
+	-- the trunk swings by itself
+	add(log, { Size = V3(12.4, 1.7, 1.7), Shape = Enum.PartType.Cylinder, Material = M.Wood, Color = WOOD }, CF(0, 4, -0.6) * A(0, rad(90), 0))
+	for _, z in { -5.4, -2, 1.8, 4.8 } do add(log, { Size = V3(0.5, 1.86, 1.86), Shape = Enum.PartType.Cylinder, Material = M.CorrodedMetal, Color = IRON }, CF(0, 4, z) * A(0, rad(90), 0)) end
+	add(log, { Size = V3(1.5, 2.1, 2.1), Shape = Enum.PartType.Cylinder, Material = M.Metal, Color = IRON }, CF(0, 4, -7.1) * A(0, rad(90), 0))
+	add(log, { Size = V3(1.7, 1.7, 1.7), Shape = Enum.PartType.Ball, Material = M.Metal, Color = IRON }, CF(0, 4, -7.9))
+	for _, k in { -1, 1 } do
+		-- horns
+		add(log, { Size = V3(0.36, 1.5, 0.36), Material = M.Metal, Color = rgb(150, 140, 120) }, CF(k * 1.15, 4.6, -7.3) * A(0, 0, rad(-k * 50)))
+		add(log, { Size = V3(0.3, 1.1, 0.3), Material = M.Metal, Color = rgb(150, 140, 120) }, CF(k * 1.75, 4.5, -7.6) * A(rad(40), 0, rad(k * 24)))
+	end
+	return list, log
+end
+-- a winch with its rope, and the cauldron that hangs over the way
+local function cauldron(root, t, y)
+	local WOOD, IRON = rgb(92, 68, 50), rgb(52, 50, 54)
+	for _, k in { -1, 1 } do part(root, { Size = V3(0.4, 3.4, 0.5), CFrame = CF(t.x + k * 1.2, y + 1.6, t.z), Material = M.Wood, Color = WOOD }) end
+	part(root, { Size = V3(2.8, 0.9, 0.9), Shape = Enum.PartType.Cylinder, CFrame = CF(t.x, y + 2.7, t.z), Material = M.Fabric, Color = rgb(150, 126, 92) })
+	for i = 0, 1 do part(root, { Size = V3(0.18, 2.4, 0.22), CFrame = CF(t.x + 1.55, y + 2.7, t.z) * A(rad(i * 90 + 20), 0, 0), Material = M.Wood, Color = WOOD }) end
+	local list = {}
+	local function add(props, at) props.Name = "Cauldron" list[#list + 1] = piece(root, props, at) end
+	add({ Size = V3(3.6, 3.6, 3.6), Shape = Enum.PartType.Ball, Material = M.CorrodedMetal, Color = IRON, CastShadow = true }, CF(0, -1.2, 0))
+	add({ Size = V3(0.6, 4, 4), Shape = Enum.PartType.Cylinder, Material = M.Metal, Color = IRON, CastShadow = true }, CF(0, 0.1, 0) * A(0, 0, rad(90)))
+	add({ Size = V3(0.3, 3.3, 3.3), Shape = Enum.PartType.Cylinder, Material = M.CrackedLava, Color = rgb(255, 128, 40) }, CF(0, 0.34, 0) * A(0, 0, rad(90)))
+	return list
+end
+local function ballista(root)
+	local list = {}
+	local WOOD, IRON = rgb(100, 74, 54), rgb(70, 68, 74)
+	local function add(props, at) props.Name = "Ballista" props.CastShadow = true list[#list + 1] = piece(root, props, at) end
+	for i = 0, 2 do add({ Size = V3(0.4, 3.4, 0.4), Material = M.Wood, Color = WOOD }, A(0, rad(i * 120), 0) * CF(0, 1.3, 0.9) * A(rad(-32), 0, 0)) end
+	add({ Size = V3(0.8, 0.7, 5.6), Material = M.Wood, Color = WOOD }, CF(0, 3, 0))
+	for _, k in { -1, 1 } do
+		add({ Size = V3(2.7, 0.36, 0.42), Material = M.Metal, Color = IRON }, CF(k * 1.4, 3.1, -2) * A(0, rad(-k * 20), 0))
+		add({ Size = V3(0.08, 0.08, 3.5), Material = M.Fabric, Color = rgb(210, 200, 180) }, CF(k * 1.3, 3.2, -0.3) * A(0, rad(k * 50), 0))
+	end
+	add({ Size = V3(0.22, 0.22, 5), Material = M.Wood, Color = rgb(170, 140, 100) }, CF(0, 3.5, -0.8))
+	add({ Size = V3(0.5, 0.12, 0.9), Material = M.Metal, Color = rgb(180, 184, 192) }, CF(0, 3.5, -3.4))
+	return list
+end
+
 -- list: the things of this mode, kept up to date by the core; height(x, z): the floor; team: ours
 function Things.new(parent, list, height, team)
 	local root = Instance.new("Folder")
@@ -91,9 +156,65 @@ function Things.new(parent, list, height, team)
 			local tone = Things.Tone[t.id]
 			local flame = part(root, { Name = "Votive", CastShadow = false, Shape = Enum.PartType.Ball, Size = V3(1, 1, 1), CFrame = CF(t.x, y + 6.2, t.z), Material = M.Neon, Color = tone, Transparency = 1 })
 			self.bodies[i] = { flame = flame, light = lamp(flame, tone, 26, 0), y = y, up = 0 }
+		elseif t.kind == "ram" then
+			local cart, log = ram(root)
+			self.bodies[i] = { list = cart, log = log, z = t.z, y = y, swing = 0, up = 1 }
+		elseif t.kind == "cauldron" then
+			self.bodies[i] = { list = cauldron(root, t, y), y = y, up = 1, tip = 0 }
+			local over = t.pz
+			self.bodies[i].over = CF(0, 12.6, over)
+			-- the beam it hangs from
+			part(root, { Size = V3(0.7, 0.7, 9), CFrame = CF(0, 17.6, over - 3.6), Material = M.Wood, Color = rgb(72, 54, 42) })
+			for _, k in { -1, 1 } do part(root, { Size = V3(0.16, 4.4, 0.16), CFrame = CF(k * 0.9, 15.2, over) * A(0, 0, rad(k * 22)), Material = M.Metal, Color = rgb(64, 62, 66) }) end
+			local drop = part(root, { Name = "Oil", CastShadow = false, Size = V3(1.6, 10, 1.6), CFrame = FAR, Material = M.Neon, Color = rgb(255, 122, 40), Transparency = 0.15 })
+			self.bodies[i].drop = drop
+			self.bodies[i].light = lamp(drop, rgb(255, 130, 60), 22, 0)
+		elseif t.kind == "ballista" then
+			self.bodies[i] = { list = ballista(root), y = y, up = 1, yaw = 0, aim = 0, kick = 0 }
 		end
 	end
 	return self
+end
+
+---------------------------------------------------------------- the engines of a siege
+-- the ram strikes, somebody has turned the winch, a crossbow has shot at x, z
+function Things:strike()
+	for i, o in self.list do if o.kind == "ram" then self.bodies[i].swing = 1 end end
+end
+function Things:pour(n) self.bodies[n].tip = 1 end
+function Things:shoot(n, x, z)
+	local b, o = self.bodies[n], self.list[n]
+	b.aim, b.kick = math.atan2(o.x - x, o.z - z), 1
+	b.yaw = b.aim
+	return V3(o.x, b.y + 3.6, o.z)
+end
+function Things:ram(o, b, dt, put)
+	b.z = math.abs(b.z - o.z) > 9 and o.z or b.z + (o.z - b.z) * (1 - math.exp(-9 * dt))
+	b.swing = math.max(0, b.swing - dt * 0.9)
+	-- drawn back, thrown forward, and swinging out
+	local u = 1 - b.swing
+	local push = b.swing > 0 and (u < 0.14 and -3.4 * math.sin(u / 0.14 * math.pi / 2) or -3.4 * math.cos((u - 0.14) * 13) * math.exp(-(u - 0.14) * 4)) or math.sin(self.t * 1.3) * 0.12
+	local wreck = o.cap <= 0
+	local at = CF(o.x, b.y + (o.boosted and math.sin(self.t * 21) * 0.04 or 0) - (wreck and 0.7 or 0), b.z) * A(0, 0, wreck and rad(7) or 0)
+	put(b.list, at)
+	put(b.log, at * CF(0, wreck and -1.8 or 0, push))
+end
+function Things:cauldron(o, b, dt, put)
+	b.tip = math.max(0, b.tip - dt * 0.42)
+	local u = 1 - b.tip
+	local turn = b.tip > 0 and math.min(1, math.min(u, b.tip) * 5) or 0
+	put(b.list, o.gone and b.over * CF(0, 0, 0) * A(rad(14), 0, 0) or b.over * A(rad(118 * turn), 0, math.sin(self.t * 0.9) * 0.03))
+	local runs = b.tip > 0.25 and u > 0.12
+	b.drop.CFrame = runs and b.over * CF(0, -6.4, 1.6) * A(0, self.t * 9, 0) or FAR
+	b.drop.Size = V3(1.5 + math.sin(self.t * 24) * 0.3, 11, 1.5 + math.cos(self.t * 19) * 0.3)
+	b.light.Brightness = runs and 3 or 0
+end
+function Things:ballista(o, b, dt, put)
+	b.kick = math.max(0, b.kick - dt * 1.6)
+	b.yaw = b.yaw + (b.aim - b.yaw) * (1 - math.exp(-5 * dt))
+	put(b.list, CF(o.x, b.y, o.z) * A(0, b.yaw, 0) * CF(0, 0, b.kick * 0.7))
+	-- no bolt lies on it until it is loaded again
+	for k = #b.list - 1, #b.list do b.list[k][1].Transparency = o.boosted and 1 or 0 end
 end
 
 -- rigs: the fighters on the screen by their place in the roster; seen: whom everybody may see; you: our place
@@ -104,6 +225,10 @@ function Things:step(dt, rigs, seen, you)
 	for i, o in self.list do
 		local b = self.bodies[i]
 		if not b then continue end
+		if self[o.kind] then
+			self[o.kind](self, o, b, dt, put)
+			continue
+		end
 		local on = o.kind == "shrine" and o.boosted or o.kind ~= "shrine" and not o.gone
 		b.up = b.up + ((on and 1 or 0) - b.up) * (1 - math.exp(-7 * dt))
 		local shown = b.up > 0.02

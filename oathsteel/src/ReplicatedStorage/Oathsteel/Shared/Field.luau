@@ -14,8 +14,24 @@ Field.Eye = EYE
 -- Either data.radius (with data.ledges, gaps in the rim as angles of x,z) for a round arena, or
 -- data.hx and data.hz for a walled one. data.solids = { x, z, r } round, or { x, z, hx, hz, a } a box
 -- turned by a (as CFrame.Angles(0, a, 0)); h is its height, pit = true makes it a drop.
+-- door: a name, and Field:unbar(name) opens it for good; ride: a name, and Field:shift(name, x, z) moves it.
 -- data.rises = { x, z, r0, r1, h } a mound, or { x, z, hx, hz, a, h } an arched bridge along its z.
 -- data.nodes = { {x, z}, ... } points the bots walk between.
+local function enlist(self, o)
+	for cx = floor((o.x - o.ex - 7) / CELL), floor((o.x + o.ex + 7) / CELL) do
+		for cz = floor((o.z - o.ez - 7) / CELL), floor((o.z + o.ez + 7) / CELL) do
+			local k = cx * 4096 + cz
+			self.cells[k] = self.cells[k] or {}
+			table.insert(self.cells[k], o)
+		end
+	end
+end
+local function strike(self, o)
+	for _, list in self.cells do
+		local i = table.find(list, o)
+		if i then table.remove(list, i) end
+	end
+end
 function Field.new(data)
 	data = data or {}
 	local self = setmetatable({
@@ -24,19 +40,39 @@ function Field.new(data)
 	}, Field)
 	for i, s in data.solids or {} do
 		local a = s.a or 0
-		local o = { x = s.x, z = s.z, r = s.r, hx = s.hx, hz = s.hz, h = s.h or 12, pit = s.pit, c = cos(a), s = sin(a), i = i }
+		local o = { x = s.x, z = s.z, r = s.r, hx = s.hx, hz = s.hz, h = s.h or 12, pit = s.pit, c = cos(a), s = sin(a), i = i, door = s.door, ride = s.ride }
 		if s.r then o.ex, o.ez = s.r, s.r
 		else o.ex, o.ez = abs(o.c) * s.hx + abs(o.s) * s.hz, abs(o.s) * s.hx + abs(o.c) * s.hz end
 		self.solids[i] = o
-		for cx = floor((s.x - o.ex - 3) / CELL), floor((s.x + o.ex + 3) / CELL) do
-			for cz = floor((s.z - o.ez - 3) / CELL), floor((s.z + o.ez + 3) / CELL) do
-				local k = cx * 4096 + cz
-				self.cells[k] = self.cells[k] or {}
-				table.insert(self.cells[k], o)
+		enlist(self, o)
+	end
+	return self
+end
+-- opens a door; true when it was still shut
+function Field:unbar(door)
+	local was = false
+	for i = #self.solids, 1, -1 do
+		local o = self.solids[i]
+		if o.door == door then
+			strike(self, o)
+			table.remove(self.solids, i)
+			was = true
+		end
+	end
+	if was then self.D, self.N = nil, nil end -- there are new ways now
+	return was
+end
+function Field:shift(ride, x, z)
+	for _, o in self.solids do
+		if o.ride == ride and (o.x ~= x or o.z ~= z) then
+			local far = floor(o.x / 4) ~= floor(x / 4) or floor(o.z / 4) ~= floor(z / 4)
+			o.x, o.z = x, z
+			if far then
+				strike(self, o)
+				enlist(self, o)
 			end
 		end
 	end
-	return self
 end
 
 -- how deep a body of radius R stands in a solid, and the way out of it; nil when it does not touch
@@ -202,6 +238,7 @@ function Field:walk(x1, z1, x2, z2, R)
 	local dx, dz = x2 - x1, z2 - z1
 	local ax, bx, az, bz = min(x1, x2), max(x1, x2), min(z1, z2), max(z1, z2)
 	for _, s in self.solids do
+		if s.ride and self.planning then continue end
 		if s.x + s.ex + R > ax and s.x - s.ex - R < bx and s.z + s.ez + R > az and s.z - s.ez - R < bz and enter(s, x1, z1, dx, dz, R) then return false end
 	end
 	return true
@@ -263,6 +300,7 @@ local BODY = 2.1 -- a little more than a body, so nobody scrapes along a corner
 local function survey(self)
 	local n, nodes = #self.nodes, self.nodes
 	local D, N = {}, {}
+	self.planning = true -- what moves is not a wall
 	for i = 1, n do
 		D[i], N[i] = table.create(n, huge), table.create(n, 0)
 		D[i][i] = 0
@@ -286,7 +324,7 @@ local function survey(self)
 			end
 		end
 	end
-	self.D, self.N = D, N
+	self.D, self.N, self.planning = D, N, nil
 end
 -- the points that can be walked to from here, with their distance
 function Field:near(x, z)

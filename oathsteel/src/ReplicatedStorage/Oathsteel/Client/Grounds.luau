@@ -243,6 +243,57 @@ function P.Pit(c, s, at)
 	for z = -hz + 4, hz - 4, 4 do post(-hx + 0.2, z) post(hx - 0.2, z) end
 end
 
+-- two leaves of heavy planks under iron, in a frame of beams; the ram breaks them open
+function P.Gate(c, s, at)
+	local list = {}
+	local function leaf(props, place)
+		props.CFrame = at * place
+		local p = part(c.root, props)
+		list[#list + 1] = p
+		return p
+	end
+	local wood, dark = c.cold and PLANK or rgb(112, 58, 42), c.cold and LOG2 or rgb(74, 40, 34)
+	for _, k in { -1, 1 } do
+		disc(c.root, at * CF(k * (s.hx + 0.3), s.h / 2 + 1, 0), 1.15, s.h + 3, M.Wood, c.cold and LOG or RED)
+		local n = 5
+		for i = 1, n do
+			local w = (s.hx - 0.3) / n
+			leaf({ Name = "GateLeaf", Size = V3(w - 0.06, s.h - 1.4 + (i % 2) * 0.3, 0.8), Material = M.WoodPlanks, Color = wood:Lerp(dark, (i * 0.37) % 0.6) }, CF(k * (0.12 + (i - 0.5) * w), s.h / 2 - 0.5, 0))
+		end
+		for _, y in { 1.6, s.h * 0.45, s.h - 2.6 } do
+			leaf({ Name = "GateLeaf", Size = V3(s.hx - 0.5, 0.75, 1.08), Material = M.CorrodedMetal, Color = IRON }, CF(k * s.hx / 2, y, 0))
+			for i = 1, 4 do leaf({ Name = "GateLeaf", Shape = Enum.PartType.Ball, Size = V3(0.42, 0.42, 1.36), Material = M.Metal, Color = IRON }, CF(k * i * s.hx / 5, y, 0)).Size = V3(0.42, 0.42, 0.42) end
+		end
+	end
+	-- the walk over it, from which the oil is poured
+	part(c.root, { Size = V3(s.hx * 2 + 4, 0.7, 5), CFrame = at * CF(0, s.h + 1.6, 0), Material = M.WoodPlanks, Color = dark })
+	for _, k in { -1, 1 } do
+		part(c.root, { Size = V3(s.hx * 2 + 4, 0.4, 0.4), CFrame = at * CF(0, s.h + 4.3, k * 2.3), Material = M.Wood, Color = dark })
+		for x = -s.hx - 1, s.hx + 1, 3 do part(c.root, { Size = V3(0.4, 2.6, 0.4), CFrame = at * CF(x, s.h + 3.1, k * 2.3), Material = M.Wood, Color = dark }) end
+	end
+	c.gates = c.gates or {}
+	c.gates[s.door] = { list = list, z = at.Position.Z, up = true }
+end
+-- the ram strikes: the leaves give way a little more every time; left = 0: they fly into the yard
+function Grounds.gate(door, left, blow)
+	local set = Grounds.set
+	local g = set and set.c.gates and set.c.gates[door]
+	if not g or not g.up then return end
+	if left > 0 then
+		g.kick = 1
+		for i, p in g.list do if i % 3 == math.floor(left * 3) % 3 then p.CFrame = p.CFrame * A(rad(set.c.rng:NextNumber(-5, 5)), 0, rad(set.c.rng:NextNumber(-4, 4))) end end
+		return
+	end
+	g.up = false
+	for _, p in g.list do
+		if not blow then p:Destroy() continue end
+		p.Anchored, p.CanCollide = false, false
+		p.AssemblyLinearVelocity = V3(set.c.rng:NextNumber(-14, 14), set.c.rng:NextNumber(8, 26), set.c.rng:NextNumber(-46, -16))
+		p.AssemblyAngularVelocity = V3(set.c.rng:NextNumber(-7, 7), set.c.rng:NextNumber(-4, 4), set.c.rng:NextNumber(-7, 7))
+		task.delay(2.6, p.Destroy, p)
+	end
+end
+
 ---------------------------------------------------------------- mounds and bridges
 local function rise(c, r)
 	if r.r0 then
@@ -395,8 +446,10 @@ end
 
 -- puts up a map; quick enough for the moment behind the curtain. field: the same ground as Shared.Field
 function Grounds.open(id, mode, field)
-	local key = id .. (Config.Big[mode] and "+" .. (mode == "Dominion" and "zones" or mode == "Tribute" and "altars" or "") or "") .. (Scenery.stocked() and " real" or "")
-	if Grounds.now == key then return end
+	local key = id .. (Config.Big[mode] and "+" .. (mode == "Dominion" and "zones" or mode == "Tribute" and "altars" or mode == "Breach" and "siege" or "") or "") .. (Scenery.stocked() and " real" or "")
+	local torn = false
+	for _, q in Grounds.set and Grounds.set.c.gates or {} do torn = torn or not q.up or q.kick ~= nil end
+	if Grounds.now == key and not torn then return end
 	Grounds.close()
 	if id == "Causeway" or not Maps.ById[id] then return end
 	local world = workspace:FindFirstChild("OathWorld")
@@ -423,6 +476,10 @@ function Grounds.open(id, mode, field)
 		if mode == "Dominion" then
 			set.zones = {}
 			for i, z in g.zones do set.zones[i] = zone(c, z, field) end
+		elseif g.siege then
+			-- the posts of the archers
+			set.zones = {}
+			for i, z in g.posts do set.zones[i] = zone(c, { id = i == 1 and "I" or "II", x = z.x, z = z.z, r = z.r }, field) end
 		end
 		for _, k in { 1, -1 } do
 			for _, x in { -9, 9 } do fires[#fires + 1] = { x * k, (g.gate + 1.4) * k } end

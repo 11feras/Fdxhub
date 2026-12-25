@@ -446,6 +446,19 @@ function D.put(c, id, g, field)
 	end
 	if id == "Frosthold" then D.wild(c, g, field, "Hay", 0.34, g.zones and 24 or 23)
 	elseif g.zones then D.wild(c, g, field, "Grass", 0.62, 22) end
+	if g.siege then
+		for _, k in { 1, -1 } do
+			-- light at both gates, on both sides of the wall, and at the small ways in
+			for _, z in { 40, -44 } do for _, s in { 1, -1 } do D.torch(root, CF(9.4 * k, 0, z + s * 1.9), s > 0) end end
+			for _, x in { 40.6, 51.4 } do D.torch(root, CF(x * k, 0, 42), false) end
+			D.torch(root, CF(12 * k, 0, -98), true)
+			D.torch(root, CF(12 * k, 0, -112), false)
+			D.rack(root, CF(54 * k, 0, -44 - 2 * k) * A(0, k > 0 and 0 or math.pi, 0), rgb(150, 120, 62))
+			D.rack(root, CF(30 * k, 0, 37.8) * A(0, 0, 0), rgb(56, 74, 96))
+			D.rack(root, CF(24 * k, 0, 126.6) * A(0, math.pi, 0))
+		end
+		return
+	end
 	if id == "Frosthold" then
 		if g.zones then
 			ship(root, CF(-134, -1.6, 11) * A(0, rad(8), 0))

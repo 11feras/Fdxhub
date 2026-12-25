@@ -18,10 +18,11 @@ function Dom:setup()
 	self.zones, self.mid = self.things, self.things[2]
 end
 
+-- who stands in a zone and whose colour rises; Breach uses the same for its archers. Returns the heroes inside
 function Dom:contest(z, dt)
 	local inside, foot = { {}, {} }, { 0, 0 }
 	for _, w in self.order do
-		if not w.f.dead and near(w.f.x, w.f.z, z.x, z.z, z.r) then table.insert(inside[w.team], w) end
+		if inside[w.team] and not w.f.dead and near(w.f.x, w.f.z, z.x, z.z, z.r) then table.insert(inside[w.team], w) end
 	end
 	if z.mid then
 		for _, s in self.soldiers do
@@ -69,6 +70,10 @@ function Dom:contest(z, dt)
 		z.cap = abs(rest - z.cap) <= step and rest or z.cap + (rest > z.cap and step or -step)
 	end
 	z.boosted = false
+	return inside
+end
+-- what a quiet own zone gives
+function Dom:yield(z, inside, dt)
 	if z.owner > 0 and not z.contested then
 		for _, w in inside[z.owner] do
 			if not z.mid then
@@ -88,7 +93,7 @@ function Dom:owned(team)
 end
 
 function Dom:rule(dt)
-	for _, z in self.zones do self:contest(z, dt) end
+	for _, z in self.zones do self:yield(z, self:contest(z, dt), dt) end
 	self:strain(function(t) return D.ZoneWorth * self:owned(t) end)
 end
 function Dom:judge()

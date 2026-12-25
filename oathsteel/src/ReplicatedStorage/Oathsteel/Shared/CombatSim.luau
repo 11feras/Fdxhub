@@ -792,6 +792,7 @@ end
 function Sim:hurt(v, n, by, kind)
 	if v.dead or v.safeT > 0 then return 0 end
 	v.hurtT = 0
+	if v.tough then n = n * v.tough end
 	if by then v.blame[by.id] = self.time end
 	if v.shield > 0 then
 		local s = min(v.shield, n)

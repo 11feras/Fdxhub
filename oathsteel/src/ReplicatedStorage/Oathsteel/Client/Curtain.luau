@@ -46,6 +46,14 @@ Curtain.Front.Elimination = {
 	"The first boosts appear after 20 seconds. Press {gb} next to one to take it.",
 	"Outnumbered? Fill the gold shield with blocks and press {wrath}.",
 }
+Curtain.Front.Breach = {
+	"The ram only moves while an attacker is beside it. With soldiers and no defender near it goes twice as fast.",
+	"Defenders: turn the winch behind the gate with {gb}. The oil falls when the ram stands under it.",
+	"Every blow against the ram counts: the less is left of it, the fewer lives the attackers have in the last yard.",
+	"Hold the post of the archers and they shoot at the enemy near the ram.",
+	"Whoever fells the guardian of the yard is healed, shielded and never gets tired for two minutes.",
+	"The big crossbow finds its own aim. Press {gb} next to it, then it needs 25 seconds.",
+}
 Curtain.Front.Tribute = {
 	"Offerings appear after 30 seconds. Press {gb} to lift one, carry it home and press {gb} at a shrine.",
 	"Whoever carries an offering is slow and drops it at the first blow. Walk with your friend.",

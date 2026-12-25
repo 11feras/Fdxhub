@@ -21,6 +21,7 @@ Match.__index = Match
 -- a ground never changes, so all matches on it share one
 local fields = {}
 local function fieldOf(ground)
+	if ground.siege then return Field.new(ground) end -- gates open in it
 	fields[ground] = fields[ground] or Field.new(ground)
 	return fields[ground]
 end
@@ -40,7 +41,11 @@ function Match.new(id, modeName, seats, net, map, stand, rules)
 	}, Match)
 	if big then
 		self.dom = Rules[modeName].new(self.sim, ground, os.time() * 7 + id * 131)
-		self.captains = { BotOrders.new(self.dom, 1), BotOrders.new(self.dom, 2) }
+		self.captains = { BotOrders.new(self.dom, 1), BotOrders.new(self.dom, 2), big.Guests and BotOrders.new(self.dom, 3) }
+	end
+	-- the commander and the guardian of a siege sit behind the eight
+	for _, x in big and big.Guests or {} do
+		table.insert(seats, { hero = x.role == "commander" and ground.commander or ground.keeper, skin = 1, team = x.team, role = x.role, home = x.home, level = 6, name = x.role == "commander" and "THE COMMANDER" or "THE GUARDIAN" })
 	end
 	for i, seat in seats do
 		seat.slot = i
@@ -49,7 +54,7 @@ function Match.new(id, modeName, seats, net, map, stand, rules)
 		seat.id = fid
 		self.slots[fid] = i
 		self.fighters[i] = self.sim:add(fid, seat.hero, seat.team, 0, 0, 0)
-		if self.dom then self.dom:join(fid) end
+		if self.dom then self.dom:join(fid, seat.role) end
 		if not seat.player and modeName == "Training" then
 			self.trainer = Trainer.new(fid, seats[1].id, function(d) self:send("drill", d) end)
 		elseif not seat.player and modeName == "Arena" then
@@ -68,7 +73,10 @@ end
 function Match:recruit(seat, level, seed)
 	local b = BotBrain.new(seat.id, level, seed)
 	self.bots[#self.bots + 1] = b
-	if self.captains then self.captains[seat.team]:enlist(b) end
+	if self.captains then
+		local p = seat.role and (seat.role == "commander" and self.ground.throne or self.ground.guardian)
+		self.captains[seat.team]:enlist(b, p and { x = p.x, z = p.z, r = seat.home })
+	end
 	return b
 end
 
@@ -89,7 +97,7 @@ function Match:setStrength(n)
 	if self.partner then self.partner:setStrength(n) end
 	for _, b in self.bots do
 		local seat = self.seats[self.slots[b.id]]
-		b:setStrength(n + (seat.shift or 0))
+		b:setStrength(n + (seat.role and 1 or seat.shift or 0))
 		BotBrain.shape(self.sim.f[b.id], b.level)
 	end
 end
@@ -113,7 +121,7 @@ end
 function Match:roster()
 	local out = {}
 	for i, s in self.seats do
-		out[i] = { slot = i, team = s.team, hero = s.hero, skin = s.skin or 1, name = s.player and s.player.DisplayName or s.name or Heroes.ById[s.hero].person, bot = s.player == nil, hp = self.fighters[i].maxHp }
+		out[i] = { slot = i, team = s.team, role = s.role, hero = s.hero, skin = s.skin or 1, name = s.player and s.player.DisplayName or s.name or Heroes.ById[s.hero].person, bot = s.player == nil, hp = self.fighters[i].maxHp }
 	end
 	return out
 end
@@ -234,6 +242,7 @@ function Match:tally()
 	local out = {}
 	for i, seat in self.seats do
 		local w = self.dom.who[seat.id]
+		if seat.role then continue end
 		out[i] = { w.kills, w.assists, w.deaths, w.caps, w.culled, w.raised, math.floor(w.renown) }
 	end
 	return out

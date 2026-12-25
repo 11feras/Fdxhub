@@ -181,7 +181,9 @@ function LAND.Frosthold(S, g, field, rng, paved)
 	plate(S, g.hx + 22, g.hz + 22, M.Snow, M.Rock, 72, g.solids)
 	-- where many feet have walked the earth shows through
 	local function way(...) path(S, rng, M.Ground, ...) end
-	if field then
+	if g.paths then
+		for _, p in g.paths do way(table.unpack(p)) end
+	elseif field then
 		for _, k in { 1, -1 } do
 			way(0, 90 * k, 0, 0, 9) way(-73 * k, 88 * k, -72 * k, 20 * k, 8) way(-72 * k, 4 * k, -74 * k, -40 * k, 8) way(-60 * k, 8 * k, -14 * k, 2 * k, 8) way(-40 * k, 92 * k, 40 * k, 92 * k, 10)
 		end
@@ -239,7 +241,8 @@ function LAND.Moongarden(S, g, field, rng, paved)
 			end
 		end
 		local function way(...) path(S, rng, M.Pavement, ...) end
-		for _, k in { 1, -1 } do
+		for _, p in g.paths or {} do way(table.unpack(p)) end
+		for _, k in g.paths and {} or { 1, -1 } do
 			way(0, 98 * k, 0, 0, 10) way(-90 * k, 90 * k, 90 * k, 90 * k, 11) way(-53 * k, 90 * k, -53 * k, 70 * k, 9) way(-87 * k, 72 * k, -86 * k, 32 * k, 8) way(-66 * k, 30 * k, -66 * k, -40 * k, 9) way(-60 * k, 7 * k, -14 * k, 6 * k, 9) way(53 * k, 90 * k, 53 * k, 40 * k, 9)
 		end
 		S:disc(CF(0, -1, 0), 2, 19, M.Limestone)
