@@ -1,6 +1,7 @@
--- OATHSTEEL soldiers: the small ranks that fight over the middle of a Dominion field. The server says where
+-- OATHSTEEL soldiers: the small ranks that fight over the middle of a big field. The server says where
 -- each one stands; here they get a body: kettle hat, mail, tabard in the colour of the side, round shield, spear.
 -- Bodies are kept and used again, and all of them move in one call per frame.
+local War = require(script.Parent.Parent.Shared.War)
 local V3, CF, A = Vector3.new, CFrame.new, CFrame.Angles
 local M = Enum.Material
 local rgb = Color3.fromRGB
@@ -49,11 +50,25 @@ local BODY = {
 	{ "Cylinder", V3(0.14, 2.46, 2.46), CF(-0.12, -0.95, -0.6) * A(0, pi / 2, 0), M.Metal, STEEL, "armL" },
 	{ "Ball", V3(0.62, 0.62, 0.62), CF(-0.12, -0.95, -0.7), M.Metal, STEEL, "armL" },
 }
+-- a captain is a head taller, in darker steel, with a crest and a gold band
 local JOINT = { legL = CF(-0.4, 2.1, 0), legR = CF(0.4, 2.1, 0), armL = CF(-0.92, 4.28, 0), armR = CF(0.92, 4.28, 0), body = CF() }
+local GOLD = rgb(214, 164, 74)
+local KIND = { man = { BODY, JOINT }, captain = { {}, {} } }
+do
+	local list, k = KIND.captain[1], 1.24
+	for i, b in BODY do list[i] = b end
+	list[#list + 1] = { "Block", V3(0.18, 0.75, 1.5), CF(0, 6.05, 0.1), M.Fabric, 1, "body" }
+	list[#list + 1] = { "Cylinder", V3(0.16, 1.98, 1.98), CF(0, 5.42, 0) * UP, M.Metal, GOLD, "body" }
+	list[#list + 1] = { "Block", V3(1.9, 3.3, 0.12), CF(0, 3.2, 0.92) * A(0.1, 0, 0), M.Fabric, 2, "body" }
+	list[#list + 1] = { "Ball", V3(1.05, 1.05, 1.05), CF(-0.1, 0.1, 0), M.Metal, GOLD, "armL" }
+	list[#list + 1] = { "Ball", V3(1.05, 1.05, 1.05), CF(0.1, 0.1, 0), M.Metal, GOLD, "armR" }
+	for i, b in list do list[i] = { b[1], b[2] * k, b[3].Rotation + b[3].Position * k, b[4], b[5] == STEEL and rgb(96, 98, 110) or b[5], b[6] } end
+	for n, j in JOINT do KIND.captain[2][n] = CF(j.Position * k) end
+end
 
-local function build(parent)
-	local m = { parts = {}, at = {}, frames = {} }
-	for i, b in BODY do
+local function build(parent, kind)
+	local m = { parts = {}, frames = {}, kind = kind, body = KIND[kind][1], joint = KIND[kind][2] }
+	for i, b in m.body do
 		local p = Instance.new(b[1] == "Wedge" and "WedgePart" or "Part")
 		if b[1] ~= "Wedge" then p.Shape = Enum.PartType[b[1]] end
 		p.Name, p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery = "Soldier", true, false, false, false
@@ -71,13 +86,13 @@ function Soldiers.new(parent, height, mine)
 	local folder = Instance.new("Folder")
 	folder.Name = "OathSoldiers"
 	folder.Parent = parent
-	return setmetatable({ folder = folder, height = height, mine = mine, men = {}, free = {}, fallen = {}, t = 0 }, Soldiers)
+	return setmetatable({ folder = folder, height = height, mine = mine, men = {}, free = { man = {}, captain = {} }, fallen = {}, t = 0 }, Soldiers)
 end
 
 local function dress(m, tone)
 	if m.tone == tone then return end
 	m.tone = tone
-	for i, b in BODY do if type(b[5]) == "number" then m.parts[i].Color = TONE[tone][b[5]] end end
+	for i, b in m.body do if type(b[5]) == "number" then m.parts[i].Color = TONE[tone][b[5]] end end
 end
 
 -- list: what the last snapshot said about all of them. Returns the places of those who have just fallen
@@ -87,7 +102,8 @@ function Soldiers:feed(list)
 		local m = self.men[s.id]
 		if not m or m.team ~= s.team then
 			if m then self:drop(s.id) end
-			m = table.remove(self.free) or build(self.folder)
+			local kind = s.id > War.CAPTAIN and "captain" or "man"
+			m = table.remove(self.free[kind]) or build(self.folder, kind)
 			m.team, m.x, m.z, m.yaw, m.swing, m.hit, m.id = s.team, s.x, s.z, s.yaw, s.id * 1.7, 9, s.id
 			dress(m, s.team == self.mine and "mine" or "foe")
 			self.men[s.id] = m
@@ -112,12 +128,12 @@ function Soldiers:drop(id)
 end
 
 local function place(m, at, legs, arm, guard)
-	local list, frames = m.parts, m.frames
+	local list, frames, JOINT = m.parts, m.frames, m.joint
 	local limb = {
 		body = at, legL = at * JOINT.legL * A(legs, 0, 0), legR = at * JOINT.legR * A(-legs, 0, 0),
 		armR = at * JOINT.armR * CF(0, 0, -arm) * A(0.18, 0, 0), armL = at * JOINT.armL * A(0.35 + guard, 0, 0),
 	}
-	for i, b in BODY do frames[i] = limb[b[6]] * b[3] end
+	for i, b in m.body do frames[i] = limb[b[6]] * b[3] end
 	return list, frames
 end
 
@@ -151,7 +167,7 @@ function Soldiers:step(dt)
 			table.remove(self.fallen, i)
 			-- kept under the ground until somebody new needs a body
 			push(m, CF(0, -300, 0), 0, 0, 0)
-			self.free[#self.free + 1] = m
+			table.insert(self.free[m.kind], m)
 		else
 			local u = math.min(1, m.fall / 0.42)
 			local sink = math.max(0, m.fall - FALL + 0.4) * 3
@@ -170,7 +186,7 @@ end
 function Soldiers:destroy()
 	self.folder:Destroy()
 	table.clear(self.men)
-	table.clear(self.free)
+	self.free = { man = {}, captain = {} }
 	table.clear(self.fallen)
 end
 

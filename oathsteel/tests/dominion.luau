@@ -59,14 +59,16 @@ T["one hero takes a zone, two are faster, an enemy stops it"] = function()
 	-- left half done, it flows back
 	put(s, "2a", a.x, a.z) put(s, "1a", 0, 90) run(s, d, log, 2) assert(a.cap < 0.7) put(s, "2a", 0, -90) run(s, d, log, 4) assert(a.owner == 1 and a.cap == 1, "flows back")
 end
-T["zones pay, a hero inside pays double, the middle pays nothing"] = function()
+T["zones pay, a hero inside pays more, the middle pays the most by itself"] = function()
 	local s, d, log = field()
 	for _, z in d.zones do z.owner, z.cap = 1, 1 end
-	run(s, d, log, 10) assert(math.abs(d.hold[1] - 20) < 0.2 and d.score[1] == 320 - (d.hold[1] < 20 and 1 or 0), "two zones for ten seconds: " .. d.hold[1])
+	run(s, d, log, 10) assert(math.abs(d.hold[1] - 33) < 0.3 and d.score[1] == 300 + math.floor(d.hold[1] + 1e-6), "all three for ten seconds: " .. d.hold[1])
 	local h = d.hold[1]
 	put(s, "1a", d.zones[1].x, d.zones[1].z) put(s, "1b", d.zones[2].x, d.zones[2].z) run(s, d, log, 10)
-	assert(math.abs(d.hold[1] - h - 30) < 0.3, "one zone boosted: " .. d.hold[1] - h)
-	assert(d.who["1a"].renown > 9 and d.who["1b"].renown < 1, "renown for holding A, none for B")
+	assert(math.abs(d.hold[1] - h - 39) < 0.3, "one zone held by a hero: " .. d.hold[1] - h)
+	assert(math.abs(d.who["1a"].renown - 7) < 0.2 and d.who["1b"].renown < 1, "renown for holding A, none for B")
+	put(s, "2a", d.zones[1].x + 5, d.zones[1].z) h = d.who["1a"].renown run(s, d, log, 10)
+	assert(math.abs(d.who["1a"].renown - h - 6) < 0.2 and math.abs(d.who["2a"].renown - 5) < 0.2, "and for fighting over it: " .. d.who["1a"].renown - h)
 end
 T["a quiet own zone heals"] = function()
 	local s, d, log = field()
@@ -77,7 +79,7 @@ end
 T["a thousand points break the enemy, ground taken back rallies them"] = function()
 	local s, d, log = field()
 	d.zones[1].owner, d.zones[1].cap, d.zones[3].owner, d.zones[3].cap = 1, 1, 1, 1
-	d.hold[1] = 799 run(s, d, log, 1) assert(d.score[1] == 1000 and d.breaking[2] and not d.breaking[1] and saw(log, "breaking").team == 2, "breaking")
+	d.hold[1] = 799 run(s, d, log, 1.2) assert(d.score[1] == 1000 and d.breaking[2] and not d.breaking[1] and saw(log, "breaking").team == 2, "breaking")
 	kill(s, "2a", "1a") run(s, d, log, 16) assert(s.f["2a"].dead and d.who["2a"].wait == 0, "nobody comes back while the team breaks")
 	local c = d.zones[3]
 	put(s, "2b", c.x, c.z) run(s, d, log, 4) assert(c.owner == 0 and not d.breaking[2] and saw(log, "rally").team == 2 and d.score[1] <= 900, "rally: " .. d.score[1])
@@ -100,13 +102,13 @@ T["respawn takes twelve seconds, fifteen after an execution"] = function()
 	local a, v = put(s, "1a", 0, 10, 0), put(s, "2b", 0, 4)
 	a.exec = { target = "2b", till = 1e9 } kill(s, "2b", "1a", "heavy") a.exec = { target = "2b", till = 1e9 }
 	assert(s:tryExecute(a), "execution") run(s, d, log, 12.5) assert(v.dead and v.executed, "still down") run(s, d, log, 2.8) assert(not v.dead, "back after fifteen")
-	assert(d.who["1a"].renown >= D.Gain.Kill * 2 + D.Gain.Execute, "renown for a finisher")
+	assert(d.who["1a"].renown == D.Gain.Kill * 2 + D.Gain.Zone, "renown for two, and for the middle taken meanwhile")
 end
 T["a fallen friend is helped up, a finished one is not"] = function()
 	local s, d, log = field()
 	local a, v = put(s, "1a", 0, 40, 0), put(s, "1b", 0, 36)
 	kill(s, "1b", "2a") run(s, d, log, 0.5) s:press("1a", "gb") run(s, d, log, 0.1) assert(a.st == S.Revive, "state " .. a.st)
-	run(s, d, log, 3.1) assert(not v.dead and v.hp == math.floor(v.maxHp / 2) and a.st == S.Idle and d.who["1b"].wait == nil and d.who["1a"].raised == 1, "revived")
+	run(s, d, log, 3.5) assert(v.dead, "four seconds") run(s, d, log, 0.6) assert(not v.dead and v.hp == math.floor(v.maxHp / 2) and a.st == S.Idle and d.who["1b"].wait == nil and d.who["1a"].raised == 1, "revived")
 	-- a blow breaks it, walking away ends it
 	run(s, d, log, 2) kill(s, "1b", "2a") run(s, d, log, 0.2) s:press("1a", "gb") run(s, d, log, 1) assert(a.st == S.Revive)
 	s:stagger(a, 0.4) run(s, d, log, 1) assert(v.dead and a.st == S.Idle) s:press("1a", "gb") run(s, d, log, 0.5) s:setMove("1a", 1, 0) run(s, d, log, 0.2) assert(a.st == S.Idle, "walked away") s:setMove("1a", 0, 0)
@@ -140,7 +142,7 @@ end
 T["a crowd cannot juggle one fighter"] = function()
 	local s = field()
 	local v = put(s, "1a", 0, 0, 0)
-	local function strike(id) local f = s.f[id] f.x, f.z = 0, 6 f.yaw, f.st, f.t, f.wind, f.done, f.move, f.dir = 0, S.Attack, 1, 1, false, f.hero.moves.H1, 1 local hp = v.hp s:resolve(f, v) return hp - v.hp end
+	local function strike(id) local f = s.f[id] f.x, f.z = 0, 6 f.yaw, f.st, f.t, f.wind, f.done, f.move, f.dir = 0, S.Attack, 1, 1, false, f.hero.moves.H1, 1 f.worth = f.move.d local hp = v.hp s:resolve(f, v) return hp - v.hp end
 	local one = strike("2a") local two = strike("2b") local three = strike("2c")
 	assert(one > 15 and math.abs(two / one - 0.75) < 0.05 and math.abs(three / one - 0.25) < 0.05, one .. " " .. two .. " " .. three)
 end
@@ -173,7 +175,7 @@ T["soldiers fight over the middle and fall to a swing"] = function()
 		s:press("1a", "light") run(s, d, log, 1.2)
 	end
 	seen = w.culled
-	assert(seen >= 10 and d.hold[1] - before == seen * D.Soldier and w.renown >= seen * D.Gain.Soldier, "cut down " .. seen)
+	assert(seen >= 10 and d.hold[1] - before >= seen * D.Soldier and w.renown >= seen * D.Gain.Soldier, "cut down " .. seen)
 	assert(d.zones[2].owner == 1, "the middle goes to the team that pushes")
 end
 T["renown opens feats, one after the other"] = function()
@@ -189,7 +191,7 @@ T["renown opens feats, one after the other"] = function()
 	assert(d:feat("1a", 2)) s:stagger(w.f, 0.3) run(s, d, log, 1) assert(w.f.shield == 0 and d:feat("1a", 2)) run(s, d, log, 1) assert(w.f.shield == 35, "iron skin")
 	run(s, d, log, 10.5) assert(w.f.shield == 0, "wears off")
 	-- roar
-	put(s, "1a", 0, 30, 0) local v = put(s, "2a", 0, 20) v.sta = 40 d:feat("1a", 3) run(s, d, log, 0.6) assert(v.sta < 6 and v.weakT > 0, "roar")
+	put(s, "1a", 0, 30, 0) local v = put(s, "2a", 0, 20) v.sta = 40 d:feat("1a", 3) run(s, d, log, 0.6) assert(v.sta < 10 and v.weakT > 0, "roar")
 	-- stones fall where the enemy stood, a moment later
 	s:lock("1a", "2a") run(s, d, log, 2) local h = v.hp d:feat("1a", 4) run(s, d, log, 1.5) assert(v.hp == h and saw(log, "feat", #log - 3), "a warning first") run(s, d, log, 1.8) assert(v.hp < h - 40 and v.st == S.Down, "stones " .. h - v.hp)
 	-- knife and passive help

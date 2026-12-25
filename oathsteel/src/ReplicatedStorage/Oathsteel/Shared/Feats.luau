@@ -1,6 +1,6 @@
 --!strict
--- OATHSTEEL: feats, the help a hero earns with renown during Dominion. Each kind of hero has a row of
--- four; renown opens them one after the other. What they do is written in Dominion.luau.
+-- OATHSTEEL: feats, the help a hero earns with renown in a big battle. Each kind of hero has a row of
+-- four; renown opens them one after the other. What they do is written in War.luau.
 local Feats = {}
 
 export type Kind = { En: string, note: string, cd: number?, passive: boolean?, r: number?, delay: number?, time: number?, ground: boolean? }

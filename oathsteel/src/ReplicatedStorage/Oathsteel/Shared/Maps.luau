@@ -1,6 +1,7 @@
 -- OATHSTEEL: the three battlefields. Every solid here is both a wall for the fight and a building on
 -- the screen: p names the piece that stands there. A big field is written once for one half and turned
 -- around the middle for the other, so neither side ever has the better ground.
+local Config = require(script.Parent.Config)
 local Maps = {}
 
 local pi = math.pi
@@ -33,6 +34,18 @@ local function turned(list, other)
 	return out
 end
 
+-- where the two of a pair start: { x, z of the first team, x, z of the second }; the other half swaps them
+local function couples(list)
+	local out = {}
+	for _, p in list do
+		out[#out + 1] = p
+		out[#out + 1] = { -p[3], -p[4], -p[1], -p[2] }
+	end
+	return out
+end
+
+-- What only some modes use lies next to the walls of the big field: pairs (Elimination), boosts (Elimination and
+-- Skirmish) and the shrines of the first team (Tribute; the offerings lie where Dominion has its zones).
 Maps.List = {
 	{
 		id = "Causeway", En = "THE CAUSEWAY", note = "A ring of old stone above a sea of fire", nation = "Crown", mood = "arena",
@@ -74,6 +87,9 @@ Maps.List = {
 				{ 0, 40 }, { -15, 24 }, { 13, 22 }, { -35, 25 }, { -18, 6 }, { -36, -9 }, { -20, -14 }, { -54, 22 }, { -53, -10 }, { -72, 12 }, { -76, 34 }, { -72, 48 }, { -72, -12 }, { -70, -34 },
 				{ 0, 14 }, { 0, 0 }, { 64, 26 }, { 92, 72 },
 			}),
+			pairs = couples({ { -72, 21, -72, 3 }, { 0, 49, 0, 31 } }),
+			boosts = turned({ { id = "Edge", x = 0, z = 0 }, { id = "Heal", x = -36, z = -9 }, { id = "Stout", x = -35, z = 25 }, { id = "Speed", x = -72, z = 48 } }),
+			shrines = { { id = "Edge", x = -12, z = 58 }, { id = "Wall", x = -38, z = 78.4 }, { id = "Sight", x = 37, z = 78.4 } },
 		},
 	},
 	{
@@ -109,6 +125,9 @@ Maps.List = {
 				{ -87, 72 }, { -87, 52 }, { -86, 36 }, { -66, 30 }, { -66, 12 }, { -50, 7 }, { -30, 7 }, { -66, -4 }, { -66, -22 }, { -67, -37 }, { -86, -8 }, { -50, -20 },
 				{ 0, 52 }, { -28, 27 }, { 0, 26 }, { 0, 0 }, { 32, 26 }, { 14, 60 }, { 33, 46 },
 			}),
+			pairs = couples({ { -66, 5, -66, -13 }, { 0, 53, 0, 35 } }),
+			boosts = turned({ { id = "Edge", x = 0, z = 0 }, { id = "Heal", x = -30, z = 7 }, { id = "Stout", x = -28, z = 27 }, { id = "Speed", x = -67, z = -37 } }),
+			shrines = { { id = "Edge", x = -9, z = 53 }, { id = "Wall", x = -29, z = 76.4 }, { id = "Sight", x = 29, z = 76.4 } },
 		},
 	},
 }
@@ -119,11 +138,22 @@ for i, m in Maps.List do
 	m.index = i
 end
 
--- the ground for a mode: the big field for Dominion, the small place for everything else
+-- the ground for a mode: the big field for every battle of four against four, the small place for everything else
+local altars = {}
 function Maps.ground(id, modeName)
 	local m = Maps.ById[id] or Maps.List[1]
-	if modeName == "Dominion" then return m.field end
-	return m.duel
+	if not Config.Big[modeName] then return m.duel end
+	if modeName ~= "Tribute" or not m.field then return m.field end
+	-- nobody walks through a shrine
+	if not altars[m.id] then
+		local g = table.clone(m.field)
+		g.solids = table.clone(g.solids)
+		for k = 1, -1, -2 do
+			for _, q in g.shrines do table.insert(g.solids, { p = "Shrine", x = q.x * k, z = q.z * k, r = 1.5, h = 4.5, a = k == 1 and 0 or pi }) end
+		end
+		altars[m.id] = g
+	end
+	return altars[m.id]
 end
 function Maps.fits(id, modeName)
 	return Maps.ById[id] ~= nil and Maps.ground(id, modeName) ~= nil

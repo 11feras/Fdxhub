@@ -5,6 +5,7 @@
 -- Solid terrain ends half a cell (2 studs) outside the box it was filled with, on every side; water does not.
 -- So all heights here are the heights that are seen, solid() lowers what it fills, and drops are cut wider.
 local Shared = script.Parent.Parent.Shared
+local Config = require(Shared.Config)
 local Maps = require(Shared.Maps)
 local Field = require(Shared.Field)
 local V3, CF, A = Vector3.new, CFrame.new, CFrame.Angles
@@ -100,7 +101,7 @@ end
 function Land.pillars(id, mode)
 	if id ~= "Moongarden" then return {} end
 	local rng, out = Random.new(33), {}
-	local big = mode == "Dominion"
+	local big = Config.Big[mode] ~= nil
 	for ring, q in big and { { 9, 172, 200, 90, 150 }, { 15, 215, 262, 130, 215 }, { 18, 275, 330, 170, 250 } } or { { 8, 104, 132, 34, 74 }, { 14, 150, 200, 70, 130 }, { 18, 225, 310, 120, 205 } } do
 		for i = 1, q[1] do
 			local a = (i + ring * 0.37) / q[1] * math.pi * 2 + rng:NextNumber(-0.1, 0.1)

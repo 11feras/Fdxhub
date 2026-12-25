@@ -21,15 +21,37 @@ Curtain.Tips = {
 	"Too hard or too easy? Open the menu with {menu} and change the bot strength at any time.",
 	"Attack from a side the enemy is not guarding: the shining blade shows their guard.",
 }
-Curtain.Front = {
+Curtain.Front = {}
+Curtain.Front.Dominion = {
 	"Stand in the ring of A or C until the colour is full. Then it earns points, twice as fast while you stay.",
-	"The middle zone B belongs to the soldiers. Every one you cut down is worth two points and a little renown.",
+	"The middle zone B belongs to the soldiers. Every one you cut down is worth a point and a little renown.",
 	"Hold two zones and the points come by themselves. Do not all run to the same place.",
 	"At 1000 points the other side BREAKS: whoever falls stays down. Finish them before they take a zone back.",
 	"A friend lies on the ground? Stand next to them and press {gb} to help them up.",
 	"An execution keeps the enemy away for longer, and nobody can help them up.",
 	"Zones, soldiers and fallen enemies give renown. Renown opens your four feats, one after another.",
 	"Two against one: point your guard to the side the red blade shows, whoever strikes.",
+}
+Curtain.Front.Skirmish = {
+	"A kill is worth 35 points, and up to 30 more when no friend stands next to you.",
+	"Stay alive: every further enemy you bring down without falling is worth more.",
+	"The captain with the gold band leads the soldiers. He takes a few blows and is worth 25 points.",
+	"Boosts lie in the field: press {gb} next to one. They make you stronger, harder to hurt, faster, or heal you.",
+	"At 1000 points the other side BREAKS and nobody of it comes back.",
+}
+Curtain.Front.Elimination = {
+	"You start in front of your own enemy. Whoever wins first helps the others.",
+	"Nobody comes back in this round, but a friend can help you up. Press {gb} next to them.",
+	"An execution keeps an enemy out for good: nobody can help them up.",
+	"The first boosts appear after 20 seconds. Press {gb} next to one to take it.",
+	"Outnumbered? Fill the gold shield with blocks and press {wrath}.",
+}
+Curtain.Front.Tribute = {
+	"Offerings appear after 30 seconds. Press {gb} to lift one, carry it home and press {gb} at a shrine.",
+	"Whoever carries an offering is slow and drops it at the first blow. Walk with your friend.",
+	"The shrine of wrath makes your team strong, the shrine of shields protects it, the shrine of eyes shows every enemy.",
+	"All three in your shrines starts the count. Guard them until it ends.",
+	"Robbing a shrine takes three seconds. Let a friend keep the guards busy.",
 }
 
 function Curtain.new()
@@ -100,7 +122,7 @@ function Curtain:versus(sides)
 	self.word = Ui.text({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.44, 134), Size = UDim2.new(0.9, 0, 0, 20), Text = "", FontFace = Ui.Bold, TextSize = 12, TextColor3 = C.dim, Parent = self.card })
 	local track = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.44, 160), Size = UDim2.fromOffset(220, 3), BackgroundColor3 = C.line, ClipsDescendants = true, Parent = self.card })
 	self.glint = new("Frame", { Position = UDim2.fromScale(-0.3, 0), Size = UDim2.fromScale(0.3, 1), BackgroundColor3 = C.gold, Parent = track })
-	local tips = sides.dominion and Curtain.Front or Curtain.Tips
+	local tips = Curtain.Front[sides.mode] or Curtain.Tips
 	self.tip = self.tip % #tips + 1
 	Ui.text({ AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -40), Size = UDim2.new(0.86, 0, 0, 56), Text = Glyph.text(tips[self.tip]), RichText = true, TextSize = 18, TextColor3 = C.text, Parent = self.card })
 end

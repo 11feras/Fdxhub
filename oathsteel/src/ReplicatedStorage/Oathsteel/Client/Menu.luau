@@ -256,15 +256,15 @@ local PAGES = {}
 function PAGES.Play(self, p)
 	local fresh = not self.prof.trained and self.prof.wins + self.prof.losses == 0
 	if fresh then
-		local b = Ui.button({ Size = UDim2.new(1, 0, 0, 66), text = "NEW HERE? LEARN TO FIGHT", sub = "Two minutes, one button at a time", key = "learn", LayoutOrder = 1, Parent = p, onClick = function() self:lesson() end })
+		local b = Ui.button({ Size = UDim2.new(1, 0, 0, 66), text = "NEW HERE? LEARN TO FIGHT", sub = "Two minutes, one button at a time", key = "learn", LayoutOrder = -6, Parent = p, onClick = function() self:lesson() end })
 		b:SetAttribute("Rest", C.green:Lerp(C.ink, 0.45))
 		b.BackgroundColor3 = b:GetAttribute("Rest")
 	end
-	head(p, "MODE", 2)
-	for r, pair in { { "Dominion", "Duel" }, { "Brawl", "Arena" } } do
+	head(p, "MODE", -5)
+	for r, pair in { { "Dominion", "Tribute" }, { "Skirmish", "Elimination" }, { "Duel", "Brawl" }, { "Arena" } } do
 		local list = {}
 		for i, id in pair do list[i] = { id, Config.Modes[id].En } end
-		self:choice(p, 44, 2 + r, list, self.sel.mode, function(id) self.sel.mode = id self:refresh() end)
+		self:choice(p, 44, r - 5, list, self.sel.mode, function(id) self.sel.mode = id self:refresh() end)
 	end
 	para(p, Config.Modes[self.sel.mode].note .. ".", 5, C.dim, 13)
 	if self.sel.mode == "Arena" then return self:training(p) end
@@ -283,7 +283,7 @@ function PAGES.Play(self, p)
 	end
 	head(p, "YOUR HERO", 13)
 	self:warrior(p, 14, self.sel.hero, self.sel.skin, "hero", function() self:cast("hero") end)
-	if self.sel.mode == "Dominion" then
+	if Config.Big[self.sel.mode] then
 		-- what this hero brings to the big battle
 		head(p, "THEIR FEATS", 18)
 		for n, name in Feats.of(self.sel.hero) do
@@ -357,9 +357,15 @@ function PAGES.Learn(self, p)
 	head(p, "STRONGER STRIKES", 9)
 	para(p, "FIRE STRIKE • Tap {light}, release it, then press {heavy} during the first swing. Parry or sidestep the burning strike.\n\n{special} is a strike that only your hero has.\n\nDEFLECT, for most heroes: dodge with {dodge} towards the side the blow comes from, just before it lands. Then press {light} to strike back.\n\nZONE • Use {zone} to strike all around you.\n\nNo time to read the side? Hold {full}: it covers all three while stamina lasts.\n\nGET AWAY • Press {dodge} twice with {move} pulled back to roll out of reach. It costs much stamina.\n\nREVENGE • Alone against several enemies, a gold shield fills next to your health. When it is full, press {wrath}: you are armoured, stronger, and every blow is parried for a moment.", 10, C.text, 14)
 	head(p, "DOMINION 4v4", 11)
-	para(p, "Three zones: A, B and C. Stand in a ring until its colour is full.\n\nA and C earn points while they are yours. In B two armies meet: every soldier you cut down is worth " .. Config.Dominion.Soldier .. " points.\n\nAt " .. Config.Dominion.Goal .. " points the other side BREAKS and nobody of them comes back. They rally by taking a zone.\n\nPress {gb} next to a fallen friend to help them up.\n\nRenown opens four feats. Call them with {feat1}, {feat2}, {feat3} and {feat4}.", 12, C.text, 14)
-	head(p, "ALL BUTTONS", 13)
-	Pause.list(p, { LayoutOrder = 14 }, self.inner, 42, 2)
+	para(p, "Three zones: A, B and C. Stand in a ring until its colour is full.\n\nEvery zone earns points while it is yours, A and C more while one of you stays there. In B two armies meet: every soldier you cut down is worth " .. Config.Dominion.Soldier .. " point.\n\nAt " .. Config.Dominion.Goal .. " points the other side BREAKS and nobody of them comes back. They rally by taking a zone.\n\nPress {gb} next to a fallen friend to help them up.\n\nRenown opens four feats. Call them with {feat1}, {feat2}, {feat3} and {feat4}.", 12, C.text, 14)
+	head(p, "SKIRMISH 4v4", 13)
+	para(p, "Every fallen enemy is worth " .. Config.Skirmish.Kill .. " points, more when you fight alone and more for every one you bring down without falling yourself. Captains with a gold band are worth " .. Config.Skirmish.Captain .. ".\n\nAt " .. Config.Skirmish.Goal .. " points the other side breaks for good.\n\nBOOSTS • Press {gb} next to one: stronger blows, less damage, speed or health.", 14, C.text, 14)
+	head(p, "ELIMINATION 4v4", 15)
+	para(p, "Four duels start at once and nobody comes back. Win yours and help the others. Only a friend can help you up, and after an execution nobody can.\n\nThe last team standing wins the round. Three rounds win.", 16, C.text, 14)
+	head(p, "TRIBUTE 4v4", 17)
+	para(p, "Three offerings appear in the field. Lift one with {gb}, carry it to one of your shrines and press {gb} again. One blow and you drop it.\n\nEach shrine helps your whole team: wrath, shields, or eyes that see every enemy.\n\nAll three in your shrines starts a count. If nobody robs one before it ends, you win.", 18, C.text, 14)
+	head(p, "ALL BUTTONS", 19)
+	Pause.list(p, { LayoutOrder = 20 }, self.inner, 42, 2)
 end
 function PAGES.Settings(self, p)
 	local s = self.set

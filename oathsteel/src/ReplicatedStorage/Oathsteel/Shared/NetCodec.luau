@@ -1,10 +1,10 @@
 --!strict
--- OATHSTEEL: compact snapshots. 25 bytes per fighter, so a full 4v4 with its zones and soldiers stays
--- far below the 1000 byte limit of an UnreliableRemoteEvent.
+-- OATHSTEEL: compact snapshots. 25 bytes per fighter, so a full 4v4 with everything that lies on the field and its
+-- soldiers stays far below the 1000 byte limit of an UnreliableRemoteEvent.
 local NetCodec = {}
 
 local HEAD, ROW = 7, 25
-local ZONES, SEAT, MAN = 11, 3, 5 -- Dominion: points and zones, then per seat, then per soldier
+local BIG, THING, PLACE, NUMBER, SEAT, MAN = 6, 2, 4, 2, 4, 5 -- a big battle: points, then per thing (and its place if it moves), per number, per seat, per soldier
 local pi = math.pi
 
 export type Row = {
@@ -15,10 +15,11 @@ export type Row = {
 	fell: boolean, shield: number, haste: boolean, weak: boolean, bold: boolean, safe: boolean, mending: boolean, executed: boolean, caught: boolean,
 }
 export type Man = { id: number, team: number, x: number, z: number, yaw: number, st: number }
+export type Thing = { owner: number, cap: number, contested: boolean, boosted: boolean, gone: boolean, num: number, x: number?, z: number? }
 export type Field = {
-	score: { number }, breaking: { boolean }, zones: { { owner: number, cap: number, contested: boolean, boosted: boolean } },
+	score: { number }, breaking: { boolean }, things: { Thing }, extra: { number },
 	wait: { number }, -- seconds until a seat comes back; 0 = standing
-	renown: { number }, men: { Man }?,
+	renown: { number }, edge: { boolean }, stout: { boolean }, load: { boolean }, seen: { boolean }, men: { Man }?,
 }
 
 local function flag(v: any, bit: number): number
@@ -31,21 +32,29 @@ end
 local function signed(n: number): number
 	return math.clamp(math.floor(n + 0.5), -127, 127)
 end
+local function place(n: number): number
+	return math.clamp(math.floor(n * 100 + 0.5), -32768, 32767)
+end
 
--- fighters: array of sim fighters in slot order; slots: id -> slot; dom: the Dominion rules, if they
--- run; men: with its soldiers
+-- fighters: array of sim fighters in slot order; slots: id -> slot; dom: the rules of a big battle, if one is
+-- fought; men: with its soldiers
 function NetCodec.pack(sim: any, fighters: { any }, slots: { [any]: number }, time: number, dom: any?, men: boolean?): buffer
 	local size = HEAD + ROW * #fighters
 	local list = if dom and men then dom.soldiers else nil
-	local b = buffer.create(size + (if dom then ZONES + SEAT * #fighters + 1 + (if list then MAN * #list else 0) else 0))
+	local more = 0
+	if dom then
+		more = BIG + THING * #dom.things + NUMBER * #dom.extra + SEAT * #fighters + 1 + (if list then MAN * #list else 0)
+		for _, t in dom.things do if t.moves then more += PLACE end end
+	end
+	local b = buffer.create(size + more)
 	buffer.writeu8(b, 5, if dom then 1 else 0)
 	buffer.writef32(b, 0, time)
 	buffer.writeu8(b, 4, #fighters)
 	for i, f in fighters do
 		local o = HEAD + (i - 1) * ROW
 		buffer.writeu8(b, o, slots[f.id])
-		buffer.writei16(b, o + 1, math.clamp(math.floor(f.x * 100 + 0.5), -32768, 32767))
-		buffer.writei16(b, o + 3, math.clamp(math.floor(f.z * 100 + 0.5), -32768, 32767))
+		buffer.writei16(b, o + 1, place(f.x))
+		buffer.writei16(b, o + 3, place(f.z))
 		buffer.writei16(b, o + 5, math.floor(f.yaw / pi * 32000))
 		buffer.writeu8(b, o + 7, u8(f.hp))
 		buffer.writeu8(b, o + 8, u8(f.sta))
@@ -73,16 +82,27 @@ function NetCodec.pack(sim: any, fighters: { any }, slots: { [any]: number }, ti
 		buffer.writeu16(b, o, math.clamp(dom.score[1], 0, 65535))
 		buffer.writeu16(b, o + 2, math.clamp(dom.score[2], 0, 65535))
 		buffer.writeu8(b, o + 4, flag(dom.breaking[1], 1) + flag(dom.breaking[2], 2))
-		for i = 1, 3 do
-			local z = dom.zones[i]
-			buffer.writeu8(b, o + 3 + i * 2, z.owner + flag(z.contested, 4) + flag(z.boosted, 8))
-			buffer.writei8(b, o + 4 + i * 2, signed(z.cap * 100))
+		buffer.writeu8(b, o + 5, #dom.things + #dom.extra * 32)
+		o += BIG
+		for _, t in dom.things do
+			buffer.writeu8(b, o, t.owner + flag(t.contested, 4) + flag(t.boosted, 8) + flag(t.gone, 16) + flag(t.moves, 32) + flag(t.hands, 64))
+			buffer.writei8(b, o + 1, if t.hands then slots[t.hands.id] else signed(t.cap * 100))
+			o += THING
+			if t.moves then
+				buffer.writei16(b, o, place(t.x))
+				buffer.writei16(b, o + 2, place(t.z))
+				o += PLACE
+			end
 		end
-		o += ZONES
-		for i, f in fighters do
+		for _, n in dom.extra do
+			buffer.writeu16(b, o, math.clamp(math.floor(n + 0.5), 0, 65535))
+			o += NUMBER
+		end
+		for _, f in fighters do
 			local w = dom.who[f.id]
 			buffer.writeu8(b, o, if w.wait then math.clamp(math.ceil(w.wait), 1, 255) else 0)
 			buffer.writeu16(b, o + 1, math.clamp(math.floor(w.renown), 0, 65535))
+			buffer.writeu8(b, o + 3, flag(f.edgeT > 0, 1) + flag(f.stoutT > 0, 2) + flag(f.load, 4) + flag(dom:seen(w), 8))
 			o += SEAT
 		end
 		buffer.writeu8(b, o, if list then #list else 255)
@@ -90,7 +110,7 @@ function NetCodec.pack(sim: any, fighters: { any }, slots: { [any]: number }, ti
 		for _, s in list or {} do
 			buffer.writeu8(b, o, s.id)
 			buffer.writei8(b, o + 1, signed(s.x * 5))
-			buffer.writei16(b, o + 2, math.clamp(math.floor(s.z * 100 + 0.5), -32768, 32767))
+			buffer.writei16(b, o + 2, place(s.z))
 			buffer.writeu8(b, o + 4, flag(s.team == 2, 1) + s.st * 2 + math.floor(s.yaw / pi * 16 + 0.5) % 32 * 8)
 			o += MAN
 		end
@@ -98,19 +118,36 @@ function NetCodec.pack(sim: any, fighters: { any }, slots: { [any]: number }, ti
 	return b
 end
 
-local function unpackField(b: buffer, o: number, n: number): Field
-	local fl = buffer.readu8(b, o + 4)
+local function unpackField(b: buffer, o: number, n: number): Field?
+	local fl, counts = buffer.readu8(b, o + 4), buffer.readu8(b, o + 5)
 	local f: Field = {
 		score = { buffer.readu16(b, o), buffer.readu16(b, o + 2) }, breaking = { bit32.band(fl, 1) > 0, bit32.band(fl, 2) > 0 },
-		zones = {}, wait = {}, renown = {}, men = nil,
+		things = {}, extra = {}, wait = {}, renown = {}, edge = {}, stout = {}, load = {}, seen = {}, men = nil,
 	}
-	for i = 1, 3 do
-		local z = buffer.readu8(b, o + 3 + i * 2)
-		f.zones[i] = { owner = z % 4, contested = bit32.band(z, 4) > 0, boosted = bit32.band(z, 8) > 0, cap = buffer.readi8(b, o + 4 + i * 2) / 100 }
+	local size = buffer.len(b)
+	o += BIG
+	for i = 1, counts % 32 do
+		if size < o + THING + PLACE then return nil end
+		local s, v = buffer.readu8(b, o), buffer.readi8(b, o + 1)
+		local held = bit32.band(s, 64) > 0
+		local t: Thing = { owner = s % 4, contested = bit32.band(s, 4) > 0, boosted = bit32.band(s, 8) > 0, gone = bit32.band(s, 16) > 0, cap = if held then 0 else v / 100, num = if held then v else 0 }
+		o += THING
+		if bit32.band(s, 32) > 0 then
+			t.x, t.z = buffer.readi16(b, o) / 100, buffer.readi16(b, o + 2) / 100
+			o += PLACE
+		end
+		f.things[i] = t
 	end
-	o += ZONES
+	local numbers = counts // 32
+	if size < o + NUMBER * numbers + SEAT * n + 1 then return nil end
+	for i = 1, numbers do
+		f.extra[i] = buffer.readu16(b, o)
+		o += NUMBER
+	end
 	for i = 1, n do
+		local s = buffer.readu8(b, o + 3)
 		f.wait[i], f.renown[i] = buffer.readu8(b, o), buffer.readu16(b, o + 1)
+		f.edge[i], f.stout[i], f.load[i], f.seen[i] = bit32.band(s, 1) > 0, bit32.band(s, 2) > 0, bit32.band(s, 4) > 0, bit32.band(s, 8) > 0
 		o += SEAT
 	end
 	local count = buffer.readu8(b, o)
@@ -175,7 +212,7 @@ function NetCodec.unpack(b: buffer): (number, { Row }, Field?)
 		rows[i] = row
 	end
 	local field, o = nil :: Field?, HEAD + ROW * n
-	if buffer.readu8(b, 5) == 1 and buffer.len(b) >= o + ZONES + SEAT * n + 1 then field = unpackField(b, o, n) end
+	if buffer.readu8(b, 5) == 1 and buffer.len(b) >= o + BIG + SEAT * n + 1 then field = unpackField(b, o, n) end
 	return buffer.readf32(b, 0), rows, field
 end
 

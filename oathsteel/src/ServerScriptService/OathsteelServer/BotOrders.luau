@@ -1,21 +1,20 @@
--- OATHSTEEL: what bots want in Dominion. One captain per team sends its bots to the zones that need
--- them; each bot then walks there, cuts through soldiers, helps friends up, uses its feats and stops to
--- fight whoever gets in the way. The fighting itself stays in BotBrain.
+-- OATHSTEEL: what bots want in a big battle. The rules of the mode name the jobs of a team; one captain per team gives
+-- every bot one of them. Each bot then walks there, cuts through soldiers, helps friends up, picks things up, uses its
+-- feats and stops to fight whoever gets in the way. The fighting itself stays in BotBrain.
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Oathsteel"):WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Feats = require(Shared.Feats)
+local War = require(Shared.War)
 
-local S, C, D = Config.State, Config.Combat, Config.Dominion
+local S, C = Config.State, Config.Combat
 local sqrt, max, min, abs = math.sqrt, math.max, math.min, math.abs
 
 local Orders = {}
 Orders.__index = Orders
 
--- own: nobody is asked to go where a person of the team already stands
+-- jobs: what each bot is doing, a job as War:wants lists them; keep: the ways into places that never move
 function Orders.new(dom, team)
-	local self = setmetatable({ dom = dom, sim = dom.sim, field = dom.sim.field, team = team, think = 0.2, jobs = {}, keep = {}, bots = {} }, Orders)
-	for i, z in dom.zones do self.keep[i] = self.field:near(z.x, z.z) end
-	return self
+	return setmetatable({ dom = dom, sim = dom.sim, field = dom.sim.field, team = team, think = 0.2, jobs = {}, keep = {}, bots = {} }, Orders)
 end
 function Orders:enlist(bot)
 	bot.orders = self
@@ -26,46 +25,50 @@ end
 local function gap(a, b) return sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2) end
 
 ---------------------------------------------------------------- the captain
+-- what a job is still worth when so many are already on it
+local CROWD = { hold = { 0.5, 0.2 }, take = { 0.12, 0.05 }, hunt = { 0.8, 0.45 } }
+function Orders:doors(job)
+	if job.moves then return self.field:near(job.x, job.z) end
+	self.keep[job.id] = self.keep[job.id] or self.field:near(job.x, job.z)
+	return self.keep[job.id]
+end
 function Orders:step(dt)
 	self.think = self.think - dt
+	if self.turn ~= self.dom.turn then self.turn, self.think = self.dom.turn, min(self.think, 0.2) end
 	if self.think > 0 then return end
 	self.think = 1.3
-	local dom, sim, mine, theirs = self.dom, self.sim, self.team, 3 - self.team
+	local dom, sim, mine = self.dom, self.sim, self.team
 	local free = {}
 	for _, b in self.bots do
 		local f = sim.f[b.id]
 		if f and not f.dead then free[#free + 1] = { b = b, f = f } end
 	end
-	-- how much every zone is worth a visit right now
-	local want, crowd = {}, {}
-	for i, z in dom.zones do
-		local foes, people = 0, 0
+	local list, crowd = dom:wants(mine), {}
+	for i, j in list do
+		-- nobody is asked to go where a person of the team already is
+		local people = 0
 		for _, w in dom.order do
-			if not w.f.dead then
-				local d = gap(w.f, z)
-				if w.team == theirs and d < z.r + 12 then foes = foes + 1 end
-				if w.team == mine and d < z.r and not self:isBot(w.id) then people = people + 1 end
-			end
+			if w.team == mine and not w.f.dead and gap(w.f, j) < (j.act == "hold" and j.r or 14) and not self:isBot(w.id) then people = people + 1 end
 		end
-		local v = z.owner == mine and (foes > 0 and 15 or z.mid and 3 or 6) or z.owner == theirs and 13 or 14
-		if z.by == theirs or z.contested and z.owner == mine then v = v + 4 end
-		if z.mid then v = v - 2 end
-		if dom.breaking[mine] and z.owner ~= mine then v = v + 12 end
-		want[i], crowd[i] = v, people + (foes >= 2 and -1 or 0)
+		crowd[i] = people + (j.crowd or 0)
+		j.doors = self:doors(j)
 	end
-	-- the nearest bot takes the most urgent zone; every further one is worth less there
-	while #free > 0 do
-		local best, bi, bz = -math.huge, nil, nil
+	-- the nearest bot takes the most urgent job; every further one is worth less there
+	while #free > 0 and #list > 0 do
+		local best, bi, bz = -math.huge, 1, 1
 		for k, e in free do
-			for i, z in dom.zones do
-				local _, _, far = self.field:way(e.f.x, e.f.z, z.x, z.z, self.keep[i])
-				local n = crowd[i]
-				local v = want[i] * (n <= 0 and 1 or n == 1 and 0.5 or 0.2) - far / 17.5 + (self.jobs[e.b.id] == i and 1.6 or 0)
-				if v > best then best, bi, bz = v, k, i end
+			local last = self.jobs[e.b.id]
+			for i, j in list do
+				if not j.only or j.only == e.b.id then
+					local _, _, far = self.field:way(e.f.x, e.f.z, j.x, j.z, j.doors)
+					local n = crowd[i]
+					local v = j.v * (n <= 0 and 1 or CROWD[j.act][n] or CROWD[j.act][2]) - far / 17.5 + (last and last.id == j.id and 1.6 or 0)
+					if v > best then best, bi, bz = v, k, i end
+				end
 			end
 		end
 		local e = table.remove(free, bi)
-		self.jobs[e.b.id] = bz
+		self.jobs[e.b.id] = list[bz]
 		crowd[bz] = crowd[bz] + 1
 	end
 end
@@ -79,6 +82,7 @@ end
 function Orders:foe(bot, me)
 	local sim, best, bd, score = self.sim, nil, nil, math.huge
 	local side = bot.side
+	local eager = self.dom.mid and 15 or 24 -- where heroes are the only goal, one is worth stopping for from further away
 	local foes, friends = 0, 1
 	for _, w in self.dom.order do
 		local f = w.f
@@ -89,8 +93,9 @@ function Orders:foe(bot, me)
 			elseif d < 34 and sim:sees(me, f) then
 				if d < 20 then foes = foes + 1 end
 				-- somebody on the way is only worth stopping for when close; an attacker always is
-				local reach = (f.target == me.id and 22 or 15) + (me.target == f.id and 8 or 0)
+				local reach = (f.target == me.id and 22 or eager) + (me.target == f.id and 8 or 0)
 				if self.dom.breaking[f.team] then reach = 34 end
+				if me.load then reach = 9 end -- whoever carries something runs as long as he can
 				local s = d - (f.target == me.id and 6 or 0) - (me.target == f.id and 5 or 0)
 				if d < reach and s < score then best, bd, score = f, d, s end
 			end
@@ -170,7 +175,7 @@ function Orders:help(bot, me, foe, d)
 	side.featT = bot.rng:NextNumber(1.2, 2.6)
 	if not bot:chance(0.12 * bot.level) then return end
 	local w = self.dom.who[bot.id]
-	local job = self.dom.zones[self.jobs[bot.id] or 2]
+	local job = self.jobs[bot.id]
 	for n = w.level, 1, -1 do
 		local kind = w.feats[n]
 		if not Feats.Kinds[kind].passive and self.dom.time >= w.ready[n] then
@@ -192,26 +197,23 @@ end
 function Orders:travel(bot, me)
 	local sim, dom, side = self.sim, self.dom, bot.side
 	if me.target then sim:lock(bot.id, nil) end
-	if me.st == S.Revive then
+	if me.st == S.Revive or me.st == S.Take then
 		sim:setMove(bot.id, 0, 0, false)
 		return
 	end
 	self:help(bot, me, nil, 99)
 
-	-- running for the life: to the nearest own zone, or home
-	local zone = self.jobs[bot.id] or 2
-	if (side.flee or 0) > 0 or me.hp < me.maxHp * 0.3 and (side.foes or 0) == 0 and bot.level >= 3 then
-		local best, bd = nil, math.huge
-		for i, z in dom.zones do
-			if z.owner == me.team and not z.contested and gap(me, z) < bd then best, bd = i, gap(me, z) end
-		end
-		if best then zone = best
+	-- running for the life: to a place that heals, or home
+	local job = self.jobs[bot.id]
+	if (side.flee or 0) > 0 or me.hp < me.maxHp * 0.3 and (side.foes or 0) == 0 and bot.level >= 3 and not me.load then
+		local safe = dom:refuge(dom.who[bot.id])
+		if safe then job = safe
 		elseif (side.flee or 0) > 0 then
-			local s = dom.ground.spawns[1]
-			self:go(bot, me, s[1] * (me.team == 1 and 1 or -1), s[2] * (me.team == 1 and 1 or -1), nil, 6)
+			local s, k = dom.ground.spawns[1], me.team == 1 and 1 or -1
+			self:go(bot, me, s[1] * k, s[2] * k, nil, 6)
 			return
 		end
-	else
+	elseif not me.load then
 		local v, d = self:friend(me)
 		if v then
 			if self:go(bot, me, v.x, v.z, nil, 4.6) or d < 5.4 then
@@ -221,10 +223,15 @@ function Orders:travel(bot, me)
 			return
 		end
 	end
+	if not job then
+		sim:setMove(bot.id, 0, 0, false)
+		return
+	end
 
 	-- soldiers in reach are points on the way
-	local s, sd = self:soldier(me, dom.zones[zone].mid and 26 or 10)
-	if s and me.st == S.Idle or s and me.st == S.Attack then
+	local s, sd
+	if not me.load then s, sd = self:soldier(me, job.mid and 26 or 10) end
+	if s and (me.st == S.Idle or me.st == S.Attack) then
 		local dx, dz = (s.x - me.x) / max(sd, 0.01), (s.z - me.z) / max(sd, 0.01)
 		local facing = abs(sim.wrap(sim.bearing(me, s) - me.yaw))
 		sim:setMove(bot.id, dx, dz, sd > 14)
@@ -236,19 +243,36 @@ function Orders:travel(bot, me)
 		return
 	end
 
-	-- the zone: walk in, then keep moving a little so nobody stands like a post
-	local z = dom.zones[zone]
-	side.spotT = (side.spotT or 0) - Config.Tick
-	if side.zone ~= zone or side.spotT <= 0 then
-		side.zone, side.spotT = zone, bot.rng:NextNumber(3, 6)
-		local a, r = bot.rng:NextNumber(0, math.pi * 2), z.r * bot.rng:NextNumber(0.15, 0.65)
-		side.sx, side.sz = z.x + math.cos(a) * r, z.z + math.sin(a) * r
+	if job.act == "hunt" then
+		local o = sim.f[job.on]
+		if not o.dead then self:go(bot, me, o.x, o.z, nil, 4) else sim:setMove(bot.id, 0, 0, false) end
+		return
 	end
-	if gap(me, z) > z.r + 4 then self:go(bot, me, z.x, z.z, self.keep[zone], 2)
+	-- something to pick up, to rob or to lay down
+	local t = job.act == "take" and dom.things[job.n]
+	if t and War.grip(dom.D, t, me.team, me.load) then
+		if sim.reach(me) == job.n then
+			sim:setMove(bot.id, 0, 0, false)
+			if me.st == S.Idle then sim:press(bot.id, "gb") end
+		else
+			self:go(bot, me, job.x, job.z, not job.moves and job.doors or nil, 0.8)
+		end
+		return
+	end
+
+	-- a place to hold: walk in, then keep moving a little so nobody stands like a post
+	side.spotT = (side.spotT or 0) - Config.Tick
+	if side.zone ~= job.id or side.spotT <= 0 then
+		side.zone, side.spotT = job.id, bot.rng:NextNumber(3, 6)
+		local a, r = bot.rng:NextNumber(0, math.pi * 2), job.r * bot.rng:NextNumber(0.15, 0.65)
+		side.sx, side.sz = math.cos(a) * r, math.sin(a) * r
+	end
+	if gap(me, job) > job.r + 4 then self:go(bot, me, job.x, job.z, not job.moves and job.doors or nil, 2)
 	else
-		local d = sqrt((side.sx - me.x) ^ 2 + (side.sz - me.z) ^ 2)
+		local dx, dz = job.x + side.sx - me.x, job.z + side.sz - me.z
+		local d = sqrt(dx * dx + dz * dz)
 		local k = min(1, d / 6) * (d > 1.2 and 0.7 or 0)
-		sim:setMove(bot.id, (side.sx - me.x) / max(d, 0.01) * k, (side.sz - me.z) / max(d, 0.01) * k, false)
+		sim:setMove(bot.id, dx / max(d, 0.01) * k, dz / max(d, 0.01) * k, false)
 	end
 end
 

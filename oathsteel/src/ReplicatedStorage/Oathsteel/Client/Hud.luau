@@ -72,9 +72,9 @@ function Hud:layout()
 	local w, h = self.layer.w, self.layer.h
 	local thumbs = self.device == "touch"
 	self.menuButton.Visible = thumbs
-	-- in Dominion the points take the middle, and the clock hangs under the zones
-	self.top.Position = UDim2.new(0.5, 0, 0, self.dominion and (thumbs and self.layer.top + 45 or 53) or 12)
-	self.clock.TextSize = self.dominion and 17 or 34
+	-- in a big battle the points take the middle, and the clock hangs under the zones
+	self.top.Position = UDim2.new(0.5, 0, 0, self.war and (thumbs and self.layer.top + 45 or 53) or 12)
+	self.clock.TextSize = self.war and 17 or 34
 	self.menuButton.Position = UDim2.new(1, -14, 0, self.layer.top + 6)
 	self.cueBox.Position = thumbs and (w < 780 and UDim2.fromOffset(160 + (w - 430) / 2, h - 179) or UDim2.fromOffset(255 + (w - 700) * 0.545, h * 0.77)) or UDim2.new(0.5, 0, 0, h * 0.74)
 	local dw = math.min(500, w - 40)
@@ -140,10 +140,10 @@ function Hud:begin(roster, you, mode)
 	self.pops, self.broke, self.roster, self.you = {}, {}, roster, you
 	self.plates = Plates.new(self.root, roster, you, self.wide)
 	self.myTeam = roster[you].team
-	self.dominion = mode == "Dominion"
+	self.war = Config.Big[mode] ~= nil
 	self:layout()
 	local training, story = mode == "Training" or mode == "Arena", mode == "Story"
-	self.single = training or story or self.dominion
+	self.single = training or story or self.war
 	for team = 1, 2 do for _, p in self.pips[team] do p.Visible = not self.single end end
 	self.drillBox.Visible, self.lastDrill = false, nil
 	self:score({ 0, 0 }, 1)
@@ -259,13 +259,14 @@ local function advice(self, d, me, foe, a)
 	if me.st == S.Held and not me.caught and me.t <= B.BreakWindow + B.Ease + 0.05 then return "break", "BREAK FREE!", C.red, { "gb" } end
 	if d.finish then return "finish", "FINISH • MAIN / ALT", C.gold, { "heavy", "light" } end
 	if me.st == S.Holding then return "holding", "HIT OR THROW", C.gold, { "heavy", "gb" } end
-	if me.st == S.Dead or me.st == S.Executed then return d.mates and not self.dominion and "dead" or nil, "YOUR ALLY FIGHTS ON", C.text end
+	if me.st == S.Dead or me.st == S.Executed then return d.mates and not self.war and "dead" or nil, "YOUR ALLY FIGHTS ON", C.text end
 	if a.outside and (a.body or d.side.ub) then return "sidestep", "DODGE!", C.orange, { "dodge" } end
 	if a.outside then return "side" .. a.threat .. (a.now and "!" or ""), a.now and "PARRY NOW!" or "ATTACK FROM THE SIDE", a.now and C.white or C.red, { a.now and "heavy" or "guard" } end
 	if d.help and not (foe and d.close) then return "help" .. d.help, "HELP " .. d.help .. " UP", C.green, { "gb" } end
+	if d.take and not (foe and d.close) then return "take" .. d.take, d.take, C.gold, { "gb" } end
 	if not foe then
 		if d.lonely then return nil end
-		if d.unlocked then return "lock", self.device == "pad" and d.hold and "HOLD TO FACE THE ENEMY" or "LOCK ON TO THE ENEMY", C.gold, { "lock" } end
+		if d.unlocked and me.st ~= S.Take then return "lock", self.device == "pad" and d.hold and "HOLD TO FACE THE ENEMY" or "LOCK ON TO THE ENEMY", C.gold, { "lock" } end
 		return nil
 	end
 	if not self.hints then return nil end
@@ -289,7 +290,7 @@ end
 -- d: rows, foe (slot), project(worldPos) -> Vector2? in layout units, posOf(slot) -> Vector3, left (seconds),
 -- cine, over, low, lead, finish (an execution is offered), unlocked, hold, mates, near(slot) (false: too far for a
 -- bar over the head), side (the blow of somebody we do not face: { dir, rest, u }), help (name of a fallen friend in
--- reach), close (the enemy we face stands near), lonely (nobody is there to be faced), struck(slot) (we stand in the
+-- reach), take (what lies here and can be taken), close (the enemy we face stands near), lonely (nobody is there to be faced), struck(slot) (we stand in the
 -- way of the blow this fighter has begun)
 function Hud:update(dt, d)
 	self.t = self.t + dt
@@ -302,7 +303,7 @@ function Hud:update(dt, d)
 		local late = d.left ~= nil and left <= 10 and left > 0 and not d.over
 		self.clock.TextColor3 = late and C.red or C.text
 		if late then
-			local size = self.dominion and 17 or 34
+			local size = self.war and 17 or 34
 			self.clock.TextSize = size * 1.3
 			Ui.tween(self.clock, 0.4, { TextSize = size })
 			if self.onTick then self.onTick(left) end
@@ -315,7 +316,7 @@ function Hud:update(dt, d)
 	local quiet = d.cine or d.over
 	self.menuButton.Visible = not quiet and self.device == "touch"
 	self.strip.Visible = not quiet
-	self.top.Visible = not (quiet and self.dominion)
+	self.top.Visible = not (quiet and self.war)
 	local foe = d.foe and d.rows[d.foe]
 	local function down(r) return r.st == S.Dead or r.st == S.Executed end
 	self.plates:update(dt, {

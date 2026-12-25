@@ -376,6 +376,15 @@ function Animator:reactionKeys(st, s)
 		local kneel = pose(g, { y = -1.62, h = V3(-8, 0, 0), c = V3(-34, -18, 0), n = V3(-18, 10, 0), w = W(1.25, 2.1, -0.4, 0.25, 0.9, 0.2), l = lh(-0.35, 1.7, -1.7, 0, 20), off = 0, fl = V3(-0.45, 0, -1.0), fr = V3(0.5, 0.1, 1.15) })
 		local pull = pose(kneel, { c = V3(-20, -26, 0), l = lh(-0.45, 2.3, -1.4, 0, 30), y = -1.45 })
 		return { { 0.28, kneel, "out" }, { L * 0.4, pose(kneel, { c = V3(-38, -14, 0) }), "io" }, { L * 0.62, pull, "io" }, { L * 0.82, kneel, "io" }, { L - 0.2, pull, "in" }, { L, g, "io" } }
+	elseif st == S.Take then
+		-- down on one knee, both hands at the thing, and up with it at the end
+		local kneel = pose(g, { y = -1.5, h = V3(-10, 0, 0), c = V3(-32, 10, 0), n = V3(-8, 0, 0), w = W(1.05, 2.0, -0.9, 0.3, -0.35, -0.85), l = lh(-0.45, 2.6, -1.7, 0, 20), off = 0, fl = V3(-0.45, 0, -1.0), fr = V3(0.5, 0.1, 1.15) })
+		local work = pose(kneel, { c = V3(-26, -10, 0), l = lh(-0.25, 3.0, -1.8, 0, 30), y = -1.38 })
+		local keys = { { 0.24, kneel, "out" } }
+		for i = 1, math.floor((L - 0.6) / 0.4) do keys[#keys + 1] = { 0.24 + i * 0.4, i % 2 == 1 and work or kneel, "io" } end
+		keys[#keys + 1] = { L - 0.16, pose(work, { y = -0.8, c = V3(-8, -6, 0) }), "in" }
+		keys[#keys + 1] = { L, g, "io" }
+		return keys
 	elseif st == S.Cast then
 		-- the free arm goes up like a commander's, then points the way
 		local up = pose(g, { l = lh(-0.75, 6.4, -0.3, 0, -70), w = W(1.15, 3.2, 0.1, 0.45, 0.4, 0.75), off = 0, c = V3(12, 14, 0), h = V3(4, -8, 0), n = V3(14, 0, 0), y = -0.12 })

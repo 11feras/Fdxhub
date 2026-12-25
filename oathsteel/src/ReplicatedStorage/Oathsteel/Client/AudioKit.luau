@@ -208,6 +208,10 @@ function AudioKit.one(kind, pos)
 	elseif kind == "volley" then for i = 1, 4 do task.delay(i * 0.05, function() play("slash", { pos = pos, vol = 0.4, rate = rng:NextNumber(1.6, 2.3) }) end) end play("hit", { pos = pos, vol = 0.45, rate = 1.5 })
 	elseif kind == "crash" then play("blast", { pos = pos, vol = 1, rate = 0.7, low = 7 }) play("collide", { pos = pos, vol = 1, rate = 0.4, low = 7 })
 	elseif kind == "soldier" then play("draw", { pos = pos, vol = 0.14, rate = rng:NextNumber(1.8, 2.6), cut = 0.14 }) play("hit", { pos = pos, vol = 0.1, rate = 1.4 })
+	elseif kind == "take" then play("cloth", { pos = pos, vol = 0.35, rate = 0.8, cut = 0.5 }) play("click", { pos = pos, vol = 0.2, rate = 0.7 })
+	elseif kind == "boost" then for i, r in { 1, 1.34, 1.78 } do task.delay((i - 1) * 0.07, function() play("bass", { pos = pos, vol = 0.45, rate = r * 1.4, vary = 0 }) end) end play("draw", { pos = pos, vol = 0.35, rate = 1.5, cut = 0.4 })
+	elseif kind == "casket" then play("land", { pos = pos, vol = 0.7, rate = 0.9 }) play("ping", { pos = pos, vol = 0.18, rate = 0.8 })
+	elseif kind == "clang" then play("collide", { pos = pos, vol = 0.5, rate = 1.5 }) play("ping", { pos = pos, vol = 0.25, rate = 1.2 })
 	elseif kind == "cull" then play("wet", { pos = pos, vol = 0.3, rate = 1.1, high = -8 }) play("ouch", { pos = pos, vol = 0.22, rate = rng:NextNumber(0.8, 1.1) }) end
 end
 -- horns over the whole field, two or three notes that say what happened without a look at the screen

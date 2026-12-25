@@ -9,6 +9,9 @@ local Codec = require(Shared.NetCodec)
 local Field = require(Shared.Field)
 local Maps = require(Shared.Maps)
 local Feats = require(Shared.Feats)
+local War = require(Shared.War)
+local Rules = {}
+for name in Config.Big do Rules[name] = require(Shared[name]) end
 local Story = require(Shared.Story)
 local Drills = require(Shared.Drills)
 local Forge = require(script.Parent.MeshForge)
@@ -24,6 +27,7 @@ local Dressing = require(script.Parent.Dressing)
 local Soldiers = require(script.Parent.Soldiers)
 local FeatFx = require(script.Parent.FeatFx)
 local Front = require(script.Parent.Front)
+local Things = require(script.Parent.Things)
 local Audio = require(script.Parent.AudioKit)
 local Effects = require(script.Parent.Effects)
 local CameraRig = require(script.Parent.CameraRig)
@@ -363,16 +367,16 @@ function Core:clear()
 		self.bar:destroy()
 		self.bar, self.hud.onLayout, self.hud.roof = nil, nil, nil
 	end
-	if self.dominion then
+	if self.big then
 		self.input:rest(false)
 		self.hud.onLayout, self.hud.roof, self.hud.wall, self.hud.nook = nil, nil, nil, nil
-		for _, k in { "front", "troops", "feats" } do
+		for _, k in { "front", "troops", "feats", "loot" } do
 			if self[k] then self[k]:destroy() end
 			self[k] = nil
 		end
 	end
 	self.off, self.cine, self.foe, self.victor, self.pred, self.phase = nil, nil, nil, nil, nil, nil
-	self.dominion, self.dom, self.field, self.fellAt, self.helped, self.watch = nil, nil, nil, nil, nil, nil
+	self.big, self.dom, self.things, self.field, self.fellAt, self.helped, self.watch = nil, nil, nil, nil, nil, nil, nil
 end
 -- how high feet stand there
 function Core:floor(x, z) return FloorY + (self.field and self.field:height(x, z) or 0) end
@@ -445,9 +449,9 @@ function on.match(self, m)
 	self.panel:close()
 	self:dark(0.22, true)
 	self.ready = false -- another match may still be on the screen
-	local map, dominion = Maps.ById[m.map] or Maps.List[1], m.mode == "Dominion"
+	local map, big = Maps.ById[m.map] or Maps.List[1], Config.Big[m.mode]
 	local ground = Maps.ground(map.id, m.mode)
-	local sides = { mine = {}, foes = {}, map = map.En, dominion = dominion }
+	local sides = { mine = {}, foes = {}, map = map.En, mode = m.mode }
 	for i, r in m.roster do
 		local h = Heroes.ById[r.hero]
 		local list = r.team == m.roster[m.you].team and sides.mine or sides.foes
@@ -478,7 +482,7 @@ function on.match(self, m)
 	end
 	while left > 0 or os.clock() - got < 1.7 or self:alone() and late() and os.clock() - got < 14 do task.wait() end
 	self:clear()
-	self.field, self.dominion, self.map, self.seen, self.frame = Field.new(ground), dominion, map, {}, 0
+	self.field, self.big, self.map, self.seen, self.frame = Field.new(ground), big, map, {}, 0
 	Grounds.open(map.id, m.mode, self.field)
 	Scenery.show()
 	self:scatter(map.id)
@@ -522,7 +526,7 @@ function on.match(self, m)
 		Audio.warm(r.hero)
 	end
 	-- the same ground and the same rules the server plays by
-	self.pred = Predict.new(m.roster[m.you].hero, self.team, { field = self.field, sight = dominion and Config.Dominion.Sight or nil, revives = Config.Modes[m.mode].Size > 1 })
+	self.pred = Predict.new(m.roster[m.you].hero, self.team, { field = self.field, sight = big and big.Sight or nil, revives = Config.Modes[m.mode].Size > 1 })
 	self.hud:begin(m.roster, m.you, m.mode)
 	if m.mode == "Arena" then
 		self.bar = ArenaBar.new(self.hud.root, self.hud.layer, {
@@ -541,17 +545,22 @@ function on.match(self, m)
 		end
 		self.hud.onLayout()
 	end
-	if dominion then self:muster(ground) end
+	if big then self:muster(ground) end
 	-- the server holds the fight until every screen says this
 	self.callAt = self.wall
 	if not self:alone() then self.curtain:say("WAITING FOR THE OTHER PLAYERS") end
 end
--- what only a Dominion match needs: points and signs, the soldiers, the feats on the ground
+-- what only a big battle needs: points and signs, things to take, the soldiers, the feats on the ground
 function Core:muster(ground)
 	local function height(x, z) return self.field:height(x, z) end
 	local hud = self.hud
+	-- the same list the server's rules started with; the snapshots change it
+	self.things = Rules[self.mode].lay(ground)
+	for _, t in self.things do t.num = t.num or 0 end
+	self.loot = Things.new(self.folder, self.things, height, self.team)
+	self.pred.sim.reach = function(f) return War.reach(self.big, self.things, self.team, f.x, f.z, f.load) end
 	self.front = Front.new(hud.root, hud.layer, {
-		roster = self.roster, you = self.you, zones = ground.zones, height = height, device = self.input.device, touch = self.env.touch,
+		roster = self.roster, you = self.you, mode = self.mode, things = self.things, height = height, device = self.input.device, touch = self.env.touch,
 		spots = function(rects) self.input:hotspots(rects) end,
 	})
 	self.front.onReady = function(n)
@@ -589,8 +598,17 @@ end
 function Core:chapter()
 	return self.mode == "Story" and self.request and Story.Steps[self.request.story] or nil
 end
+-- what a big battle is about, in one line, and what to do first
+local GOAL = {
+	Dominion = "Hold the zones A, B and C. First to " .. Config.Dominion.Goal .. " points", Skirmish = "Bring them down. First to " .. Config.Skirmish.Goal .. " points",
+	Elimination = "Nobody comes back. The last team standing wins the round", Tribute = "Carry all three offerings to your shrines",
+}
+local FIRST = {
+	Dominion = "Run to a zone and stand in it", Skirmish = "Every fallen enemy counts, most of all when you fight alone",
+	Elimination = "Your enemy stands in front of you", Tribute = "The offerings appear in " .. Config.Tribute.First .. " seconds: be there",
+}
 function Core:intro(round, time)
-	self.phase, self.left = "intro", self.dominion and Config.Dominion.TimeLimit or Config.RoundTime
+	self.phase, self.left = "intro", self.big and self.big.TimeLimit or Config.RoundTime
 	self.aim, self.aimT, self.foe = nil, -9, nil
 	self.cine, self.victor = nil, nil
 	self.hud:letterbox(false)
@@ -601,7 +619,7 @@ function Core:intro(round, time)
 	self.input.free = false
 	self.input.guard = 0
 	self.input:setGuard(1)
-	self.cam:cut(self.dominion and "march" or round == 1 and "intro" or "duel")
+	self.cam:cut(self.big and "march" or round == 1 and "intro" or "duel")
 	local step = self:chapter()
 	if step then
 		self.hud:banner(step.En, ("CHAPTER %d: %s"):format(step.chapter, Story.Chapters[step.chapter].En), Ui.C.gold, time - 1.4)
@@ -610,14 +628,17 @@ function Core:intro(round, time)
 		self.hud:banner("TRAINING", "Follow the card at the top", Ui.C.gold, time - 1.4)
 	elseif self.mode == "Arena" then
 		self.hud:banner("TRAINING", "The line at the top says what the other one does", Ui.C.gold, 1.6)
-	elseif self.dominion then
-		self.hud:banner(self.map.En, "Hold the zones A, B and C. First to " .. Config.Dominion.Goal .. " points", Ui.C.gold, time - 1.4)
+	elseif self.big then
+		local rounds = Config.Modes[self.mode].Rounds > 1
+		self.hud:banner(rounds and round > 1 and "ROUND " .. round or self.map.En, GOAL[self.mode], Ui.C.gold, time - 1.4)
+		self.fellAt, self.helped, self.watch = nil, nil, nil
+		self.front:round({ [self.team] = self.score[self.team], [3 - self.team] = self.score[3 - self.team] })
 	else
 		self.hud:banner("ROUND " .. round, round == 1 and "First to three rounds" or nil, nil, time - 1.4)
 	end
 	Audio.drum(true)
 	for _, r in self.rigs do r.fall, r.last, r.struck, r.gone, r.rig.wasExecuted = 0, {}, nil, nil, false end
-	if self.dominion then
+	if self.big then
 		self:after(time - 1.7, function() self:speak(self.you, "intro") end)
 	elseif round == 1 and self.mode ~= "Training" and self.mode ~= "Arena" then
 		-- both sides speak before the first round
@@ -640,7 +661,7 @@ function on.fight(self, m)
 	self.phase, self.left = "fight", m.time
 	self.cam.mode = "duel"
 	local step = self:chapter()
-	self.hud:banner(step and step.stand and "SURVIVE!" or "FIGHT!", self.dominion and "Run to a zone and stand in it" or step and Story.goal(step) or nil, Ui.C.gold, (self.dominion or step) and 1.8 or 0.8)
+	self.hud:banner(step and step.stand and "SURVIVE!" or "FIGHT!", self.big and FIRST[self.mode] or step and Story.goal(step) or nil, Ui.C.gold, (self.big or step) and 1.8 or 0.8)
 	Audio.drum(true)
 	Audio.music("fight")
 	-- newcomers keep the list of buttons on the screen; everyone else sees it for a moment
@@ -752,7 +773,7 @@ end
 -- in a big battle the blows of others far away are neither seen nor heard; who falls and who rises always counts
 local MATTERS = { death = true, revive = true, execute = true, executed = true, help = true, wrath = true }
 function Core:close(e)
-	if not self.dominion or MATTERS[e.e] or e.id == self.you or e.by == self.you or e.on == self.you then return true end
+	if not self.big or MATTERS[e.e] or e.id == self.you or e.by == self.you or e.on == self.you then return true end
 	local r, me = self.rigs[e.id], self.rigs[self.watch or self.you]
 	return r ~= nil and me ~= nil and (r.pos - me.pos).Magnitude < 70
 end
@@ -793,7 +814,7 @@ function Core:after(t, fn)
 end
 function Core:speak(slot, kind)
 	local r = self.rigs[slot]
-	if not r or self.dominion and slot ~= self.you and (r.pos - self.rigs[self.you].pos).Magnitude > 34 then return end
+	if not r or self.big and slot ~= self.you and (r.pos - self.rigs[self.you].pos).Magnitude > 34 then return end
 	local line = Audio.say(r.hero.id, kind, r.pos + V3(0, 5, 0))
 	self.hud:subtitle(r.hero.En, line, kind == "cry" and 1.3 or 3)
 end
@@ -1171,7 +1192,7 @@ function fxOn.wrath(self, e, r)
 	if self.loose then self.loose:blast(r.pos, 11, 0.9) end
 	self.fx:flash(chest(r), Color3.fromRGB(255, 190, 90), 10, 0.5)
 	Audio.one("wrath", chest(r))
-	if not self.dominion or (r.pos - self.rigs[self.you].pos).Magnitude < 24 then
+	if not self.big or (r.pos - self.rigs[self.you].pos).Magnitude < 24 then
 		self.cam:shake(0.5)
 		Haptics.play("big")
 	end
@@ -1208,13 +1229,13 @@ function fxOn.execute(self, e, r, _, v)
 	r.exec, v.exec = style, style
 	v.rig:slain(chest(v) - chest(r), 0.55)
 	-- in a big battle only the two it is about stop to watch
-	local ours = not self.dominion or mine(self, e)
+	local ours = not self.big or mine(self, e)
 	if ours then
 		self.cine = { a = e.id, b = e.on, till = self.clock + Config.Combat.ExecuteTime }
 		self.cam.side = math.random() < 0.5 and 1 or -1
 		self.cam.mode, self.cam.t = "execute", 0
 		self.hud:letterbox(true)
-		if not self.dominion then Audio.music(nil) end
+		if not self.big then Audio.music(nil) end
 	end
 	local beats = Animator.ExecBeats[style] or Animator.ExecBeats.cleave
 	for i, b in beats do
@@ -1248,7 +1269,7 @@ function fxOn.execute(self, e, r, _, v)
 	end
 	self:after(beats[#beats][1] + 0.35, function() self:speak(e.id, "kill") end)
 end
-function fxOn.executed(self, e) if not self.dominion or mine(self, e) then self:endCine() end end
+function fxOn.executed(self, e) if not self.big or mine(self, e) then self:endCine() end end
 -- somebody kneels down next to a fallen friend
 function fxOn.help(self, e, r, _, v)
 	Audio.one("help", r.pos)
@@ -1307,7 +1328,7 @@ function domOn.lost(self, e)
 end
 function domOn.breaking(self, e)
 	local ours = e.team == self.team
-	self.hud:banner(ours and "WE ARE BREAKING" or "THE ENEMY BREAKS", ours and "No one comes back. Take a zone to rally!" or "They cannot come back. Finish them!", ours and Ui.C.red or Ui.C.gold, 3)
+	self.hud:banner(ours and "WE ARE BREAKING" or "THE ENEMY BREAKS", ours and (self.mode == "Dominion" and "No one comes back. Take a zone to rally!" or "No one comes back. Stay on your feet!") or "They cannot come back. Finish them!", ours and Ui.C.red or Ui.C.gold, 3)
 	Audio.horn(ours and "broken" or "breaking")
 	Haptics.play("big")
 end
@@ -1332,8 +1353,74 @@ function domOn.back(self, e, r)
 end
 function domOn.cull(self, e, r)
 	if self:close(e) then Audio.one("cull", r.pos + V3(0, 3, 0)) end
-	if e.id == self.you then self.hud:pop("+" .. e.n * Config.Dominion.Soldier, Front.OURS, chest(r) + CFrame.Angles(0, r.yaw, 0).LookVector * 4, false) end
+	if e.id == self.you then self.hud:pop("+" .. (e.pts or e.n), Front.OURS, chest(r) + CFrame.Angles(0, r.yaw, 0).LookVector * 4, false) end
 end
+-- a captain takes more than one blow
+function domOn.clang(self, e, r)
+	local at = V3(e.x, self:floor(e.x, e.z) + 4.5, e.z)
+	if (at - self.rigs[self.you].pos).Magnitude < 70 then
+		Audio.one("clang", at)
+		self.fx:burst("spark", at, V3(0, 1, 0), 10)
+	end
+	if e.id == self.you then self.hud:pop(math.ceil(e.left * 100) .. "%", Ui.C.gold, at + V3(0, 2, 0), false) end
+end
+---------------------------------------------------------------- boosts and offerings
+function domOn.ripe(self)
+	-- several come at once; one word is enough
+	if self.clock < (self.ripeAt or 0) then return end
+	self.ripeAt = self.clock + 5
+	self.front:call("A BOOST IS READY", Ui.C.gold)
+end
+function domOn.boost(self, e, r)
+	local tone = Things.Tone[e.kind]
+	self.fx:ring(r.pos, tone, 6, 0.5)
+	self.fx:burst("gold", chest(r), V3(0, 1, 0), 14)
+	if self:close(e) then Audio.one("boost", chest(r)) end
+	if e.id == self.you then
+		self:word(Front.Words[e.kind][1], tone)
+		Haptics.play("cue")
+	else self.front:took(e.id, "took " .. Front.Words[e.kind][1]:lower()) end
+end
+function domOn.offerings(self)
+	self.front:call("THE OFFERINGS ARE HERE", Ui.C.gold)
+	Audio.horn("level")
+end
+local function ours(self, e) return self.roster[e.id].team == self.team end
+function domOn.lifted(self, e, r)
+	Audio.one("casket", r.pos)
+	if e.id == self.you then self:word("TO YOUR SHRINE: ONE BLOW AND YOU DROP IT", Ui.C.gold)
+	else self.front:call(ours(self, e) and "WE CARRY AN OFFERING" or "THEY CARRY AN OFFERING", ours(self, e) and Front.OURS or Front.THEIRS) end
+end
+function domOn.robbed(self, e, r)
+	local us = ours(self, e)
+	Audio.one("casket", r.pos)
+	Audio.horn(us and "taken" or "lost")
+	self.front:call(us and "WE ROBBED A SHRINE" or "OUR SHRINE IS ROBBED", us and Front.OURS or Front.THEIRS)
+	self.front:took(e.id, "robbed a shrine")
+end
+function domOn.dropped(self, e, r)
+	Audio.one("casket", r.pos)
+	if e.id == self.you then self:word("YOU DROPPED THE OFFERING", Ui.C.orange) end
+end
+function domOn.offered(self, e, r)
+	local us = e.team == self.team
+	Audio.one("casket", r.pos)
+	Audio.horn(us and "taken" or "lost")
+	self.fx:ring(r.pos, Things.Tone[e.kind], 9, 0.7)
+	self.front:call((us and "OUR " or "THEIR ") .. Front.Shrines[e.kind] .. " BURNS", us and Front.OURS or Front.THEIRS)
+	if e.id == self.you then Haptics.play("big") end
+end
+function domOn.returned(self) self.front:call("AN OFFERING WENT BACK TO ITS PLACE", Ui.C.gold) end
+function domOn.count(self, e)
+	local us = e.team == self.team
+	self.hud:banner(us and "ALL THREE ARE OURS" or "THEY HAVE ALL THREE", us and "Guard the shrines until the count ends" or "Rob one of their shrines before the count ends!", us and Ui.C.gold or Ui.C.red, 3)
+	Audio.horn(us and "breaking" or "broken")
+	Haptics.play("big")
+end
+function domOn.stopped(self, e)
+	self.front:call(e.team == self.team and "OUR COUNT IS BROKEN" or "THEIR COUNT IS BROKEN", e.team == self.team and Front.THEIRS or Front.OURS)
+end
+
 function domOn.cast(self, e, r)
 	if self:close(e) then Audio.one("cast", chest(r)) end
 end
@@ -1372,18 +1459,26 @@ function on.dom(self, list)
 		if h and (r or not e.id) then h(self, e, r) end
 	end
 end
--- what the last snapshot says about zones and soldiers
+-- what the last snapshot says about the field and the soldiers
 function Core:report(q)
 	self.dom = q
-	Grounds.zones(q.zones, self.team)
+	for i, r in q.things do
+		local t = self.things[i]
+		if not t then continue end
+		t.owner, t.cap, t.contested, t.boosted, t.gone, t.num = r.owner, r.cap, r.contested, r.boosted, r.gone, r.num
+		if r.x then t.x, t.z = r.x, r.z end
+	end
+	self.pred.f.load = q.load[self.you] or nil
+	if self.mode == "Dominion" then Grounds.zones(q.things, self.team) end
 	if not q.men then return end
 	for i, at in self.troops:feed(q.men) do
 		if i <= 4 then self.fx:burst("dust", at - V3(0, 2, 0), V3(0, 1, 0), 5) end
 	end
 end
--- every frame of a Dominion match. rows as they are shown now
+-- every frame of a big battle. rows as they are shown now
 function Core:stepFront(dt, me, rows)
 	self.troops:step(dt)
+	self.loot:step(dt, self.rigs, self.dom and self.dom.seen, self.you)
 	self.feats:step(dt)
 	local r = self.rigs[self.you]
 	self.dinAt = (self.dinAt or 0) - dt
@@ -1449,7 +1544,7 @@ end
 function Core:foes(far)
 	local list = {}
 	local me = self.rigs[self.you]
-	far = far or self.dominion and Config.Dominion.Sight or nil
+	far = far or self.big and self.big.Sight or nil
 	for i, r in self.rigs do
 		if r.team ~= self.team and (r.last.hp or 0) > 0 and (not far or (r.pos - me.pos).Magnitude < far and self:sees(i)) then list[#list + 1] = i end
 	end
@@ -1477,7 +1572,7 @@ function Core:choose(far)
 	return best
 end
 function Core:nextFoe()
-	if self.dominion and self.rigs[self.you] and (self.rigs[self.you].last.hp or 0) <= 0 then
+	if self.big and self.rigs[self.you] and (self.rigs[self.you].last.hp or 0) <= 0 then
 		if self.watch then self.watch = self:friend(self.watch) end
 		return
 	end
@@ -1493,7 +1588,7 @@ function Core:follow(row)
 		self.aim = row.target > 0 and row.target or nil
 		-- the enemy fell and others still stand: turn to the next one
 		if input.want and not self.aim and self.phase == "fight" and not self.cine and row.hp > 0 and not row.exec then
-			local nxt = self:choose(self.dominion and NEAR or nil)
+			local nxt = self:choose(self.big and NEAR or nil)
 			if nxt then self:aimAt(nxt) end
 		end
 	end
@@ -1612,7 +1707,7 @@ function Core:draw(dt, i, r, s, row)
 	local foe = self.rigs[i == self.you and self.foe or row.target or 0]
 	r.rig.eye = foe and (foe.last.hp or 0) > 0 and foe.pos + V3(0, 5 * foe.rig.scale, 0) or nil
 	s.fell = row.fell
-	if self.dominion and i ~= self.you then
+	if self.big and i ~= self.you then
 		-- those far off or behind us move in fewer, longer steps
 		local eye = self.env.camera.CFrame
 		local to = r.pos - eye.Position
@@ -1715,7 +1810,7 @@ function Core:stepMatch(dt)
 	if self.phase == "fight" and not self.cine then self.left = math.max(0, self.left - dt) end
 	if self.cine and self.clock > self.cine.till + 0.3 then self:endCine() end
 
-	if self.dominion then self:stepFront(dt, me, rows) end
+	if self.big then self:stepFront(dt, me, rows) end
 	if self.bar then
 		self.bar:step(dt)
 		self.bar:show(not self.cine and self.phase ~= "intro")
@@ -1740,14 +1835,14 @@ function Core:stepMatch(dt)
 	end
 
 	local foeR = self.foe and self.rigs[self.foe]
-	if self.phase == "intro" and not foeR and not self.dominion then
+	if self.phase == "intro" and not foeR and not self.big then
 		for _, o in self.rigs do if o.team ~= self.team then foeR = foeR or o end end
 	end
 	local ex = self.cine and self.rigs[self.cine.a] and { a = self.rigs[self.cine.a].pos, b = self.rigs[self.cine.b].pos } or nil
 	local function ground(p) return V3(p.X, self:floor(p.X, p.Z), p.Z) end
 	-- the camera steps back when more than one enemy is close
 	local wide = #self.roster > 2
-	if self.dominion then
+	if self.big then
 		local n = 0
 		for _, o in self.rigs do if o.team ~= self.team and (o.last.hp or 0) > 0 and (o.pos - r.pos).Magnitude < 15 then n = n + 1 end end
 		wide = n > 1
@@ -1779,6 +1874,14 @@ function Core:tell(dt, me, rows, low)
 	local here = self.rigs[self.you].pos
 	-- a friend on the ground within reach
 	local hurt = live and f.st == S.Idle and self.pred.sim.revives and self.pred.sim:fallen(f) or nil
+	-- something on the ground that hands can take, and what they are doing now
+	local lies = not hurt and live and f.st == S.Idle and self.things and self.things[self.pred.sim.reach(f) or 0] or nil
+	local held = f.st == S.Take and self.things and self.things[f.thing or self.pred.sim.reach(f) or 0] or nil
+	local function named(t, now)
+		if t.kind == "boost" then return now and Front.Words[t.id][1] or Front.Words[t.id][2] end
+		if t.kind == "shrine" then return now and "LAYING IT DOWN" or "LAY IT INTO THE SHRINE" end
+		return t.owner > 0 and (now and "ROBBING THE SHRINE" or "ROB THE SHRINE") or now and "PICKING IT UP" or "PICK UP THE OFFERING"
+	end
 	local quiet = self.cine ~= nil or self.phase == "intro" and (self.cam.mode == "intro" or self.cam.mode == "march")
 	hud:update(dt, {
 		lead = DELAY + self.rtt, rows = rows, low = low, over = self.phase == "end", live = live, foe = self.foe, left = self.mode ~= "Training" and self.mode ~= "Arena" and self.left or nil,
@@ -1786,14 +1889,15 @@ function Core:tell(dt, me, rows, low)
 		posOf = function(i) return self.rigs[i].pos end, project = project,
 		side = live and me.hp > 0 and self:flank(rows) or nil, struck = function(i) return self:struck(i) end,
 		help = hurt and self.rigs[hurt.id] and (self.front and self.front:nameOf(hurt.id) or self.rigs[hurt.id].hero.En) or nil,
+		take = lies and named(lies) or nil,
 		close = self.foe ~= nil and (self.rigs[self.foe].pos - here).Magnitude <= Config.Combat.GrabRange,
-		lonely = self.dominion and #self:foes() == 0,
-		near = self.dominion and function(i)
+		lonely = self.big and #self:foes() == 0,
+		near = self.big and function(i)
 			return (self.rigs[i].pos - here).Magnitude < 46 and self:sees(i)
 		end or nil,
 	})
 	if self.front then
-		self.front:update(dt, { field = self.dom, rows = rows, me = me, pos = here, quiet = quiet or self.phase == "end", fight = self.foe ~= nil and (self.rigs[self.foe].pos - here).Magnitude < 13, project = project, eye = cam.CFrame, helped = self.helped ~= nil })
+		self.front:update(dt, { field = self.dom, rows = rows, me = me, pos = here, quiet = quiet or self.phase == "end", fight = self.foe ~= nil and (self.rigs[self.foe].pos - here).Magnitude < 13, project = project, eye = cam.CFrame, load = f.load == true, taking = held and named(held, true) or nil, helped = self.helped ~= nil })
 	end
 	-- the pad under the thumb shows the same danger, and the moment to parry can be felt
 	local danger = live and hud.threat or nil
@@ -1807,8 +1911,8 @@ function Core:tell(dt, me, rows, low)
 	input:glow("heavy", live and (ripe or finish or gift == "heavy" or me.st == S.Holding) or false)
 	input:glow("light", live and (finish or gift == "light") or false)
 	input:glow("dodge", live and hud.body or false)
-	input:glow("gb", live and (me.st == S.Held or hurt ~= nil and not self.foe) or false)
-	input:glow("lock", live and input.free and (not self.dominion or #self:foes() > 0) or false)
+	input:glow("gb", live and (me.st == S.Held or (hurt ~= nil or lies ~= nil) and not self.foe) or false)
+	input:glow("lock", live and input.free and (not self.big or #self:foes() > 0) or false)
 	input:show("wrath", me.wrath >= 100)
 	input:glow("wrath", me.wrath >= 100)
 	local feint = f.st == S.Attack and not f.done and f.move ~= nil and f.move.feint == true and not f.winded and f.wind - f.t > Config.Combat.FeintLock

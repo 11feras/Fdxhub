@@ -18,6 +18,7 @@ Sim.wrap = wrap
 
 -- opts.field: the ground (see Field); or opts.radius and opts.ledges for a plain round arena.
 -- opts.sight: beyond this distance nobody can be locked on. opts.revives: fallen friends can be helped up.
+-- sim.reach(f), if there is one: the number of a thing this fighter can lay hands on, and the time it takes.
 function Sim.new(opts)
 	opts = opts or {}
 	return setmetatable({
@@ -107,6 +108,7 @@ function Sim:reset(id, x, z, yaw)
 	f.wx, f.wz, f.loose = 0, 0, nil
 	f.hasteT, f.weakT, f.boldT, f.safeT, f.mendT, f.mendRate, f.shieldT = 0, 0, 0, 0, 0, 0, 0
 	f.hurtT, f.blame, f.pile, f.pileBy = 99, {}, 0, nil
+	f.edgeT, f.stoutT, f.load, f.thing = 0, 0, nil, nil
 	f.wind, f.free, f.holds, f.ward, f.reels, f.calmT, f.slid = 0, 0, nil, 0, 0, 0, false
 	setState(f, S.Idle)
 end
@@ -503,7 +505,7 @@ function Sim:grasp(f)
 		and v.t <= (v.winded and C.GrabWinded or v.move.k == "heavy" and not v.move.zone and C.GrabHeavy or C.GrabLight)
 	-- in the middle of something nobody can throw the hand off
 	local caught = st == S.Dodge or st == S.Roll or st == S.Grab or st == S.Attack and (v.done or young)
-	if caught or st == S.Idle or st == S.Feint or st == S.Recoil or st == S.Parried or st == S.Cast or st == S.Revive then
+	if caught or st == S.Idle or st == S.Feint or st == S.Recoil or st == S.Parried or st == S.Cast or st == S.Revive or st == S.Take then
 		local early = not caught and (v.buf == "gb" or v.buf == "bash")
 		self:hold(f, v, caught or nil)
 		if early then self:shake(v) end
@@ -533,16 +535,29 @@ function Sim:fallen(f)
 	end
 	return best
 end
+-- an enemy we face stands so near that the hand is meant for him
+local function pressed(self, f)
+	local o = f.target and self.f[f.target]
+	return o ~= nil and not o.dead and self:dist(f, o) <= C.GrabRange
+end
 -- a grab means helping up when a friend lies here and no enemy stands in reach
 function Sim:beginHelp(f)
 	local v = self.revives and self:fallen(f)
-	if not v then return false end
-	local o = f.target and self.f[f.target]
-	if o and not o.dead and self:dist(f, o) <= C.GrabRange then return false end
+	if not v or pressed(self, f) then return false end
 	f.stance, f.other = nil, v.id
 	f.yaw = bearing(f, v)
 	setState(f, S.Revive, C.ReviveTime * (f.medic and 0.6 or 1))
 	self:emit("help", { id = f.id, on = v.id })
+	return true
+end
+-- or lifting what lies here, or laying down what he carries. self.reach(f) names it and how long that takes
+function Sim:beginTake(f)
+	if not self.reach or pressed(self, f) then return false end
+	local n, time = self.reach(f)
+	if not n then return false end
+	f.stance, f.thing = nil, n
+	setState(f, S.Take, time)
+	self:emit("take", { id = f.id, n = n })
 	return true
 end
 function Sim:raise(v, by)
@@ -645,7 +660,8 @@ function Sim:act(f)
 			used = self:use(f, f.stance.open[a])
 		elseif a == "gb" or a == "bash" then
 			used = true
-			if self:beginHelp(f) then -- a friend first
+			-- a friend first, then things; and full hands grab nobody by accident
+			if self:beginHelp(f) or self:beginTake(f) or f.load and not pressed(self, f) then
 			elseif a == "bash" then used = self:use(f, h.bash)
 			else self:beginGrab(f) end
 		elseif f.ripT > 0 and h.riposte and h.riposte[a] then
@@ -720,7 +736,7 @@ function Sim:act(f)
 				shaken(v, S.Stagger, used and f.wind + 0.08 or 0.3)
 			end
 		end
-	elseif f.st == S.Revive then
+	elseif f.st == S.Revive or f.st == S.Take then
 		if a == "dodge" then
 			f.other = nil
 			self:beginDodge(f)
@@ -904,6 +920,8 @@ function Sim:resolve(f, v)
 	end
 	if f.wrathT > 0 then dmg = dmg * W.Damage end
 	if f.boldT > 0 then dmg = dmg * C.Bold end
+	if f.edgeT > 0 then dmg = dmg * C.Edge end
+	if v.stoutT > 0 then dmg = dmg * C.Stout end
 	if f.weakT > 0 then dmg = dmg * C.Weak end
 	dmg = dmg * (f.might or 1)
 	-- a crowd may not juggle one fighter: blows on somebody another one has already staggered do less
@@ -1016,7 +1034,7 @@ end
 
 function Sim:locomote(f, dt)
 	local h = f.hero
-	local speed = h.speed * (f.slowT > 0 and 0.6 or 1) * (f.winded and 0.8 or 1) * (f.hasteT > 0 and V.Haste or 1)
+	local speed = h.speed * (f.slowT > 0 and 0.6 or 1) * (f.winded and 0.8 or 1) * (f.hasteT > 0 and V.Haste or 1) * (f.load and C.Load or 1)
 	local vx, vz = 0, 0
 	f.running = false
 	if f.st == S.Idle then
@@ -1096,6 +1114,7 @@ function Sim:stepFighter(f, dt)
 	f.hurtT = f.hurtT + dt
 	f.hasteT, f.weakT = max(0, f.hasteT - dt), max(0, f.weakT - dt)
 	f.boldT, f.safeT = max(0, f.boldT - dt), max(0, f.safeT - dt)
+	f.edgeT, f.stoutT = max(0, f.edgeT - dt), max(0, f.stoutT - dt)
 	if f.shieldT > 0 then
 		f.shieldT = f.shieldT - dt
 		if f.shieldT <= 0 and f.wrathT <= 0 then f.shield = 0 end
@@ -1203,6 +1222,13 @@ function Sim:stepFighter(f, dt)
 			f.other = nil
 			setState(f, S.Idle)
 			self:raise(v, f)
+		end
+	elseif f.st == S.Take then
+		-- a step away ends it
+		if f.t > 0.3 and f.mx * f.mx + f.mz * f.mz > 0.36 then setState(f, S.Idle)
+		elseif f.t >= f.len then
+			setState(f, S.Idle)
+			self:emit("took", { id = f.id, n = f.thing })
 		end
 	elseif f.st ~= S.Idle and f.st ~= S.Executed and f.t >= f.len then
 		setState(f, S.Idle)

@@ -309,7 +309,7 @@ elseif what == "dominion" then
 		-- to the nearest zone that is not ours yet, the way the server's bots go
 		local goal, best = nil, math.huge
 		for i, z in zones do
-			local q = c.dom and c.dom.zones[i]
+			local q = c.dom and c.dom.things[i]
 			local d = math.sqrt((z.x - me.x) ^ 2 + (z.z - me.z) ^ 2)
 			if not (q and q.owner == c.team and math.abs(q.cap) > 0.98) and d < best then goal, best = z, d end
 		end

@@ -33,6 +33,7 @@ Config.State = {
 	Cast = 17, -- calling on a feat
 	Block = 18, -- the guard has just caught a blow
 	Roll = 19,
+	Take = 20, -- picking something up, or laying it down
 }
 
 -- The clock of the fight, the same for every hero, so it can be learned once.
@@ -100,7 +101,9 @@ Config.Combat = {
 	PileSecond = 0.75, PileMore = 0.25, -- blows on somebody whom another fighter has already staggered
 	Friendly = 0.2, -- a wide swing does this share of its damage to a friend in its way
 	Bold = 1.15, Weak = 0.75, -- damage under a war banner, and after a dread roar
-	ReviveTime = 3,
+	Edge = 1.55, Stout = 0.65, -- damage dealt with the attack boost, and taken with the defence boost
+	Load = 0.75, -- how fast somebody walks who carries an offering
+	ReviveTime = 4,
 	ReviveRange = 6.5,
 	ReviveHealth = 0.5,
 	RiseTime = 1.05, -- getting back up, from this moment of being knocked down
@@ -222,18 +225,22 @@ Config.Strength = {
 Config.Modes = {
 	Duel = { Teams = 2, Size = 1, Rounds = 5, En = "DUEL 1v1", note = "One on one, first to three rounds", Ready = true },
 	Brawl = { Teams = 2, Size = 2, Rounds = 5, En = "BRAWL 2v2", note = "Two on two, first to three rounds", Ready = true },
+	Elimination = { Teams = 2, Size = 4, Rounds = 5, En = "ELIMINATION 4v4", note = "Nobody comes back. First to three rounds", Ready = true },
+	Skirmish = { Teams = 2, Size = 4, Rounds = 1, En = "SKIRMISH 4v4", note = "Every fallen enemy counts. First to 1000 points", Ready = true },
 	Dominion = { Teams = 2, Size = 4, Rounds = 1, En = "DOMINION 4v4", note = "Hold three zones, break the enemy team", Ready = true },
+	Tribute = { Teams = 2, Size = 4, Rounds = 1, En = "TRIBUTE 4v4", note = "Bring three offerings to your shrines", Ready = true },
 	Story = { Teams = 2, Size = 1, Rounds = 1, En = "STORY", Ready = true, Hidden = true },
 	Training = { Teams = 2, Size = 1, Rounds = 1, En = "LESSONS", note = "A partner teaches you every move", Ready = true, Hidden = true },
 	Arena = { Teams = 2, Size = 1, Rounds = 1, En = "TRAINING", note = "Any hero against any hero, and the other one does what you say", Ready = true, Hidden = true },
 }
--- Dominion, four against four. Points come from zones and fallen soldiers; at Goal the other team breaks
--- and stays down until it takes ground back.
+-- Dominion, four against four. Points come from zones; at Goal the other team breaks and stays down until it takes
+-- ground back. The other big battles below use the same numbers wherever they do not name their own.
 Config.Dominion = {
 	Goal = 1000,
 	ZoneWorth = 100, -- every zone you own counts this much, until you lose it
-	Rate = 1, Boost = 1, -- points per second for A and C; a hero standing there adds the boost
-	Soldier = 2, -- points for a soldier cut down by a hero
+	Rate = 0.9, Held = 1.5, -- points per second for A and C, and with one of your heroes standing there
+	Mid = 1.5, -- the same for B, which nobody has to stand in
+	Soldier = 1, -- points for a soldier cut down by a hero
 	Capture = 5.5, Drain = 3.5, -- seconds for one hero to fill a zone, and to wipe out the enemy's colour first
 	Extra = 0.5, -- each further hero makes it this much faster, up to three
 	Respawn = 12, Executed = 3,
@@ -243,8 +250,34 @@ Config.Dominion = {
 	Intro = 6,
 	Wave = 9, Squad = 4, Most = 10, SoldierHp = 30, SoldierSpeed = 8, SoldierHit = 2,
 	Renown = { 50, 120, 210, 320 }, -- opens feat 1 to 4
-	Gain = { Soldier = 3, Zone = 20, Kill = 20, Assist = 10, Execute = 5, Revive = 15, Hold = 1 },
+	-- renown for what a hero does; Hold, Defend and Contest are per second inside an own, an own contested and a foreign zone
+	Gain = { Soldier = 2, Zone = 10, Kill = 20, Assist = 10, Revive = 20, Hold = 0.7, Defend = 0.6, Contest = 0.5 },
+	Reach = 5.5, -- things on the ground can be taken from this far away
+	-- boosts lie on the ground from First on and come back Again seconds after somebody took one
+	Boost = { First = 20, Again = 30, Take = 1, Time = 40, Heal = 20 },
 }
+local function big(t) return setmetatable(t, { __index = Config.Dominion }) :: any end
+-- four against four without a way back, best of five
+Config.Elimination = big({ TimeLimit = 240, Intro = 4 })
+-- the points come from whoever falls. Alone: extra for a hero who fights without a friend beside him against one to
+-- four enemies; Streak: extra for the second, third ... kill without falling
+Config.Skirmish = big({
+	Kill = 35, Alone = { 15, 20, 25, 30 }, Streak = { 0, 10, 15, 20, 25, 30 }, Near = 22,
+	Soldier = 2, Captain = 25, CaptainHp = 90, CaptainEvery = 4, -- one captain with every fourth wave
+	Respawn = 10,
+})
+-- three offerings, and three shrines for each team. All three in your own shrines start the count
+Config.Tribute = big({
+	TimeLimit = 600, Respawn = 8, PerOffering = 5, -- a team waits longer for every offering it already has
+	First = 30, -- when the offerings appear
+	Pick = 1.5, Place = 1, Steal = 3, -- seconds to lift one from the ground, to lay it into a shrine, to rob one
+	Lost = 25, -- a dropped one goes back to where it came from after this long
+	CountLong = 60, CountShort = 10,
+	Wall = 25, WallAfter = 4, WallRate = 5, -- the shield of the second shrine, and how it grows back
+	Home = 25, -- renown for an offering brought home
+})
+-- every battle that is fought on a big field, with its numbers
+Config.Big = { Dominion = Config.Dominion, Elimination = Config.Elimination, Skirmish = Config.Skirmish, Tribute = Config.Tribute } :: { [string]: any }
 Config.RoundTime = 300 -- then whoever has more health left wins the round
 Config.IntroTime = 3 -- later rounds; the first one also has the entrance
 Config.EntranceTime = 3.6

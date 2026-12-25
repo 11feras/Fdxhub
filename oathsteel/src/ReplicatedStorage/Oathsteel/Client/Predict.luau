@@ -111,7 +111,7 @@ function Predict:server(row, age, rtt)
 		self:adopt(row, age) -- helped up, or back from the yard
 	elseif f.st == row.st and move == row.move and (row.st == S.Idle or math.abs(f.t - row.t - ahead) < 0.3 + rtt) then
 		if self.own then self.bound = true end
-		if row.st == S.Attack then f.wind, f.len = row.wind, row.len elseif row.st == S.Revive or row.st == S.Parried then f.len = row.len end
+		if row.st == S.Attack then f.wind, f.len = row.wind, row.len elseif row.st == S.Revive or row.st == S.Take or row.st == S.Parried then f.len = row.len end
 	else
 		local wrong
 		local fresh = self.own and not self.bound

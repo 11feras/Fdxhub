@@ -4,6 +4,7 @@
 -- ServerStorage.OathsteelArt.Grounds through Scenery; until it is here, or where it cannot be used, the same
 -- places are filled with plain parts.
 local Shared = script.Parent.Parent.Shared
+local Config = require(Shared.Config)
 local Maps = require(Shared.Maps)
 local World = require(script.Parent.World)
 local Scenery = require(script.Parent.Scenery)
@@ -216,6 +217,17 @@ function P.Forge(c, s, at) Dressing.forge(c.root, at) end
 function P.Bell(c, s, at) Dressing.bell(c.root, at) end
 function P.Elder(c, s, at) if not Dressing.elder(c.root, at, c.rng) then P.Tree(c, s, at) end end
 -- the edge of a drop, marked so nobody has to guess where it begins
+-- three steps, a carved block and a bronze bowl: here a team lays down its offerings
+function P.Shrine(c, s, at)
+	for i, r in { 2.5, 2.1, 1.75 } do disc(c.root, at * CF(0, i * 0.3 - 0.15, 0), r, 0.3, M.Granite, i % 2 == 0 and STONE2 or STONE) end
+	part(c.root, { Size = V3(2, 2.5, 2), CFrame = at * CF(0, 2.15, 0), Material = M.Granite, Color = STONE })
+	part(c.root, { Size = V3(2.5, 0.35, 2.5), CFrame = at * CF(0, 3.5, 0), Material = M.Granite, Color = STONE2 })
+	disc(c.root, at * CF(0, 3.85, 0), 1.35, 0.4, M.CorrodedMetal, rgb(142, 100, 52))
+	for _, x in { -1, 1 } do for _, z in { -1, 1 } do
+		disc(c.root, at * CF(x * 1.95, 2.6, z * 1.95), 0.16, 5.2, M.Metal, IRON)
+		part(c.root, { Name = "Lamp", CastShadow = false, Shape = Enum.PartType.Ball, Size = V3(0.5, 0.5, 0.5), CFrame = at * CF(x * 1.95, 5.3, z * 1.95), Material = M.Neon, Color = rgb(255, 190, 110) })
+	end end
+end
 function P.Pit(c, s, at)
 	local hx, hz = s.hx, s.hz
 	local function post(x, z)
@@ -383,7 +395,7 @@ end
 
 -- puts up a map; quick enough for the moment behind the curtain. field: the same ground as Shared.Field
 function Grounds.open(id, mode, field)
-	local key = id .. (mode == "Dominion" and "+" or "") .. (Scenery.stocked() and " real" or "")
+	local key = id .. (Config.Big[mode] and "+" .. (mode == "Dominion" and "zones" or mode == "Tribute" and "altars" or "") or "") .. (Scenery.stocked() and " real" or "")
 	if Grounds.now == key then return end
 	Grounds.close()
 	if id == "Causeway" or not Maps.ById[id] then return end
@@ -408,8 +420,10 @@ function Grounds.open(id, mode, field)
 	local set = { c = c, model = model, field = field, cold = cold, banners = {} }
 	local fires = {}
 	if g.zones then
-		set.zones = {}
-		for i, z in g.zones do set.zones[i] = zone(c, z, field) end
+		if mode == "Dominion" then
+			set.zones = {}
+			for i, z in g.zones do set.zones[i] = zone(c, z, field) end
+		end
 		for _, k in { 1, -1 } do
 			for _, x in { -9, 9 } do fires[#fires + 1] = { x * k, (g.gate + 1.4) * k } end
 		end
