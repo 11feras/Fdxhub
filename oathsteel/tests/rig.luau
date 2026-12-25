@@ -64,7 +64,7 @@ return function(o)
 	local sigs = setmetatable({}, { __mode = "k" })
 	local function sigOf(i, name)
 		local m = sigs[i]
-		if not m then m = {} sigs[i] = m end
+		if not m then m = { of = i } sigs[i] = m end -- of: keeps the button alive while nobody but its signal knows it
 		if not m[name] then m[name] = signal() end
 		return m[name]
 	end
@@ -336,7 +336,7 @@ return function(o)
 	------------------------------------------------ modules
 	local env = {}
 	for k, v in roblox do env[k] = v end
-	local os2 = { clock = function() return l.clock end, time = os.time, date = os.date }
+	local os2 = { clock = function() return l.clock end, time = function(...) return ... == nil and o.date or os.time(...) end, date = os.date } -- o.date: the bots act the same every time
 	env.workspace, env.Instance, env.task, env.os, env.shared = workspace, Inst, task, os2, {}
 	env.Random = { new = Random_new }
 	env.TweenInfo = { new = function(...) return { ... } end }
