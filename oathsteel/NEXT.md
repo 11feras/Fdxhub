@@ -13,6 +13,12 @@ Everything below is in this branch. Nothing here has been played in Roblox itsel
 - Write rule tests for it in `tests/war.luau`, and spots in `tests/spots.luau`.
 - Run the whole suite: `sh tests/run.sh`.
 
+## Reported by the owner, to fix first
+- Execution camera: when a teammate or an enemy finishes somebody else, everybody gets the execution screen in the middle of
+  their own fight. Only the two in the execution (the one who strikes and the one who falls) may see it. For all others the
+  fight goes on: own camera, own controls, no black bars; the execution is just seen in the world. Check every mode with
+  more than two fighters, and add a test for it.
+
 ## Next
 1. Table: reference numbers, ours, what changed. README still has old numbers.
 2. Picture quality: the detailed heroes and 4K materials were baked on the work machine only (about 330 MB, not in this repository, so they have to be baked again with `art/` if that machine is gone) and are not uploaded; `tools/cloud.py` needs a "resolve" step that fills `use`. Ask the owner before uploading.
