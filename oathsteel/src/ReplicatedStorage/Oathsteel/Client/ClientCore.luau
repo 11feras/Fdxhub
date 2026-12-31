@@ -992,7 +992,8 @@ function fxOn.hit(self, e, v, by)
 	if v.hero.faction ~= "Rime" and by.hero.faction == "Rime" and heavy then self.fx:burst("frost", at, dir, 12) end
 	if e.armored then self.fx:burst("spark", at, -dir, 14) end
 	if math.random() < (heavy and 0.8 or 0.35) then Audio.grunt(v.hero.id, "hurt", at) end
-	local stop = e.kind == "bash" and 0.055 or heavy and 0.085 or 0.042
+	-- the blade stays in what it cut for a moment: that is where the weight comes from
+	local stop = e.kind == "bash" and 0.06 or heavy and 0.115 or 0.055
 	v.rig:hitstop(stop)
 	by.rig:hitstop(stop)
 	-- the body gives way to the blow, and the blade is held up by what it cuts
@@ -1023,8 +1024,8 @@ function fxOn.block(self, e, v, by)
 	self.fx:flash(at, STEEL, e.heavy and 3.5 or 2, 0.12)
 	Audio.block(e.heavy, at, WOOD[by.hero.id] or WOOD[v.hero.id])
 	if e.heavy and math.random() < 0.4 then Audio.grunt(v.hero.id, "effort", at) end
-	by.rig:hitstop(0.04)
-	v.rig:hitstop(0.04)
+	by.rig:hitstop(e.heavy and 0.065 or 0.04)
+	v.rig:hitstop(e.heavy and 0.065 or 0.04)
 	local along, across = blow(e, v, by)
 	v.rig:meet((v.rig.st == S.Idle or v.rig.st == S.Block) and v.last.guard or 1)
 	by.rig:bounce()
@@ -1120,7 +1121,13 @@ function fxOn.roll(self, e, r)
 	self.fx:burst("dust", r.pos, V3(0, 1, 0), 6)
 	self:after(0.4, function() if self.state == "match" then self.fx:burst("dust", r.pos, V3(0, 1, 0), 8) end end)
 end
-function fxOn.feint(self, e, r) Audio.one("feint", chest(r)) end
+function fxOn.feint(self, e, r)
+	Audio.one("feint", chest(r))
+	self.fx:figure(r.rig)
+	r.pale = self.clock + 0.16
+end
+-- a heavy that turns into something else on the way
+function fxOn.morph(self, e, r) fxOn.feint(self, e, r) end
 -- asked for more than an empty chest can give
 function fxOn.tired(self, e)
 	if e.id ~= self.you then return end
@@ -1231,8 +1238,8 @@ function fxOn.execute(self, e, r, _, v)
 	local style = Animator.finish(r.hero.exec, e.alternate)
 	r.exec, v.exec = style, style
 	v.rig:slain(chest(v) - chest(r), 0.55)
-	-- in a big battle only the two it is about stop to watch
-	local ours = not self.big or mine(self, e)
+	-- only the two it is about stop to watch; for everybody else the fight goes on
+	local ours = mine(self, e)
 	if ours then
 		self.cine = { a = e.id, b = e.on, till = self.clock + Config.Combat.ExecuteTime }
 		self.cam.side = math.random() < 0.5 and 1 or -1
@@ -1272,7 +1279,10 @@ function fxOn.execute(self, e, r, _, v)
 	end
 	self:after(beats[#beats][1] + 0.35, function() self:speak(e.id, "kill") end)
 end
-function fxOn.executed(self, e) if not self.big or mine(self, e) then self:endCine() end end
+function fxOn.executed(self, e)
+	local c = self.cine
+	if c and c.a == e.id then self:endCine() end
+end
 -- somebody kneels down next to a fallen friend
 function fxOn.help(self, e, r, _, v)
 	Audio.one("help", r.pos)
@@ -1801,13 +1811,24 @@ function Core:draw(dt, i, r, s, row)
 	self.fx:ignite(r.rig, s.st == S.Attack and row.ub == true and s.t < s.wind + 0.12)
 	local at = r.rig.m.doll and V3(1, 0, 1) * r.rig:bone("Hips").Position + V3(0, r.pos.Y, 0) or r.pos
 	self.fx:shadowStep(r.shade, at, self.low, self:floor(at.X, at.Z) - FloorY)
-	-- a rim of light marks hyper armour so it can be read at a glance
-	if row.armored and not self.low then
+	-- a glow over the whole body can be read at a glance: orange is hyper armour, this blow comes through whatever
+	-- you do to him; a short white one means the blow was called off
+	local pale = (r.pale or 0) > self.clock and not row.armored
+	if (row.armored or pale) and not self.low then
 		if not r.rim then
 			r.rim = Instance.new("Highlight")
-			r.rim.FillTransparency, r.rim.OutlineColor, r.rim.DepthMode = 0.86, Color3.fromRGB(255, 255, 255), Enum.HighlightDepthMode.Occluded
-			r.rim.FillColor, r.rim.Adornee, r.rim.Parent = Color3.fromRGB(236, 244, 255), r.rig.model, r.rig.model
+			r.rim.DepthMode, r.rim.Adornee, r.rim.Parent = Enum.HighlightDepthMode.Occluded, r.rig.model, r.rig.model
 		end
+		if not (r.rim.Enabled and r.tone == pale) then
+			r.tone = pale
+			r.rim.FillColor = pale and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(255, 128, 30)
+			r.rim.OutlineColor = pale and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(255, 196, 110)
+			if not pale then
+				self.fx:burst("ember", chest(r), V3(0, 1, 0), 12)
+				self.fx:flash(chest(r), FIRE, 2.5, 0.3)
+			end
+		end
+		r.rim.FillTransparency = pale and 0.35 or 0.62
 		r.rim.Enabled = true
 	elseif r.rim then
 		r.rim.Enabled = false
@@ -1962,6 +1983,8 @@ function Core:tell(dt, me, rows, low)
 		if t.kind == "shrine" then return now and "LAYING IT DOWN" or "LAY IT INTO THE SHRINE" end
 		return t.owner > 0 and (now and "ROBBING THE SHRINE" or "ROB THE SHRINE") or now and "PICKING IT UP" or "PICK UP THE OFFERING"
 	end
+	local at = live and me.hp > 0 and self.foe and self.rigs[self.foe]
+	self.fx:aim(at and at.pos, at and self:floor(at.pos.X, at.pos.Z))
 	local quiet = self.cine ~= nil or self.phase == "intro" and (self.cam.mode == "intro" or self.cam.mode == "march")
 	hud:update(dt, {
 		lead = DELAY + self.rtt, rows = rows, low = low, over = self.phase == "end", live = live, foe = self.foe, left = self.mode ~= "Training" and self.mode ~= "Arena" and self.left or nil,

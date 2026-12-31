@@ -55,6 +55,24 @@ if how then
 	assert(l.run(60, function() return l.core.phase == "fight" end), "the fight did not start")
 	l.run(2)
 	for _, e in l.core.rigs do check(e.rig, how == "uploaded" and e.hero.id ~= "Quillon") end
+	-- the pale figure of a feint stands exactly where the fighter stood, and goes away again
+	if how ~= "broken" then
+		local e, fx = l.core.rigs[1], l.core.fx
+		local function count() local n = 0 for _, p in fx.folder:GetChildren() do if p.Name == "Figure" then n += 1 end end return n end
+		l.core.fxOn.feint(l.core, { id = 1 }, e)
+		local n = count()
+		assert(how == "never" or n > 0, "no figure for a feint")
+		for _, p in fx.folder:GetChildren() do
+			if p.Name ~= "Figure" then continue end
+			for _, b in p:GetChildren() do
+				local own
+				for _, q in e.rig.model:GetChildren() do if q:IsA("BasePart") and q.CFrame == p.CFrame and q:FindFirstChild(b.Name) then own = q[b.Name] end end
+				assert(own and b.Transform == own.Transform, "the figure stands differently at " .. b.Name)
+			end
+		end
+		l.run(1)
+		assert(count() == 0, "the figure stays")
+	end
 	assert(#l.errors == 0, table.concat(l.errors, "\n"))
 	assert(Scenery.state == (how == "broken" and "none" or "shown"), "the arena is " .. Scenery.state)
 	if how == "uploaded" then

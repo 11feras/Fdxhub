@@ -262,6 +262,59 @@ function Effects:shadowStep(set, pos, strong, floor)
 	end
 end
 
+-- the blow that was called off stays in the air for a blink as a pale figure, so the feint can be read
+local figures = 0
+function Effects:figure(rig, color, life)
+	if self.low or figures >= 4 then return end
+	local list = {}
+	for _, p in rig.model:GetChildren() do
+		if p:IsA("BasePart") and p.Transparency < 1 and p.LocalTransparencyModifier < 1 then list[#list + 1] = p end
+	end
+	if #list == 0 or #list > 40 then return end -- the simple body has too many pieces
+	figures += 1
+	local out = {}
+	for i, p in list do
+		local g = p:Clone()
+		local bones = {}
+		for _, c in p:GetChildren() do if c:IsA("Bone") then bones[c.Name] = c end end
+		for _, c in g:GetChildren() do if not c:IsA("Bone") then c:Destroy() end end
+		if g:IsA("MeshPart") then g.TextureID = "" end
+		g.Name, g.Anchored, g.CanCollide, g.CanQuery, g.CanTouch, g.CastShadow = "Figure", true, false, false, false, false
+		g.Material, g.Color, g.Transparency, g.CFrame = Enum.Material.Neon, color or rgb(236, 242, 255), 0.62, p.CFrame
+		g.Parent = self.folder
+		for _, c in g:GetChildren() do if bones[c.Name] then c.Transform = bones[c.Name].Transform end end
+		TweenService:Create(g, TweenInfo.new(life or 0.34, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
+		out[i] = g
+	end
+	task.delay((life or 0.34) + 0.03, function()
+		figures -= 1
+		for _, g in out do g:Destroy() end
+	end)
+end
+
+-- the pale circle under the enemy who is locked on; nil takes it away
+local AIM = 8.6
+function Effects:aim(pos, floor)
+	local a = self.aimed
+	if not pos then
+		if a and a[2].Enabled then a[2].Enabled = false end
+		return
+	end
+	if not a then
+		local p, g, f, c, s = ghost(self.folder, "Aim"), Instance.new("SurfaceGui"), Instance.new("Frame"), Instance.new("UICorner"), Instance.new("UIStroke")
+		p.Size = V3(AIM, 0.05, AIM)
+		g.Face, g.SizingMode, g.CanvasSize, g.LightInfluence = Enum.NormalId.Top, Enum.SurfaceGuiSizingMode.FixedSize, Vector2.new(256, 256), 0.35
+		f.AnchorPoint, f.Position, f.Size = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromScale(0.95, 0.95)
+		f.BackgroundColor3, f.BackgroundTransparency = rgb(235, 240, 245), 0.86
+		c.CornerRadius, s.Color, s.Thickness, s.Transparency = UDim.new(1, 0), WHITE, 4, 0.45
+		c.Parent, s.Parent, f.Parent, g.Parent = f, f, g, p
+		a = { p, g }
+		self.aimed = a
+	end
+	a[1].CFrame = CF(pos.X, floor + 0.13, pos.Z)
+	if not a[2].Enabled then a[2].Enabled = true end
+end
+
 -- What stays on the ground for a while: broken stone, stains. There are only so many; the oldest gives way.
 -- at: on the ground; life: seconds until it is gone; clear: how much of the ground shows through at first
 local MOST = { Crack = 10, Splat = 26 }

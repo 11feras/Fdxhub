@@ -170,17 +170,17 @@ hero({
 })
 hero({
 	id = "Sealhunter", faction = "Rime", En = "SEALHUNTER", person = "Ulfar Kaldr", level = 2,
-	role = "Fast assassin. Two ice picks that hook into the enemy.", hp = 120, power = 1.173, st = 130, speed = 1.08, weapon = "picks",
+	role = "Berserker. Two ice picks and a chain that never has to end; the longer it runs, the harder he is to stop.", hp = 120, power = 1.173, st = 130, speed = 1.08, weapon = "picks",
 	zone = "Flurry", bash = "Hook",
 	open = { light = "L1", heavy = "H1", special = "Hook" }, dodge = { light = "Slip", heavy = "Rake", special = "Hook" }, sprint = "Pounce",
 	deflect = "Gaff",
 	moves = {
 		L1 = L(0.5, 9, { nxt = { light = "L2", heavy = "H2", special = "Hook" } }),
 		L2 = L(0.42, 9, { nxt = { light = "L3", heavy = "Frenzy", special = "Hook" } }),
-		L3 = L(0.42, 9, { bleed = 6, nxt = { heavy = "Frenzy" } }),
-		H1 = H(0.76, 22, { top = { t = 0.68, d = 20 }, soft = { light = "L2", special = "Hook" }, nxt = { light = "L2", heavy = "H2" } }),
-		H2 = H(0.78, 24, { ha = 0.4, bleed = 6, nxt = { light = "L3", heavy = "Frenzy" } }),
-		Frenzy = H(0.95, 28, { ub = true, ha = 0.3, a = "cross", nxt = { light = "L2" }, En = "Frost Frenzy" }),
+		L3 = L(0.42, 9, { bleed = 6, nxt = { light = "L2", heavy = "H2", special = "Hook" } }),
+		H1 = H(0.76, 22, { top = { t = 0.68, d = 20 }, soft = { light = "L2", special = "Hook" }, nxt = { light = "L2", heavy = "H2", special = "Hook" } }),
+		H2 = H(0.78, 24, { ha = 0.4, bleed = 6, soft = { light = "L3", special = "Hook" }, nxt = { light = "L3", heavy = "Frenzy", special = "Hook" } }),
+		Frenzy = H(0.95, 28, { ub = true, ha = 0.3, a = "cross", soft = { light = "L3" }, nxt = { light = "L2", heavy = "H2" }, En = "Frost Frenzy" }),
 		Hook = B(0.6, { d = 5, pull = 4, a = "hook", stun = 0.6, nxt = { light = "L3", heavy = "H2" }, En = "Ice Hook" }),
 		Slip = L(0.54, 11, { lunge = 6 }),
 		Rake = H(0.62, 18, { bleed = 8, lunge = 6 }),
@@ -188,7 +188,7 @@ hero({
 		Pounce = H(0.52, 20, { lunge = 12, a = "cross", dir = 1, bleed = 6 }),
 		Flurry = Z(0.56, 15, { bleed = 4, En = "Flurry" }),
 	},
-	list = { { "Hook", "Hooks a pick into the enemy and pulls them close" }, { "Frenzy", "Two crossing cuts that cannot be blocked" }, { "Gaff", "A deflect that causes heavy bleeding" } },
+	list = { { "H2", "Every heavy inside the chain has hyper armour, can turn into a light, and the chain starts over" }, { "Frenzy", "Two crossing cuts that cannot be blocked; the chain goes on from here" }, { "Gaff", "A deflect that causes heavy bleeding" } },
 	exec = "dual",
 })
 hero({
@@ -395,11 +395,11 @@ hero({
 	moves = {
 		L1 = L(0.5, 9, { nxt = { light = "L2", heavy = "H2", special = "Gale" } }),
 		L2 = L(0.42, 9, { nxt = { light = "L3", heavy = "Monsoon", special = "Gale" } }),
-		L3 = L(0.42, 9, { bleed = 5, a = "cross", nxt = { heavy = "Monsoon" } }),
+		L3 = L(0.42, 9, { bleed = 5, a = "cross", nxt = { light = "L2", heavy = "H2", special = "Gale" } }),
 		H1 = H(0.76, 21, { top = { t = 0.86, d = 24 }, soft = { light = "L2", special = "Gale" }, nxt = { light = "L2", heavy = "H2", special = "Gale" } }),
-		H2 = H(0.8, 24, { a = "cross", bleed = 5, soft = { special = "Gale" }, nxt = { heavy = "Monsoon" } }),
+		H2 = H(0.8, 24, { a = "cross", bleed = 5, soft = { light = "L3", special = "Gale" }, nxt = { light = "L3", heavy = "Monsoon" } }),
 		Gale = B(0.62, { range = 13, arc = 30, push = 10, lunge = 0, a = "palm", stun = 0.5, sap = 8, feint = true, nxt = { light = "L3" }, En = "Banana-Leaf Gale" }),
-		Monsoon = H(0.98, 27, { ub = true, aoe = true, a = "spin", push = 6, range = 11, En = "Monsoon" }),
+		Monsoon = H(0.98, 27, { ub = true, aoe = true, a = "spin", push = 6, range = 11, soft = { light = "L3" }, nxt = { light = "L2", heavy = "H2" }, En = "Monsoon" }),
 		Petal = L(0.54, 11, { lunge = 6, a = "cross" }),
 		Return = L(0.3, 13, { ub = true, push = 9, a = "palm", stun = 0.7, En = "Returning Wind" }),
 		Zephyr = H(0.52, 20, { lunge = 12, a = "cross", dir = 1 }),

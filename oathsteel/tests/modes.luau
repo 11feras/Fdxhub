@@ -204,10 +204,26 @@ elseif what == "brawl" then
 	local seen = {}
 	for i = 1, 5 do seen[#seen + 1] = tostring(c.foe) tap("ButtonR3") l.run(0.35) end
 	print("targets", table.concat(seen, " "))
+	-- an execution stops only the two it is about
+	local others, own = 0, 0
+	local was = c.fxOn.execute
+	c.fxOn.execute = function(self, e, ...)
+		local before = self.cine
+		was(self, e, ...)
+		if e.id == self.you or e.on == self.you then own += 1 assert(self.cine and self.cam.mode == "execute", "no picture of our own execution")
+		else others += 1 assert(self.cine == before and self.cam.mode ~= "execute", "somebody else's execution took the screen") end
+	end
+	-- the two others: our own fight must go on as if nothing had happened
+	local three = c.rigs[c.you == 1 and 2 or 1].team == c.team and (c.you == 1 and 2 or 1) or 3
+	c.fxOn.execute(c, { id = c.foe, on = three }, c.rigs[c.foe], nil, c.rigs[three])
+	l.run(0.5)
+	assert(not c.cine and c.cam.mode == "duel", "the fight was interrupted")
+	c.rigs[c.foe].exec, c.rigs[three].exec = nil, nil
 	local p = pilot(l, { parry = 0.5 })
 	l.tick = function() p.step() end
 	l.run(18) shot("mid")
 	assert(l.run(300, function() return c.state == "menu" end), "the brawl did not end")
+	print("executions: ours", own, "of others", others)
 	l.tick = nil l.run(1) shot("card") print(l.clock, table.concat(l.texts(), "|"):sub(1, 200))
 elseif what == "lock" then
 	for _, mode in { "Hold", "Toggle", "Always" } do

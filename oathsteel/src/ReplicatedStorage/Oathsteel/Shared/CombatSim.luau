@@ -684,6 +684,7 @@ function Sim:act(f)
 				used = true
 			elseif m.soft and m.soft[a] and left > lock and not f.winded then
 				used = self:use(f, m.soft[a])
+				if used then self:emit("morph", { id = f.id }) end
 			end
 		elseif f.exec and (a == "light" or a == "heavy") then
 			if f.t >= f.wind + 0.25 then used = self:tryExecute(f) end

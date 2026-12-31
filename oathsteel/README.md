@@ -1,7 +1,8 @@
 # OATHSTEEL
 
 An original directional sword-fighting game for Roblox: five nations, twenty heroes, a live 3D menu, 1v1 duels,
-2v2 brawls, 4v4 Dominion on two large battlefields, bots with ten strengths, an eleven-fight story and a ten-step training mode. It plays with a
+2v2 brawls, five 4v4 modes (Dominion, Breach, Tribute, Skirmish, Elimination) on two large battlefields, bots with ten strengths, a story in
+six chapters, lessons and a training ground. It plays with a
 PlayStation or Xbox controller, mouse and keyboard, or touch. All names, armour, lines, arena and score are
 original; the Jade Court heroes come from public-domain Chinese classics in our own design.
 

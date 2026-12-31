@@ -13,11 +13,12 @@ Everything below is in this branch. Nothing here has been played in Roblox itsel
 - Write rule tests for it in `tests/war.luau`, and spots in `tests/spots.luau`.
 - Run the whole suite: `sh tests/run.sh`.
 
-## Reported by the owner, to fix first
-- Execution camera: when a teammate or an enemy finishes somebody else, everybody gets the execution screen in the middle of
-  their own fight. Only the two in the execution (the one who strikes and the one who falls) may see it. For all others the
-  fight goes on: own camera, own controls, no black bars; the execution is just seen in the world. Check every mode with
-  more than two fighters, and add a test for it.
+## Done after the owner's film of a similar fight (not seen in Roblox yet)
+- The execution screen belongs only to the two in it, in every mode.
+- A blow that is called off leaves a pale figure and a short white glow; hyper armour glows orange; a pale circle lies
+  under the locked enemy; blows that land hold longer.
+- Sealhunter and Iron Fan have chains without an end, with heavies that turn into lights.
+- Seen in the film, still missing here: blood that stays on the weapon.
 
 ## Next
 1. Table: reference numbers, ours, what changed. README still has old numbers.
